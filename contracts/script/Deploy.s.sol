@@ -6,7 +6,7 @@ import {CivilisationOneD10} from "../src/CivilisationOneD10.sol";
 import {WrappedQMC} from "../src/WrappedQMC.sol";
 import {QuantumJobStake} from "../src/QuantumJobStake.sol";
 
-/// Deploys the C1 contract system. Intended for testnets (e.g. Base Sepolia) first.
+/// Deploys the C1 contract system. Target: Ethereum Sepolia testnet (chain id 11155111), then Ethereum mainnet after an external audit.
 /// Env: ADMIN (multisig recommended), REWARDS_POOL (slash sink), optional MIN_STAKE (default 0.0009 wQMC),
 /// optional DAILY_MINT_LIMIT (default 10M wQMC per day).
 /// Usage: forge script script/Deploy.s.sol --rpc-url $RPC --broadcast --account <keystore>

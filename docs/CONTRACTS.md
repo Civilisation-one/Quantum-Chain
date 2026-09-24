@@ -1,6 +1,6 @@
 # C1 contract system (EVM)
 
-The native Quantum Mesh Chain (Rust) is where DePIN evidence is verified, by validator consensus and deterministic verifiers. The EVM contracts are the **public anchoring and wrapped-token layer** on an established EVM chain (Base Sepolia first):
+The native Quantum Mesh Chain (Rust) is where DePIN evidence is verified, by validator consensus and deterministic verifiers. The EVM contracts are the **public anchoring and wrapped-token layer** on **Ethereum**: the Sepolia testnet (chain id 11155111) first, then Ethereum mainnet after an external audit:
 
 ```
 Physical event → signed receipt (ML-DSA) → verification on QMC → C1-DePIN-D10 commitment (EVM) → reward/audit
@@ -38,7 +38,7 @@ The interface, message types, commitment formula, `verifyPayload`, and "commitme
 cd contracts
 forge build
 forge test          # unit tests, 2,000-run fuzz tests, and the stake-conservation invariant
-ADMIN=0x... REWARDS_POOL=0x... forge script script/Deploy.s.sol --rpc-url $BASE_SEPOLIA_RPC --broadcast --account deployer
+ADMIN=0x... REWARDS_POOL=0x... forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC_URL --verify --broadcast --account deployer
 ```
 
-Once deployed, the contracts can be read independently with the Singularity MCP plugin (`read_contract` and `transaction` on Base Sepolia).
+Once deployed, the contracts can be read independently with the Singularity MCP plugin (`read_contract` and `transaction` on Sepolia) and on sepolia.etherscan.io.
