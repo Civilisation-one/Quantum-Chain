@@ -12,6 +12,22 @@ Status: **decided** items were set by the project owner on 2026-09-24. **Open** 
 
 v0.1's mint-on-acceptance DePIN reward is removed. All rewards are paid from a **genesis rewards pool**.
 
+## Genesis allocation (decided; set by the engineering team at the owner's request)
+
+| Bucket | % | QMC | Unlock |
+|---|---|---|---|
+| Rewards pool (DePIN burn-and-release releases + validator emissions) | 40% | 400,000,000 | Never "unlocked": paid out only against verified work or the emission schedule |
+| Ecosystem and community treasury | 15% | 150,000,000 | Spent only by governance proposal |
+| Developers, 13 × 10,000,000 | 13% | 130,000,000 | 4-year linear vesting, 1-year cliff (matches the 1%-each fee share) |
+| Platform maintenance reserve | 10% | 100,000,000 | 25% at genesis, the rest linear over 3 years |
+| Liquidity and bridge (wQMC markets, bridge float) | 10% | 100,000,000 | Released as liquidity is deployed; governance-controlled |
+| Validator bootstrap delegations | 5% | 50,000,000 | Delegated to early independent validators, withdrawn as organic stake grows; never transferable |
+| Early DePIN and testnet operators (including the quantum tier) | 5% | 50,000,000 | Earned during testnets; 1-year linear vesting |
+| Delegator insurance fund (seed) | 2% | 20,000,000 | Pays only on validated shortfall claims |
+| **Total** | **100%** | **1,000,000,000** | |
+
+Reasoning: the largest share backs DePIN work, because burn-and-release needs a deep pool before recycling starts at the 850M floor. Insiders (developers and platform, 23%) vest over years, so fee income and not token dumping is what pays them. Bootstrap delegations let the network launch with a decentralised validator set before organic stake arrives.
+
 ## Fee distribution (decided)
 
 Every transaction fee is split when its block is finalised:
@@ -59,7 +75,7 @@ Supply falls only through real infrastructure usage, and rewards go only to prov
 
 ## Mining (decided)
 
-"Mining" means earning pool releases through **verified physical work** (DePIN resource classes). There is no hash-puzzle proof of work. The **quantum resource class** is a premium tier limited by **stake**: an operator must bond at least `quantum_tier_min_bond` QMC (value **open**). That bond is slashable (within the 7% cap) for fraudulent quantum-execution claims. See `ROADMAP-v0.2.md` §Q.
+"Mining" means earning pool releases through **verified physical work** (DePIN resource classes). There is no hash-puzzle proof of work. The **quantum resource class** is a premium tier limited by **stake**: an operator must bond at least **0.0009 wQMC** (`QuantumJobStake.minStake`, adjustable by governance). That bond is slashable (within the 7% cap) for fraudulent quantum-execution claims. See `ROADMAP-v0.2.md` §Q.
 
 ## Slashing (decided)
 
@@ -67,7 +83,7 @@ Supply falls only through real infrastructure usage, and rewards go only to prov
 |---|---|
 | Maximum penalty | **7%** of the offending validator's stake, for any single offence |
 | Application | **Dripped over 23 epochs** (1/23 of the penalty per epoch). The validator is removed from the active set immediately and its self-bond is frozen until the drip completes. |
-| Epoch length | **Open**: it sets real-world drip time (e.g. 1 day per epoch means a 23-day drip) |
+| Epoch length | **1 hour**, so a full penalty drip takes 23 hours; unbonding is 24 hours so exiting stake stays slashable for a full drip |
 
 ### Delegator protection (decided: all four layers)
 
@@ -78,12 +94,10 @@ Supply falls only through real infrastructure usage, and rewards go only to prov
 
 ## Open
 
-1. **Genesis allocation of the 1B:** rewards pool, platform, developers, validators/early operators, community or treasury, and any vesting.
-2. **The 13 developer accounts and the platform account:** addresses, and whether governance can rotate a lost or compromised key.
-3. **Epoch length** (determines how long the 23-epoch drip lasts in real time).
-4. **Where slashed stake goes:** burn (within the 150M burn limit), the rewards pool, or a reporter bounty.
-5. **`quantum_tier_min_bond`** and the size of the insurance-fund share.
-6. **Fee market:** minimum fee and whether fees scale with transaction size (post-quantum signatures make every transaction ≥ 5 KB).
+1. **The 13 developer accounts and the platform account:** addresses, and whether governance can rotate a lost or compromised key.
+2. **Where natively slashed QMC goes.** wQMC slashes go to the rewards pool (implemented); native QMC is proposed to match.
+3. **The insurance-fund share** of validator fee income.
+4. **Fee market:** minimum fee and whether fees scale with transaction size (post-quantum signatures make every transaction ≥ 5 KB).
 
 ## Implementation notes
 

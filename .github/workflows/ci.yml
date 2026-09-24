@@ -21,3 +21,17 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Unit, consensus-simulation, DePIN and multi-process testnet tests
         run: cargo test --workspace
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge fmt --check
+      - run: forge build --sizes
+      - name: Unit, fuzz and invariant tests
+        run: forge test -vvv

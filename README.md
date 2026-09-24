@@ -53,10 +53,19 @@ cargo clippy --workspace --all-targets -- -D warnings
 | `depin_lifecycle` (8 tests) | Quarantine → attestation quorum → acceptance and reward; rejection by more than 1/3; receipt proof verifies and forged, under-quorum or foreign-validator-set proofs fail; replay, forgery, stale and future events, wrong key, wrong resource class, revocation, non-validator and duplicate attestations, experiment self-certification; tampered blocks and certificates rejected |
 | `e2e_testnet` | 4 real `qmc` processes over TCP: finality and agreement, the full DePIN flow via the CLI, light-client receipt check, one node killed (the others continue), restart (log re-verified, catch-up sync, identical hashes) |
 
+## EVM contracts
+
+`contracts/` (Foundry) holds the C1 contract system: the **C1-DePIN-D10 Message Commitment Registry** (hash-chained DePIN commitments), **wQMC** (1:1 wrapped QMC, capped at 1B), and **QuantumJobStake** (a bond of at least 0.0009 wQMC for the quantum tier, with 7%-maximum slashing dripped over 23 hourly epochs). See [docs/CONTRACTS.md](docs/CONTRACTS.md).
+
+```sh
+cd contracts && forge test     # 22 tests incl. fuzz + invariant
+```
+
 ## Layout
 
 ```
 crates/qmc-core   crypto, merkle, types, state machine, consensus engine, chain, recogniser, thinline
 crates/qmc-node   `qmc` binary: p2p, RPC, block log, CLI
-docs/             architecture and scope
+contracts/        Solidity (Foundry): D10 registry, wQMC, QuantumJobStake
+docs/             architecture, roadmap, tokenomics, contracts
 ```
