@@ -1,0 +1,319 @@
+//! `qmc`: Quantum Mesh Chain node and CLI.
+
+mod config;
+mod node;
+mod rpc;
+mod store;
+
+use std::path::PathBuf;
+
+use clap::{Parser, Subcommand};
+use qmc_core::chain::ReceiptProof;
+use qmc_core::crypto::{Hash32, Keypair};
+use qmc_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
+use qmc_core::recogniser::FieldObservation;
+use qmc_core::state::{Account, ChainParams, NodeRecord};
+use qmc_core::thinline::{EvidenceLabel, ExperimentRecord};
+use qmc_core::types::{evidence_hash, ContributionEvent, EnrollmentPayload, ResourceClass, Transaction, TxPayload, Verdict};
+use serde_json::Value;
+
+use config::{load_genesis, KeyFile, NodeConfig, TimeoutConfig};
+
+#[derive(Parser)]
+#[command(name = "qmc", version, about = "Quantum Mesh Chain: post-quantum BFT chain with native DePIN verification")]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(clap::Args)]
+struct TxArgs {
+    /// Node RPC endpoint.
+    #[arg(long, default_value = "http://127.0.0.1:8650")]
+    rpc: String,
+    /// Sender key file.
+    #[arg(long)]
+    key: PathBuf,
+    #[arg(long, default_value_t = 10)]
+    fee: u64,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Generate an ML-DSA-65 key file.
+    Keygen {
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Generate genesis, keys and configs for a local N-validator testnet.
+    Testnet {
+        #[arg(long, default_value_t = 4)]
+        validators: usize,
+        #[arg(long)]
+        dir: PathBuf,
+        #[arg(long, default_value = "qmc-local")]
+        chain_id: String,
+        #[arg(long, default_value_t = 26650)]
+        base_p2p: u16,
+        #[arg(long, default_value_t = 8650)]
+        base_rpc: u16,
+    },
+    /// Run a node.
+    Run {
+        #[arg(long)]
+        config: PathBuf,
+    },
+    /// GET an RPC path, e.g. `status`, `block/3`, `contribution/<id>`.
+    Get {
+        #[arg(long, default_value = "http://127.0.0.1:8650")]
+        rpc: String,
+        path: String,
+    },
+    Transfer {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        to: String,
+        #[arg(long)]
+        amount: u64,
+    },
+    /// Enroll a DePIN node (sender = operator; node key co-signs).
+    Enroll {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        node_key: PathBuf,
+        #[arg(long)]
+        resource: ResourceClass,
+        #[arg(long)]
+        capability: String,
+    },
+    Revoke {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        node: String,
+    },
+    /// Submit a node-signed contribution event (enters quarantine).
+    Contribute {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        node_key: PathBuf,
+        #[arg(long)]
+        quantity: u64,
+        #[arg(long)]
+        unit: String,
+        /// Raw evidence file; only its SHA3 commitment goes on-chain.
+        #[arg(long)]
+        evidence_file: PathBuf,
+        /// JSON array of field samples (floats) for the on-chain recogniser.
+        #[arg(long)]
+        observation_file: Option<PathBuf>,
+        #[arg(long, default_value_t = 1000)]
+        duration_ms: u64,
+    },
+    /// Validator verdict on a quarantined contribution.
+    Attest {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        event: String,
+        #[arg(long)]
+        verdict: String,
+        #[arg(long)]
+        label: String,
+    },
+    /// Anchor a Thin Line experiment record (JSON `ExperimentRecord`).
+    Experiment {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        record_file: PathBuf,
+    },
+    /// Verify a contribution receipt as a light client: trusts only the genesis file.
+    VerifyReceipt {
+        #[arg(long, default_value = "http://127.0.0.1:8650")]
+        rpc: String,
+        #[arg(long)]
+        genesis: PathBuf,
+        #[arg(long)]
+        event: String,
+    },
+}
+
+fn parse_enum<T: serde::de::DeserializeOwned>(s: &str, what: &str) -> Result<T, String> {
+    serde_json::from_value(Value::String(s.to_string())).map_err(|_| format!("invalid {what} `{s}`"))
+}
+
+async fn get_json(rpc: &str, path: &str) -> Result<Value, String> {
+    let url = format!("{}/{}", rpc.trim_end_matches('/'), path.trim_start_matches('/'));
+    let resp = reqwest::get(&url).await.map_err(|e| format!("{url}: {e}"))?;
+    let ok = resp.status().is_success();
+    let v: Value = resp.json().await.map_err(|e| format!("{url}: {e}"))?;
+    if ok {
+        Ok(v)
+    } else {
+        Err(format!("{url}: {v}"))
+    }
+}
+
+async fn get_as<T: serde::de::DeserializeOwned>(rpc: &str, path: &str) -> Result<T, String> {
+    serde_json::from_value(get_json(rpc, path).await?).map_err(|e| e.to_string())
+}
+
+async fn send(args: &TxArgs, payload: TxPayload) -> Result<Value, String> {
+    let key = KeyFile::load(&args.key)?;
+    let genesis: Genesis = get_as(&args.rpc, "genesis").await?;
+    let acct: Account = get_as(&args.rpc, &format!("account/{}", key.address())).await?;
+    let tx = Transaction { chain_id: genesis.chain_id, sender_public_key: key.public().clone(), nonce: acct.nonce, fee: args.fee, payload }.sign(&key);
+    let url = format!("{}/tx", args.rpc.trim_end_matches('/'));
+    let resp = reqwest::Client::new().post(&url).json(&tx).send().await.map_err(|e| e.to_string())?;
+    let ok = resp.status().is_success();
+    let v: Value = resp.json().await.map_err(|e| e.to_string())?;
+    if ok {
+        Ok(v)
+    } else {
+        Err(v.to_string())
+    }
+}
+
+fn testnet(n: usize, dir: PathBuf, chain_id: String, base_p2p: u16, base_rpc: u16) -> Result<(), String> {
+    if n == 0 {
+        return Err("need at least one validator".into());
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let keys: Vec<Keypair> = (0..n).map(|_| Keypair::generate()).collect();
+    let faucet = Keypair::generate();
+    KeyFile::save(&faucet, &dir.join("faucet.json"))?;
+    let mut accounts: Vec<GenesisAccount> = keys.iter().map(|k| GenesisAccount { address: k.address(), balance: 1_000_000 }).collect();
+    accounts.push(GenesisAccount { address: faucet.address(), balance: 1_000_000_000 });
+    let genesis = Genesis {
+        chain_id,
+        genesis_time_ms: node::now_ms(),
+        validators: keys.iter().enumerate().map(|(i, k)| GenesisValidator { name: format!("node{i}"), public_key: k.public().clone(), power: 10 }).collect(),
+        accounts,
+        params: ChainParams::default(),
+    };
+    std::fs::write(dir.join("genesis.json"), serde_json::to_string_pretty(&genesis).unwrap()).map_err(|e| e.to_string())?;
+    let p2p = |i: usize| format!("127.0.0.1:{}", base_p2p as usize + i);
+    for (i, k) in keys.iter().enumerate() {
+        let nd = dir.join(format!("node{i}"));
+        std::fs::create_dir_all(&nd).map_err(|e| e.to_string())?;
+        KeyFile::save(k, &nd.join("key.json"))?;
+        let cfg = NodeConfig {
+            name: format!("node{i}"),
+            key_file: Some("key.json".into()),
+            genesis_file: "../genesis.json".into(),
+            data_dir: "data".into(),
+            p2p_listen: p2p(i),
+            rpc_listen: format!("127.0.0.1:{}", base_rpc as usize + i),
+            peers: (0..n).filter(|j| *j != i).map(p2p).collect(),
+            timeouts: TimeoutConfig { propose_ms: 2000, prevote_ms: 500, precommit_ms: 500, round_delta_ms: 500, commit_ms: 500 },
+        };
+        std::fs::write(nd.join("config.json"), serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
+    }
+    println!("testnet `{}` with {n} validators written to {}", genesis.chain_id, dir.display());
+    println!("genesis hash {}", genesis.hash());
+    println!("faucet {}", faucet.address());
+    Ok(())
+}
+
+async fn real_main() -> Result<(), String> {
+    match Cli::parse().cmd {
+        Cmd::Keygen { out } => {
+            let k = Keypair::generate();
+            KeyFile::save(&k, &out)?;
+            println!("{}", k.address());
+        }
+        Cmd::Testnet { validators, dir, chain_id, base_p2p, base_rpc } => testnet(validators, dir, chain_id, base_p2p, base_rpc)?,
+        Cmd::Run { config } => node::run(config).await?,
+        Cmd::Get { rpc, path } => println!("{}", serde_json::to_string_pretty(&get_json(&rpc, &path).await?).unwrap()),
+        Cmd::Transfer { tx, to, amount } => {
+            let to = Hash32::from_hex(&to)?;
+            println!("{}", send(&tx, TxPayload::Transfer { to, amount }).await?);
+        }
+        Cmd::Enroll { tx, node_key, resource, capability } => {
+            let node = KeyFile::load(&node_key)?;
+            let operator = KeyFile::load(&tx.key)?;
+            let genesis: Genesis = get_as(&tx.rpc, "genesis").await?;
+            let p = EnrollmentPayload {
+                chain_id: genesis.chain_id,
+                operator: operator.address(),
+                node_id: node.address(),
+                resource,
+                capability: capability.clone(),
+            };
+            let payload = TxPayload::EnrollNode { node_public_key: node.public().clone(), resource, capability, node_signature: p.sign_by_node(&node) };
+            println!("{}", send(&tx, payload).await?);
+            println!("node_id {}", node.address());
+        }
+        Cmd::Revoke { tx, node } => println!("{}", send(&tx, TxPayload::RevokeNode { node_id: Hash32::from_hex(&node)? }).await?),
+        Cmd::Contribute { tx, node_key, quantity, unit, evidence_file, observation_file, duration_ms } => {
+            let node = KeyFile::load(&node_key)?;
+            let genesis: Genesis = get_as(&tx.rpc, "genesis").await?;
+            let rec: NodeRecord = get_as(&tx.rpc, &format!("node/{}", node.address())).await?;
+            let evidence = std::fs::read(&evidence_file).map_err(|e| format!("{}: {e}", evidence_file.display()))?;
+            let observation = match observation_file {
+                Some(p) => {
+                    let vals: Vec<f64> = serde_json::from_str(&std::fs::read_to_string(&p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                    Some(FieldObservation { values: vals.iter().map(|v| (v * 1e6).round() as i64).collect() })
+                }
+                None => None,
+            };
+            let end = node::now_ms();
+            let event = ContributionEvent {
+                node_id: node.address(),
+                sequence: rec.last_sequence + 1,
+                resource: rec.resource,
+                started_at_ms: end.saturating_sub(duration_ms),
+                ended_at_ms: end,
+                quantity,
+                unit,
+                evidence_hash: evidence_hash(&evidence),
+                policy_version: genesis.params.policy_version,
+                observation,
+            };
+            let id = event.id(&genesis.chain_id);
+            let node_signature = event.sign(&genesis.chain_id, &node);
+            println!("{}", send(&tx, TxPayload::SubmitContribution { event, node_signature }).await?);
+            println!("event_id {id}");
+        }
+        Cmd::Attest { tx, event, verdict, label } => {
+            let verdict: Verdict = parse_enum(&verdict, "verdict")?;
+            let label: EvidenceLabel = parse_enum(&label, "label")?;
+            println!("{}", send(&tx, TxPayload::Attest { event_id: Hash32::from_hex(&event)?, verdict, label }).await?);
+        }
+        Cmd::Experiment { tx, record_file } => {
+            let record: ExperimentRecord =
+                serde_json::from_str(&std::fs::read_to_string(&record_file).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            println!("{}", send(&tx, TxPayload::RecordExperiment { record }).await?);
+        }
+        Cmd::VerifyReceipt { rpc, genesis, event } => {
+            let g = load_genesis(&genesis)?;
+            let proof: ReceiptProof = get_as(&rpc, &format!("receipt/{event}")).await?;
+            proof.verify(&g).map_err(|e| format!("RECEIPT INVALID: {e}"))?;
+            let r = &proof.record;
+            println!(
+                "receipt VALID: finalised at height {} by {} of {} validator signatures",
+                proof.header.height,
+                proof.cert.precommits.len(),
+                g.validators.len()
+            );
+            println!("status {:?}, label {:?}, reward {}, attestations {}", r.status, r.final_label, r.reward, r.attestations.len());
+        }
+    }
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with_writer(std::io::stderr)
+        .init();
+    if let Err(e) = real_main().await {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
+}

@@ -1,0 +1,422 @@
+//! Deterministic ledger state and transaction execution, including the DePIN contribution
+//! lifecycle: enroll -> submit (quarantined) -> validator attestations -> accepted / rejected.
+//!
+//! Evidence validity and economics are kept separate (DePIN design requirement): a reward is
+//! minted only after a >2/3-power validator quorum accepts a contribution, and the reward
+//! schedule is a genesis parameter that may be zero.
+
+use std::collections::BTreeMap;
+
+use borsh::{BorshDeserialize, BorshSerialize};
+use serde::{Deserialize, Serialize};
+
+use crate::consensus::ValidatorSet;
+use crate::crypto::{self, address_of, ctx, Address, Hash32, PublicKey};
+use crate::genesis::Genesis;
+use crate::merkle::{self, MerkleProof};
+use crate::recogniser::{self, FieldAssessment};
+use crate::thinline::{EvidenceLabel, ExperimentRecord};
+use crate::types::{ContributionEvent, EnrollmentPayload, ResourceClass, SignedTx, TxPayload, Verdict};
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct ChainParams {
+    pub min_fee: u64,
+    pub max_txs_per_block: u32,
+    /// Contribution windows must end no earlier than this before block time...
+    pub event_max_age_ms: u64,
+    /// ...and no later than this after it.
+    pub event_max_future_ms: u64,
+    /// Attestations are accepted for this many blocks after submission.
+    pub attestation_window_blocks: u64,
+    pub policy_version: u32,
+    /// Reward per unit of `quantity`, per resource class. Absent class => no reward.
+    pub reward_per_unit: BTreeMap<ResourceClass, u64>,
+    pub max_reward_per_event: u64,
+    /// Accepted block timestamps may lead the validator's clock by at most this much.
+    pub max_clock_drift_ms: u64,
+}
+
+impl Default for ChainParams {
+    fn default() -> Self {
+        ChainParams {
+            min_fee: 10,
+            max_txs_per_block: 500,
+            event_max_age_ms: 5 * 60 * 1000,
+            event_max_future_ms: 30 * 1000,
+            attestation_window_blocks: 1000,
+            policy_version: 1,
+            reward_per_unit: [
+                (ResourceClass::Compute, 100),
+                (ResourceClass::Storage, 10),
+                (ResourceClass::Network, 10),
+                (ResourceClass::Sensor, 50),
+                (ResourceClass::Research, 200),
+            ]
+            .into_iter()
+            .collect(),
+            max_reward_per_event: 1_000_000,
+            max_clock_drift_ms: 10_000,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct Account {
+    pub balance: u64,
+    pub nonce: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct NodeRecord {
+    pub node_id: Address,
+    pub operator: Address,
+    pub public_key: PublicKey,
+    pub resource: ResourceClass,
+    pub capability: String,
+    pub revoked: bool,
+    pub last_sequence: u64,
+    pub enrolled_height: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ContributionStatus {
+    Quarantined,
+    Accepted,
+    Rejected,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct Attestation {
+    pub validator: Address,
+    pub verdict: Verdict,
+    pub label: EvidenceLabel,
+    pub height: u64,
+}
+
+/// The on-chain receipt for a contribution; provable against a committed state root.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct ContributionRecord {
+    pub event_id: Hash32,
+    pub event: ContributionEvent,
+    pub operator: Address,
+    pub status: ContributionStatus,
+    pub assessment: Option<FieldAssessment>,
+    pub attestations: Vec<Attestation>,
+    pub submitted_height: u64,
+    pub finalized_height: Option<u64>,
+    pub final_label: Option<EvidenceLabel>,
+    pub reward: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct ExperimentEntry {
+    pub id: Hash32,
+    pub submitter: Address,
+    pub height: u64,
+    pub record: ExperimentRecord,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum TxError {
+    #[error("wrong chain id")]
+    ChainId,
+    #[error("invalid signature")]
+    Signature,
+    #[error("bad nonce: expected {expected}, got {got}")]
+    Nonce { expected: u64, got: u64 },
+    #[error("fee below minimum {0}")]
+    Fee(u64),
+    #[error("insufficient balance")]
+    Balance,
+    #[error("{0}")]
+    Rejected(&'static str),
+}
+
+use TxError::Rejected;
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct State {
+    pub chain_id: String,
+    pub height: u64,
+    pub last_block_hash: Hash32,
+    pub last_time_ms: u64,
+    pub params: ChainParams,
+    pub validators: ValidatorSet,
+    pub accounts: BTreeMap<Address, Account>,
+    pub nodes: BTreeMap<Address, NodeRecord>,
+    pub contributions: BTreeMap<Hash32, ContributionRecord>,
+    pub experiments: BTreeMap<Hash32, ExperimentEntry>,
+    pub total_supply: u64,
+    pub burned: u64,
+}
+
+const TAG_META: u8 = 0;
+const TAG_ACCOUNT: u8 = 1;
+const TAG_NODE: u8 = 2;
+const TAG_CONTRIBUTION: u8 = 3;
+const TAG_EXPERIMENT: u8 = 4;
+
+pub fn state_leaf<V: BorshSerialize>(tag: u8, key: &[u8], value: &V) -> Hash32 {
+    merkle::leaf_hash(&borsh::to_vec(&(tag, key, value)).unwrap())
+}
+
+pub fn contribution_leaf(record: &ContributionRecord) -> Hash32 {
+    state_leaf(TAG_CONTRIBUTION, &record.event_id.0, record)
+}
+
+impl State {
+    pub fn from_genesis(g: &Genesis) -> Result<State, String> {
+        let validators = g.validator_set()?;
+        let mut accounts = BTreeMap::new();
+        let mut total_supply = 0u64;
+        for a in &g.accounts {
+            total_supply = total_supply.checked_add(a.balance).ok_or("genesis supply overflow")?;
+            accounts.entry(a.address).or_insert_with(Account::default).balance += a.balance;
+        }
+        Ok(State {
+            chain_id: g.chain_id.clone(),
+            height: 0,
+            last_block_hash: g.hash(),
+            last_time_ms: g.genesis_time_ms,
+            params: g.params.clone(),
+            validators,
+            accounts,
+            nodes: BTreeMap::new(),
+            contributions: BTreeMap::new(),
+            experiments: BTreeMap::new(),
+            total_supply,
+            burned: 0,
+        })
+    }
+
+    fn leaves(&self) -> Vec<Hash32> {
+        // last_block_hash is excluded: a header cannot commit to its own hash.
+        let meta = (&self.chain_id, self.height, self.last_time_ms, &self.params, &self.validators, self.total_supply, self.burned);
+        let mut leaves = vec![state_leaf(TAG_META, b"meta", &meta)];
+        leaves.extend(self.accounts.iter().map(|(k, v)| state_leaf(TAG_ACCOUNT, &k.0, v)));
+        leaves.extend(self.nodes.iter().map(|(k, v)| state_leaf(TAG_NODE, &k.0, v)));
+        leaves.extend(self.contributions.values().map(contribution_leaf));
+        leaves.extend(self.experiments.iter().map(|(k, v)| state_leaf(TAG_EXPERIMENT, &k.0, v)));
+        leaves
+    }
+
+    pub fn state_root(&self) -> Hash32 {
+        merkle::root(&self.leaves())
+    }
+
+    pub fn prove_contribution(&self, event_id: &Hash32) -> Option<(ContributionRecord, MerkleProof)> {
+        let record = self.contributions.get(event_id)?;
+        let index = 1 + self.accounts.len() + self.nodes.len() + self.contributions.range(..*event_id).count();
+        let proof = merkle::prove(&self.leaves(), index)?;
+        Some((record.clone(), proof))
+    }
+
+    pub fn account(&self, a: &Address) -> Account {
+        self.accounts.get(a).cloned().unwrap_or_default()
+    }
+
+    /// Validate and apply one transaction atomically: on `Err` the state is unchanged.
+    pub fn apply_tx(&mut self, stx: &SignedTx, block_time_ms: u64, height: u64) -> Result<(), TxError> {
+        let tx = &stx.tx;
+        if tx.chain_id != self.chain_id {
+            return Err(TxError::ChainId);
+        }
+        if tx.fee < self.params.min_fee {
+            return Err(TxError::Fee(self.params.min_fee));
+        }
+        let sender = tx.sender();
+        let acct = self.account(&sender);
+        if tx.nonce != acct.nonce {
+            return Err(TxError::Nonce { expected: acct.nonce, got: tx.nonce });
+        }
+        if acct.balance < tx.fee {
+            return Err(TxError::Balance);
+        }
+        if !stx.verify_signature() {
+            return Err(TxError::Signature);
+        }
+        // Payload checks run against the pre-fee balance minus fee; every handler validates fully
+        // before its first mutation, so an Err leaves state untouched.
+        let spendable = acct.balance - tx.fee;
+        self.apply_payload(sender, spendable, &tx.payload, block_time_ms, height)?;
+        let a = self.accounts.entry(sender).or_default();
+        a.balance -= tx.fee;
+        a.nonce += 1;
+        self.burned += tx.fee;
+        self.total_supply -= tx.fee;
+        Ok(())
+    }
+
+    fn apply_payload(&mut self, sender: Address, spendable: u64, payload: &TxPayload, now: u64, height: u64) -> Result<(), TxError> {
+        match payload {
+            TxPayload::Transfer { to, amount } => {
+                if *amount == 0 {
+                    return Err(Rejected("zero transfer"));
+                }
+                if spendable < *amount {
+                    return Err(TxError::Balance);
+                }
+                if *to != sender {
+                    self.accounts.entry(sender).or_default().balance -= amount;
+                    let dest = self.accounts.entry(*to).or_default();
+                    dest.balance = dest.balance.checked_add(*amount).ok_or(Rejected("balance overflow"))?;
+                }
+                Ok(())
+            }
+            TxPayload::EnrollNode { node_public_key, resource, capability, node_signature } => {
+                if capability.is_empty() || capability.len() > 256 {
+                    return Err(Rejected("capability must be 1..=256 bytes"));
+                }
+                let node_id = address_of(node_public_key);
+                if node_id == sender {
+                    return Err(Rejected("operator and node keys must differ"));
+                }
+                if self.nodes.contains_key(&node_id) {
+                    return Err(Rejected("node already enrolled"));
+                }
+                let payload =
+                    EnrollmentPayload { chain_id: self.chain_id.clone(), operator: sender, node_id, resource: *resource, capability: capability.clone() };
+                if !crypto::verify(node_public_key, ctx::ENROLL, &borsh::to_vec(&payload).unwrap(), node_signature) {
+                    return Err(Rejected("node enrollment signature invalid"));
+                }
+                self.nodes.insert(
+                    node_id,
+                    NodeRecord {
+                        node_id,
+                        operator: sender,
+                        public_key: node_public_key.clone(),
+                        resource: *resource,
+                        capability: capability.clone(),
+                        revoked: false,
+                        last_sequence: 0,
+                        enrolled_height: height,
+                    },
+                );
+                Ok(())
+            }
+            TxPayload::RevokeNode { node_id } => {
+                let node = self.nodes.get_mut(node_id).ok_or(Rejected("unknown node"))?;
+                if node.operator != sender {
+                    return Err(Rejected("only the enrolling operator may revoke"));
+                }
+                if node.revoked {
+                    return Err(Rejected("node already revoked"));
+                }
+                node.revoked = true;
+                Ok(())
+            }
+            TxPayload::SubmitContribution { event, node_signature } => self.submit_contribution(event, node_signature, now, height),
+            TxPayload::Attest { event_id, verdict, label } => self.attest(sender, event_id, *verdict, *label, height),
+            TxPayload::RecordExperiment { record } => {
+                record.validate().map_err(Rejected)?;
+                let id = crypto::hash_borsh(b"qmc/thinline/experiment/v1", &(&self.chain_id, record));
+                if self.experiments.contains_key(&id) {
+                    return Err(Rejected("experiment already recorded"));
+                }
+                self.experiments.insert(id, ExperimentEntry { id, submitter: sender, height, record: record.clone() });
+                Ok(())
+            }
+        }
+    }
+
+    fn submit_contribution(&mut self, event: &ContributionEvent, sig: &crypto::Signature, now: u64, height: u64) -> Result<(), TxError> {
+        let node = self.nodes.get(&event.node_id).ok_or(Rejected("unregistered node"))?;
+        if node.revoked {
+            return Err(Rejected("node revoked"));
+        }
+        if node.resource != event.resource {
+            return Err(Rejected("resource class not authorised for node"));
+        }
+        if event.policy_version != self.params.policy_version {
+            return Err(Rejected("policy version mismatch"));
+        }
+        if event.quantity == 0 || event.unit.is_empty() || event.unit.len() > 32 {
+            return Err(Rejected("invalid measurement"));
+        }
+        if event.started_at_ms > event.ended_at_ms
+            || event.ended_at_ms + self.params.event_max_age_ms < now
+            || event.ended_at_ms > now + self.params.event_max_future_ms
+        {
+            return Err(Rejected("event outside freshness window"));
+        }
+        if event.sequence <= node.last_sequence {
+            return Err(Rejected("replayed or out-of-order sequence"));
+        }
+        let event_id = event.id(&self.chain_id);
+        if self.contributions.contains_key(&event_id) {
+            return Err(Rejected("duplicate event"));
+        }
+        if !event.verify(&self.chain_id, &node.public_key, sig) {
+            return Err(Rejected("node event signature invalid"));
+        }
+        let assessment = match &event.observation {
+            Some(o) => Some(recogniser::assess(o).map_err(Rejected)?),
+            None => None,
+        };
+        let operator = node.operator;
+        self.nodes.get_mut(&event.node_id).unwrap().last_sequence = event.sequence;
+        self.contributions.insert(
+            event_id,
+            ContributionRecord {
+                event_id,
+                event: event.clone(),
+                operator,
+                status: ContributionStatus::Quarantined,
+                assessment,
+                attestations: Vec::new(),
+                submitted_height: height,
+                finalized_height: None,
+                final_label: None,
+                reward: 0,
+            },
+        );
+        Ok(())
+    }
+
+    fn attest(&mut self, sender: Address, event_id: &Hash32, verdict: Verdict, label: EvidenceLabel, height: u64) -> Result<(), TxError> {
+        if self.validators.get(&sender).is_none() {
+            return Err(Rejected("attester is not a validator"));
+        }
+        match verdict {
+            Verdict::Accept if !label.is_acceptance_label() => return Err(Rejected("acceptance requires label >= preliminary")),
+            Verdict::Reject if label != EvidenceLabel::Rejected => return Err(Rejected("rejection must use label `rejected`")),
+            _ => {}
+        }
+        let rec = self.contributions.get(event_id).ok_or(Rejected("unknown contribution"))?;
+        if rec.status != ContributionStatus::Quarantined {
+            return Err(Rejected("contribution already finalised"));
+        }
+        if height > rec.submitted_height + self.params.attestation_window_blocks {
+            return Err(Rejected("attestation window closed"));
+        }
+        if rec.attestations.iter().any(|a| a.validator == sender) {
+            return Err(Rejected("validator already attested"));
+        }
+        let reward = {
+            let per_unit = self.params.reward_per_unit.get(&rec.event.resource).copied().unwrap_or(0);
+            per_unit.saturating_mul(rec.event.quantity).min(self.params.max_reward_per_event)
+        };
+        let operator = rec.operator;
+
+        let rec = self.contributions.get_mut(event_id).unwrap();
+        rec.attestations.push(Attestation { validator: sender, verdict, label, height });
+        let power = |v: Verdict| rec.attestations.iter().filter(|a| a.verdict == v).map(|a| self.validators.power_of(&a.validator)).sum::<u64>();
+        let (accept, reject) = (power(Verdict::Accept), power(Verdict::Reject));
+        if accept >= self.validators.quorum() {
+            rec.status = ContributionStatus::Accepted;
+            rec.finalized_height = Some(height);
+            rec.final_label = rec.attestations.iter().filter(|a| a.verdict == Verdict::Accept).map(|a| a.label).min_by_key(|l| l.strength());
+            rec.reward = reward;
+            let op = self.accounts.entry(operator).or_default();
+            op.balance = op.balance.saturating_add(reward);
+            self.total_supply = self.total_supply.saturating_add(reward);
+        } else if reject >= self.validators.weak_quorum() {
+            // More than 1/3 rejecting makes a 2/3 acceptance quorum impossible.
+            rec.status = ContributionStatus::Rejected;
+            rec.finalized_height = Some(height);
+            rec.final_label = Some(EvidenceLabel::Rejected);
+        }
+        Ok(())
+    }
+}

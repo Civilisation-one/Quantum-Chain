@@ -1,0 +1,62 @@
+# Quantum Mesh Chain (QMC)
+
+A standalone Layer-1 blockchain. Its native transactions carry out the
+[Civilisation.One DePIN](https://github.com/Civilisation-one/DePIN) contribution lifecycle, and it
+uses post-quantum cryptography throughout.
+
+- **Own chain, own validators.** Tendermint-style BFT consensus. A block is final once validators holding more than 2/3 of voting power sign it. There are no forks or reorgs, and consensus stays safe while less than 1/3 of voting power is Byzantine.
+- **Post-quantum by default.** Every transaction, vote, proposal, node enrollment and contribution event is signed with **ML-DSA-65** (FIPS 204, formerly Dilithium). Each message type signs under its own context string, so a signature for one type can't be replayed as another. All hashing is **SHA3-256**.
+- **DePIN is the protocol, not an app.** Nodes enroll with both the operator and the node signing. Contributions are signed, sequence-numbered and freshness-checked, and every new one is **quarantined**. It becomes accepted only when validators with more than 2/3 of voting power attest to it. Rewards are minted only on acceptance, so evidence validity and economics stay separate, as the DePIN spec requires.
+- **ThinLine evidence discipline.** Receipts carry ThinLine evidence labels, and the chain keeps the most conservative label the accepting quorum gave. Experiment records `E = (H, M, D, C, P, R, Σ, Π)` are anchored as hash commitments. A submitter can label its own record `preliminary` at most.
+- **Deterministic on-chain assessment.** The rule layer of the `MultiLayerRecogniser` is ported to integer fixed-point math, so every validator computes the same `FieldAssessment` for sensor observations.
+- **Light-client verifiable receipts.** `qmc verify-receipt` needs only `genesis.json`. It checks the commit certificate and then the Merkle inclusion proof of the receipt in the certified state root.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, trust boundaries and what is and isn't claimed.
+
+**Status:** `0.2.0-dev`. The v0.1.0 baseline is complete; the v0.2.0 plan (staking and slashing, post-quantum encrypted P2P, verifiable storage evidence, upgrades and governance) is in [docs/ROADMAP-v0.2.md](docs/ROADMAP-v0.2.md).
+
+## Quick start
+
+```sh
+cargo build --release
+Q=target/release/qmc
+
+$Q testnet --validators 4 --dir testnet            # keys, genesis, configs
+for i in 0 1 2 3; do $Q run --config testnet/node$i/config.json & done
+$Q get --rpc http://127.0.0.1:8650 status
+
+# DePIN lifecycle
+$Q keygen --out testnet/sensor.json
+$Q enroll --key testnet/faucet.json --node-key testnet/sensor.json --resource sensor --capability field-array
+$Q contribute --key testnet/faucet.json --node-key testnet/sensor.json \
+   --quantity 4 --unit sample-batch --evidence-file raw.bin --observation-file field.json   # prints event_id
+for i in 0 1 2; do
+  $Q attest --rpc http://127.0.0.1:865$i --key testnet/node$i/key.json \
+     --event <event_id> --verdict accept --label reproduced_result
+done
+$Q verify-receipt --genesis testnet/genesis.json --event <event_id>
+```
+
+RPC endpoints: `GET /status /block/{h} /account/{addr} /node/{id} /contribution/{id} /receipt/{id} /experiment/{id} /validators /genesis`, `POST /tx`.
+
+## Validation
+
+```sh
+cargo test --workspace          # 26 tests
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+| Suite | What it proves |
+|---|---|
+| `crypto`, `merkle`, `recogniser` unit tests | ML-DSA sign/verify/tamper/context binding; Merkle proofs for every leaf of 1–39-leaf trees; determinism of the recogniser |
+| `consensus_sim` (8 tests) | Real engines on a deterministic simulated network with message delays, 10% message loss, a crashed validator, no quorum (no commit), a 2/2 partition (no commit, then heal), catch-up sync, a Byzantine equivocator (no fork, equivocation detected), and an 8-seed randomized adversarial sweep. Every run asserts one block hash per height on every replica. |
+| `depin_lifecycle` (8 tests) | Quarantine → attestation quorum → acceptance and reward; rejection by more than 1/3; receipt proof verifies and forged, under-quorum or foreign-validator-set proofs fail; replay, forgery, stale and future events, wrong key, wrong resource class, revocation, non-validator and duplicate attestations, experiment self-certification; tampered blocks and certificates rejected |
+| `e2e_testnet` | 4 real `qmc` processes over TCP: finality and agreement, the full DePIN flow via the CLI, light-client receipt check, one node killed (the others continue), restart (log re-verified, catch-up sync, identical hashes) |
+
+## Layout
+
+```
+crates/qmc-core   crypto, merkle, types, state machine, consensus engine, chain, recogniser, thinline
+crates/qmc-node   `qmc` binary: p2p, RPC, block log, CLI
+docs/             architecture and scope
+```

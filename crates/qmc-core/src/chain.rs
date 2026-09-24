@@ -1,0 +1,246 @@
+//! `Chain`: the replicated application the consensus engine drives. It owns the state, the
+//! finalised block log with commit certificates, and the mempool.
+
+use std::collections::HashMap;
+
+use borsh::{BorshDeserialize, BorshSerialize};
+use serde::{Deserialize, Serialize};
+
+use crate::consensus::{BlockApp, CommitCertificate, ValidatorSet};
+use crate::crypto::{Address, Hash32};
+use crate::genesis::Genesis;
+use crate::merkle::{self, MerkleProof};
+use crate::state::{contribution_leaf, ContributionRecord, State, TxError};
+use crate::types::{commit_hash, tx_root, Block, BlockHeader, SignedTx};
+
+pub const MAX_MEMPOOL: usize = 10_000;
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct FinalizedBlock {
+    pub block: Block,
+    pub cert: CommitCertificate,
+}
+
+pub struct Chain {
+    pub genesis: Genesis,
+    pub state: State,
+    pub blocks: Vec<FinalizedBlock>,
+    mempool: Vec<SignedTx>,
+    /// Local wall clock (ms). Drivers set this before each engine call.
+    pub now_ms: u64,
+    /// The proposer address this chain builds blocks for (our validator key).
+    pub proposer: Address,
+    validated: HashMap<Hash32, bool>,
+}
+
+impl Chain {
+    pub fn new(genesis: Genesis, proposer: Address) -> Result<Chain, String> {
+        let state = State::from_genesis(&genesis)?;
+        let now_ms = genesis.genesis_time_ms;
+        Ok(Chain { genesis, state, blocks: Vec::new(), mempool: Vec::new(), now_ms, proposer, validated: HashMap::new() })
+    }
+
+    pub fn height(&self) -> u64 {
+        self.state.height
+    }
+
+    pub fn validator_set(&self) -> &ValidatorSet {
+        &self.state.validators
+    }
+
+    pub fn last_commit(&self) -> Option<CommitCertificate> {
+        self.blocks.last().map(|b| b.cert.clone())
+    }
+
+    pub fn block(&self, height: u64) -> Option<&FinalizedBlock> {
+        height.checked_sub(1).and_then(|i| self.blocks.get(i as usize))
+    }
+
+    pub fn mempool_len(&self) -> usize {
+        self.mempool.len()
+    }
+
+    /// Admission check against current state (signature, nonce ordering, fee).
+    pub fn submit_tx(&mut self, tx: SignedTx) -> Result<Hash32, TxError> {
+        let hash = tx.hash();
+        if self.mempool.iter().any(|t| t.hash() == hash) {
+            return Ok(hash);
+        }
+        if self.mempool.len() >= MAX_MEMPOOL {
+            return Err(TxError::Rejected("mempool full"));
+        }
+        if tx.tx.chain_id != self.state.chain_id {
+            return Err(TxError::ChainId);
+        }
+        if !tx.verify_signature() {
+            return Err(TxError::Signature);
+        }
+        let expected = self.state.account(&tx.tx.sender()).nonce;
+        if tx.tx.nonce < expected {
+            return Err(TxError::Nonce { expected, got: tx.tx.nonce });
+        }
+        self.mempool.push(tx);
+        Ok(hash)
+    }
+
+    fn execute(&self, base: &State, txs: &[SignedTx], time_ms: u64, height: u64) -> Result<State, TxError> {
+        let mut s = base.clone();
+        for tx in txs {
+            s.apply_tx(tx, time_ms, height)?;
+        }
+        s.height = height;
+        s.last_time_ms = time_ms;
+        Ok(s)
+    }
+
+    fn check_block(&self, block: &Block, live: bool) -> Result<State, String> {
+        let h = &block.header;
+        let s = &self.state;
+        if h.chain_id != s.chain_id || h.height != s.height + 1 || h.prev_hash != s.last_block_hash {
+            return Err("header does not extend our chain".into());
+        }
+        if h.time_ms <= s.last_time_ms {
+            return Err("timestamp not monotonic".into());
+        }
+        if live && h.time_ms > self.now_ms + s.params.max_clock_drift_ms {
+            return Err("timestamp too far in the future".into());
+        }
+        if h.validator_set_hash != s.validators.hash() || s.validators.get(&h.proposer).is_none() {
+            return Err("bad validator set or proposer".into());
+        }
+        if block.txs.len() > s.params.max_txs_per_block as usize || h.tx_root != tx_root(&block.txs) {
+            return Err("bad transaction list".into());
+        }
+        if h.last_commit_hash != commit_hash(&block.last_commit) {
+            return Err("last commit hash mismatch".into());
+        }
+        match (&block.last_commit, h.height) {
+            (None, 1) => {}
+            (Some(c), _) if h.height > 1 => {
+                if c.height != h.height - 1 || c.block_hash != h.prev_hash {
+                    return Err("last commit certifies the wrong block".into());
+                }
+                c.verify(&s.chain_id, &s.validators).map_err(|e| format!("last commit: {e}"))?;
+            }
+            _ => return Err("missing or unexpected last commit".into()),
+        }
+        let next = self.execute(s, &block.txs, h.time_ms, h.height).map_err(|e| format!("tx failed: {e}"))?;
+        if next.state_root() != h.state_root {
+            return Err("state root mismatch".into());
+        }
+        Ok(next)
+    }
+
+    /// Full validation of a proposed block (re-executes every transaction).
+    pub fn validate(&self, block: &Block) -> Result<(), String> {
+        self.check_block(block, true).map(|_| ())
+    }
+
+    /// Append a finalised block after verifying its certificate and re-executing it.
+    /// Used both by consensus and when replaying the on-disk log at start-up.
+    pub fn apply_finalized(&mut self, fb: FinalizedBlock) -> Result<(), String> {
+        if fb.cert.height != fb.block.header.height || fb.cert.block_hash != fb.block.hash() {
+            return Err("certificate does not match block".into());
+        }
+        fb.cert.verify(&self.state.chain_id, &self.state.validators).map_err(|e| e.to_string())?;
+        let mut next = self.check_block(&fb.block, false)?;
+        next.last_block_hash = fb.block.hash(); // not part of the state root
+        self.state = next;
+        let included: std::collections::HashSet<Hash32> = fb.block.txs.iter().map(|t| t.hash()).collect();
+        let state = &self.state;
+        self.mempool.retain(|t| !included.contains(&t.hash()) && t.tx.nonce >= state.account(&t.tx.sender()).nonce);
+        self.validated.clear();
+        self.blocks.push(fb);
+        Ok(())
+    }
+
+    pub fn build(&mut self, height: u64, last_commit: Option<CommitCertificate>) -> Block {
+        let time_ms = self.now_ms.max(self.state.last_time_ms + 1);
+        let mut pending = self.mempool.clone();
+        pending.sort_by_key(|t| (t.tx.sender(), t.tx.nonce));
+        let mut state = self.state.clone();
+        let mut txs = Vec::new();
+        for tx in pending {
+            if txs.len() >= self.state.params.max_txs_per_block as usize {
+                break;
+            }
+            let mut trial = state.clone();
+            if trial.apply_tx(&tx, time_ms, height).is_ok() {
+                state = trial;
+                txs.push(tx);
+            }
+        }
+        state.height = height;
+        state.last_time_ms = time_ms;
+        let state_root = state.state_root();
+        let header = BlockHeader {
+            chain_id: self.state.chain_id.clone(),
+            height,
+            time_ms,
+            prev_hash: self.state.last_block_hash,
+            proposer: self.proposer,
+            tx_root: tx_root(&txs),
+            state_root,
+            last_commit_hash: commit_hash(&last_commit),
+            validator_set_hash: self.state.validators.hash(),
+        };
+        Block { header, txs, last_commit }
+    }
+
+    /// Receipt proof for a contribution against the latest finalised header.
+    pub fn receipt_proof(&self, event_id: &Hash32) -> Option<ReceiptProof> {
+        let fb = self.blocks.last()?;
+        let (record, proof) = self.state.prove_contribution(event_id)?;
+        Some(ReceiptProof { header: fb.block.header.clone(), cert: fb.cert.clone(), record, proof })
+    }
+}
+
+impl BlockApp for Chain {
+    fn build_block(&mut self, height: u64, last_commit: Option<CommitCertificate>) -> Block {
+        self.build(height, last_commit)
+    }
+
+    fn validate_block(&mut self, block: &Block) -> bool {
+        let hash = block.hash();
+        if let Some(v) = self.validated.get(&hash) {
+            return *v;
+        }
+        let ok = self.validate(block).is_ok();
+        self.validated.insert(hash, ok);
+        ok
+    }
+
+    fn commit_block(&mut self, block: &Block, cert: &CommitCertificate) {
+        self.apply_finalized(FinalizedBlock { block: block.clone(), cert: cert.clone() })
+            .expect("consensus committed a block that fails validation: local state is corrupt");
+    }
+}
+
+/// Everything a light client needs to check a DePIN receipt against genesis alone.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct ReceiptProof {
+    pub header: BlockHeader,
+    pub cert: CommitCertificate,
+    pub record: ContributionRecord,
+    pub proof: MerkleProof,
+}
+
+impl ReceiptProof {
+    /// Checks: >2/3 of the genesis validator power finalised `header`, and `record` is a leaf
+    /// of that header's state root. Proves inclusion and finality, not physical truth of the
+    /// underlying claim (that is what the validator attestations inside `record` express).
+    pub fn verify(&self, genesis: &Genesis) -> Result<(), String> {
+        let vset = genesis.validator_set()?;
+        if self.header.chain_id != genesis.chain_id || self.header.validator_set_hash != vset.hash() {
+            return Err("header is for a different chain or validator set".into());
+        }
+        if self.cert.height != self.header.height || self.cert.block_hash != self.header.hash() {
+            return Err("certificate does not certify this header".into());
+        }
+        self.cert.verify(&genesis.chain_id, &vset).map_err(|e| e.to_string())?;
+        if !merkle::verify(&self.header.state_root, &contribution_leaf(&self.record), &self.proof) {
+            return Err("record is not included in the certified state root".into());
+        }
+        Ok(())
+    }
+}

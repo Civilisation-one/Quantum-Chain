@@ -1,0 +1,207 @@
+//! Transactions, blocks and the DePIN protocol objects they carry.
+
+use borsh::{BorshDeserialize, BorshSerialize};
+use serde::{Deserialize, Serialize};
+
+use crate::consensus::CommitCertificate;
+use crate::crypto::{self, address_of, ctx, hash_borsh, Address, Hash32, Keypair, PublicKey, Signature};
+use crate::merkle;
+use crate::recogniser::FieldObservation;
+use crate::thinline::{EvidenceLabel, ExperimentRecord};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceClass {
+    Compute,
+    Storage,
+    Network,
+    Sensor,
+    Research,
+}
+
+impl std::str::FromStr for ResourceClass {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        serde_json::from_value(serde_json::Value::String(s.to_string())).map_err(|_| format!("unknown resource class `{s}`"))
+    }
+}
+
+/// Payload that both the operator (tx sender) and the node key sign, mirroring DePIN
+/// protocol v1's dual-signature enrollment.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct EnrollmentPayload {
+    pub chain_id: String,
+    pub operator: Address,
+    pub node_id: Address,
+    pub resource: ResourceClass,
+    pub capability: String,
+}
+
+impl EnrollmentPayload {
+    pub fn sign_by_node(&self, node: &Keypair) -> Signature {
+        node.sign(ctx::ENROLL, &borsh::to_vec(self).unwrap())
+    }
+}
+
+/// A bounded, node-signed claim that a resource delivered a measurable service.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct ContributionEvent {
+    pub node_id: Address,
+    /// Strictly increasing per node; consumed even when the claim is later rejected.
+    pub sequence: u64,
+    pub resource: ResourceClass,
+    pub started_at_ms: u64,
+    pub ended_at_ms: u64,
+    pub quantity: u64,
+    pub unit: String,
+    /// SHA3-256 commitment to the raw evidence bytes (kept off-chain).
+    pub evidence_hash: Hash32,
+    pub policy_version: u32,
+    /// Optional field samples, assessed on-chain by the deterministic recogniser.
+    pub observation: Option<FieldObservation>,
+}
+
+impl ContributionEvent {
+    pub fn id(&self, chain_id: &str) -> Hash32 {
+        hash_borsh(b"qmc/depin/event-id/v1", &(chain_id, self))
+    }
+
+    fn sign_bytes(&self, chain_id: &str) -> Vec<u8> {
+        borsh::to_vec(&(chain_id, self)).unwrap()
+    }
+
+    pub fn sign(&self, chain_id: &str, node: &Keypair) -> Signature {
+        node.sign(ctx::EVENT, &self.sign_bytes(chain_id))
+    }
+
+    pub fn verify(&self, chain_id: &str, node_pk: &PublicKey, sig: &Signature) -> bool {
+        crypto::verify(node_pk, ctx::EVENT, &self.sign_bytes(chain_id), sig)
+    }
+}
+
+pub fn evidence_hash(evidence: &[u8]) -> Hash32 {
+    crypto::hash(b"qmc/depin/evidence/v1", evidence)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    Accept,
+    Reject,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TxPayload {
+    Transfer {
+        to: Address,
+        amount: u64,
+    },
+    /// Sender is the operator; `node_signature` proves control of the node key.
+    EnrollNode {
+        node_public_key: PublicKey,
+        resource: ResourceClass,
+        capability: String,
+        node_signature: Signature,
+    },
+    /// Only the enrolling operator may revoke.
+    RevokeNode {
+        node_id: Address,
+    },
+    /// Any funded account may relay; authenticity comes from the node signature.
+    SubmitContribution {
+        event: ContributionEvent,
+        node_signature: Signature,
+    },
+    /// Validator-only: verdict on a quarantined contribution.
+    Attest {
+        event_id: Hash32,
+        verdict: Verdict,
+        label: EvidenceLabel,
+    },
+    /// Anchor a Thin Line experiment record (commitments only).
+    RecordExperiment {
+        record: ExperimentRecord,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct Transaction {
+    pub chain_id: String,
+    pub sender_public_key: PublicKey,
+    pub nonce: u64,
+    pub fee: u64,
+    pub payload: TxPayload,
+}
+
+impl Transaction {
+    pub fn sender(&self) -> Address {
+        address_of(&self.sender_public_key)
+    }
+
+    pub fn sign(self, key: &Keypair) -> SignedTx {
+        let signature = key.sign(ctx::TX, &borsh::to_vec(&self).unwrap());
+        SignedTx { tx: self, signature }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct SignedTx {
+    pub tx: Transaction,
+    pub signature: Signature,
+}
+
+impl SignedTx {
+    pub fn hash(&self) -> Hash32 {
+        hash_borsh(b"qmc/tx-hash/v1", self)
+    }
+
+    pub fn verify_signature(&self) -> bool {
+        crypto::verify(&self.tx.sender_public_key, ctx::TX, &borsh::to_vec(&self.tx).unwrap(), &self.signature)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct BlockHeader {
+    pub chain_id: String,
+    pub height: u64,
+    pub time_ms: u64,
+    pub prev_hash: Hash32,
+    pub proposer: Address,
+    pub tx_root: Hash32,
+    /// Root of the state *after* executing this block's transactions.
+    pub state_root: Hash32,
+    pub last_commit_hash: Hash32,
+    pub validator_set_hash: Hash32,
+}
+
+impl BlockHeader {
+    pub fn hash(&self) -> Hash32 {
+        hash_borsh(b"qmc/block/v1", self)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct Block {
+    pub header: BlockHeader,
+    pub txs: Vec<SignedTx>,
+    /// Commit certificate for the parent block (None only at height 1).
+    pub last_commit: Option<CommitCertificate>,
+}
+
+impl Block {
+    pub fn hash(&self) -> Hash32 {
+        self.header.hash()
+    }
+}
+
+pub fn tx_root(txs: &[SignedTx]) -> Hash32 {
+    merkle::root(&txs.iter().map(|t| t.hash()).collect::<Vec<_>>())
+}
+
+pub fn commit_hash(c: &Option<CommitCertificate>) -> Hash32 {
+    match c {
+        Some(c) => hash_borsh(b"qmc/commit/v1", c),
+        None => Hash32::ZERO,
+    }
+}

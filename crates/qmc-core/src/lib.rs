@@ -1,0 +1,15 @@
+//! Quantum Mesh Chain (QMC) core.
+//!
+//! A standalone proof-of-authority BFT chain whose native transactions implement the
+//! Civilisation.One DePIN contribution lifecycle, secured with post-quantum ML-DSA-65 signatures
+//! and SHA3-256 commitments. See `docs/ARCHITECTURE.md`.
+
+pub mod chain;
+pub mod consensus;
+pub mod crypto;
+pub mod genesis;
+pub mod merkle;
+pub mod recogniser;
+pub mod state;
+pub mod thinline;
+pub mod types;

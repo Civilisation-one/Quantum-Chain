@@ -1,0 +1,88 @@
+# QMC Architecture v0.1
+
+## 1. What "quantum" means here, precisely
+
+QMC is **quantum-resistant**. It does not run on quantum hardware, and it does not claim quantum computation.
+
+| Layer | Primitive | Why |
+|---|---|---|
+| Signatures | ML-DSA-65 (FIPS 204), deterministic variant, RustCrypto `ml-dsa` | Lattice-based. It is not broken by Shor's algorithm, unlike Ed25519 or ECDSA. |
+| Hashing | SHA3-256, domain-separated and length-prefixed | Grover's algorithm reduces it to about 128-bit security, which is still adequate. |
+| Addresses | `SHA3("qmc/address/v1" ‖ pk)` | No public-key recovery is needed. |
+
+Cost: public keys are 1952 B and signatures are 3309 B, so a 4-validator commit certificate is about 13 KB.
+
+The "AI" component is the deterministic port of the `MultiLayerRecogniser` rule layer (§6). The PyTorch encoder in that source was untrained and uses floating point, which isn't bit-reproducible across validators, so it is **not** part of consensus. Model inference can only enter consensus through validator attestations or a future verifiable-compute scheme.
+
+The upstream ThinLine and HMCP repositories were not reachable when this was written (the access token lacked permissions). The ThinLine README and the recogniser source were supplied directly and are the references used here.
+
+## 2. Mapping to Civilisation.One DePIN
+
+| DePIN requirement (`ARCHITECTURE.md` / `NODE_MVP.md`) | QMC implementation |
+|---|---|
+| Role-separated identity; operator and node both sign enrollment | `EnrollNode` tx: the operator is the tx signer; `node_signature` is over `EnrollmentPayload` in context `qmc/depin/enroll/v1`; operator key ≠ node key |
+| Operator-signed revocation | `RevokeNode`: only the enrolling operator can revoke; revocation is final |
+| Signed event with sequence, time window, unit, evidence hash, policy version | `ContributionEvent` signed in context `qmc/depin/event/v1` and bound to the chain ID |
+| Freshness (≤ 5 min old, ≤ 30 s in the future) | Checked against the **block timestamp**, which is deterministic for every replica |
+| Replay protection (sequence + unique ID), rejected events still consume their sequence | Per-node `last_sequence` is strictly increasing; `event_id = H(chain_id, event)` is unique |
+| Resource-class authorization | Event resource must equal the enrolled resource |
+| **Quarantined by default**; never trust the submitter's own `verified=true` | Every contribution enters `Quarantined`. Only validator `Attest` txs move it. |
+| External evaluator decides accept or reject | The evaluator is the validator set: accepted at >2/3 power, rejected at >1/3 reject power (a 2/3 acceptance is then impossible) |
+| Signed, tamper-evident receipt | `ContributionRecord` is a leaf of a state root that a >2/3 commit certificate finalises; `ReceiptProof::verify` needs only genesis |
+| Economics separate from evidence | `reward_per_unit` is a genesis parameter (can be 0); minted only after acceptance; capped per event |
+| "Receipt ≠ proof of physical delivery" | Kept. A receipt proves that validators with more than 2/3 of voting power attested, and with which label. It doesn't prove the physical claim itself. |
+| SQLite single-verifier replay state (MVP limitation 2) | Replaced by BFT-replicated state: every validator re-executes every block |
+| No networking, TLS, rate limiting (MVP limitation 7) | Networking exists (§5). TLS, peer authentication and rate limiting are still open (§8). |
+
+## 3. Transactions
+
+`Transaction { chain_id, sender_public_key, nonce, fee, payload }`, signed in context `qmc/tx/v1`.
+
+| Payload | Who | Effect |
+|---|---|---|
+| `Transfer` | any | Moves balance |
+| `EnrollNode` | operator | Registers a node key, resource class and capability |
+| `RevokeNode` | operator | Permanently disables the node |
+| `SubmitContribution` | any relayer | Records a node-signed event as `Quarantined`, with an optional `FieldAssessment` |
+| `Attest` | validators | Records a verdict and label; finalises the contribution at the quorum thresholds |
+| `RecordExperiment` | any | Anchors ThinLine commitments; the claimed label must be `preliminary` or weaker |
+
+Fees are burned. Execution is atomic per transaction: every handler validates everything before its first mutation, and a test asserts that a failed transaction leaves the state unchanged.
+
+## 4. Consensus
+
+The engine is `qmc_core::consensus::Engine`, a pure state machine that follows Tendermint (Buchman, Kwon & Milosevic 2018, Algorithm 1):
+
+- Rounds of propose → prevote → precommit, with lock and valid-value rules and `pol_round` re-proposals.
+- A stake-weighted round-robin proposer.
+- Commit when validators with more than 2/3 of voting power precommit the same known block. That `CommitCertificate` is stored with the block and embedded in the next block's `last_commit`.
+- An equivocating validator's conflicting votes are **kept** (at most 4 per slot) and each counts toward its own value, as in the algorithm's message counting. Keeping only the first vote let honest nodes lock on values the others could never see justified. The randomized adversarial test caught this deadlock, and it is fixed. Conflicting votes are also reported as `Equivocation` evidence.
+- Gossip retransmission (`rebroadcast`) of the current height's proposals and votes, plus certified catch-up sync. These give liveness after message loss, partitions and restarts.
+
+Block validity is checked by every replica. The header must extend the parent, the timestamp must be monotonic and within the clock-drift limit, and the validator-set hash must match. `tx_root` must be correct, `last_commit` must be a valid quorum certificate for the parent, **full re-execution** must succeed, and the resulting `state_root` must match.
+
+## 5. Node
+
+- **P2P:** TCP with length-prefixed borsh frames. A `Hello` handshake checks the chain ID and genesis hash. The node dials every configured peer and reconnects when a connection drops.
+- **Sync:** `Status` heartbeats trigger batched `SyncRequest`s of 50 blocks; the engine verifies each block's certificate before applying it.
+- **Persistence:** `blocks.log` is append-only and fsynced. At startup **every block is re-verified** (certificate plus re-execution), and a torn trailing record is truncated.
+- **RPC:** JSON over HTTP (see README).
+
+## 6. Deterministic recogniser
+
+This ports `MultiLayerRecogniser._classify` to i128 fixed-point arithmetic at a scale of 10⁶, with the same thresholds: energy > 3 → high-energy transition; noise > 1.5 → noisy anomaly; symmetry error > 1 → symmetry breaking; symmetry error < 0.2 and energy < 2 → stable symmetric; otherwise unknown. `app/filters.py` was not available, so the filters are defined in `recogniser.rs`: a 3-point moving average, z-score normalisation, mirror symmetry error, gradient energy, and residual noise. **The assessment is advisory.** It is stored with the contribution, but acceptance always requires validator attestations.
+
+## 7. Singularity MCP plugin: its actual role
+
+The Singularity plugin is a **read-only client for existing public chains** (EVM, Solana, Bitcoin, Cosmos, including Sepolia and Base Sepolia). It holds no keys and can't sign or broadcast. It can't connect to QMC or validate it: QMC's validity comes only from its own validator certificates and the tests above.
+
+Where it fits: once QMC periodically **anchors checkpoint hashes** (height, block hash, state root) to a public chain, Singularity's `transaction`, `read_contract` and `chain_liveness` tools can independently confirm that an anchor exists and is final on that chain. That anchoring is future work (§8). As the DePIN docs say, an on-chain digest can't validate a false claim.
+
+## 8. Not yet done (honest scope)
+
+- **Static validator set.** It comes from genesis; there is no staking, slashing or validator rotation yet. Equivocation evidence is detected but not yet punished.
+- **P2P security.** No transport encryption or peer authentication (peers are checked only for chain ID and genesis), no rate limiting, no DoS hardening. Don't expose nodes to untrusted networks.
+- **State and sync scale.** State is kept in memory, the whole Merkle root is recomputed each block, and there are no state snapshots. Sync replays full history.
+- **Unaudited cryptography.** The `ml-dsa` crate is unaudited, per its own README. Key files store the 32-byte seed in plaintext; use an HSM or KMS in production.
+- **No physical-node pilot yet.** DePIN M1/M3 still require an independently operated physical node to complete the lifecycle. Class-specific evidence evaluators (compute, storage and network proofs) are still to be designed.
+- **External anchoring** (§7) and a public audit explorer.
