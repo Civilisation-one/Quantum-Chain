@@ -82,22 +82,21 @@ Supply falls only through real infrastructure usage, and rewards go only to prov
 | | Value |
 |---|---|
 | Maximum penalty | **7%** of the offending validator's stake, for any single offence |
+| Destination | **Rewards pool**, for both native QMC and wQMC slashes (recycled into DePIN rewards; never burned, never paid to the slasher) |
 | Application | **Dripped over 23 epochs** (1/23 of the penalty per epoch). The validator is removed from the active set immediately and its self-bond is frozen until the drip completes. |
 | Epoch length | **1 hour**, so a full penalty drip takes 23 hours; unbonding is 24 hours so exiting stake stays slashable for a full drip |
 
 ### Delegator protection (decided: all four layers)
 
 1. **First-loss self-bond.** Penalties are taken from the validator's self-bond first. Each validator must keep self-bond >= **7%** of its total bonded stake, so even the maximum penalty is covered entirely by the validator. A validator below the ratio can't receive new delegations and leaves the active set until it tops up.
-2. **Delegator insurance fund.** A small share of validator fee income covers any shortfall, e.g. if governance changes parameters.
+2. **Delegator insurance fund.** **3% of all validator income** (fee share and emissions) is paid into the insurance fund. It covers any shortfall, e.g. if governance changes parameters.
 3. **Instant exit during a drip.** When a penalty drip starts, delegators may redelegate or unbond immediately with no unbonding wait, because the penalty was already assigned to the validator's self-bond.
 4. **On-chain reliability scores.** Uptime, missed-precommit rate, penalty history and self-bond ratio per validator, queryable over RPC.
 
 ## Open
 
 1. **The 13 developer accounts and the platform account:** addresses, and whether governance can rotate a lost or compromised key.
-2. **Where natively slashed QMC goes.** wQMC slashes go to the rewards pool (implemented); native QMC is proposed to match.
-3. **The insurance-fund share** of validator fee income.
-4. **Fee market:** minimum fee and whether fees scale with transaction size (post-quantum signatures make every transaction ≥ 5 KB).
+2. **Fee market:** minimum fee and whether fees scale with transaction size (post-quantum signatures make every transaction ≥ 5 KB).
 
 ## Implementation notes
 
