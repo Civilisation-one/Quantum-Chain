@@ -7,7 +7,8 @@ import {WrappedQMC} from "../src/WrappedQMC.sol";
 import {QuantumJobStake} from "../src/QuantumJobStake.sol";
 
 /// Deploys the C1 contract system. Intended for testnets (e.g. Base Sepolia) first.
-/// Env: ADMIN (multisig recommended), REWARDS_POOL (slash sink), optional MIN_STAKE (default 0.0009 wQMC).
+/// Env: ADMIN (multisig recommended), REWARDS_POOL (slash sink), optional MIN_STAKE (default 0.0009 wQMC),
+/// optional DAILY_MINT_LIMIT (default 10M wQMC per day).
 /// Usage: forge script script/Deploy.s.sol --rpc-url $RPC --broadcast --account <keystore>
 contract Deploy is Script {
     function run() external {
@@ -17,7 +18,8 @@ contract Deploy is Script {
 
         vm.startBroadcast();
         CivilisationOneD10 d10 = new CivilisationOneD10(admin);
-        WrappedQMC wqmc = new WrappedQMC(admin, 3 days);
+        uint256 dailyMintLimit = vm.envOr("DAILY_MINT_LIMIT", uint256(10_000_000e9)); // 1% of supply per day
+        WrappedQMC wqmc = new WrappedQMC(admin, 3 days, dailyMintLimit);
         QuantumJobStake stake = new QuantumJobStake(wqmc, d10, admin, rewardsPool, minStake);
         vm.stopBroadcast();
 

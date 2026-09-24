@@ -82,6 +82,14 @@ contract CivilisationOneD10Test is Test {
         d10.registerCommitment(NODE, OBS, keccak256("x"), bytes32(0), uint64(block.timestamp), 1);
     }
 
+    // Audit D-02: renouncing would brick submitter management forever.
+    function test_renounceIsDisabled() public {
+        vm.prank(admin);
+        vm.expectRevert(CivilisationOneD10.RenounceDisabled.selector);
+        d10.renounceOwnership();
+        assertEq(d10.administrator(), admin);
+    }
+
     function test_administratorTransferIsTwoStep() public {
         address next = makeAddr("next");
         vm.prank(stranger);

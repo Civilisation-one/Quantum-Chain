@@ -79,9 +79,16 @@ contract CivilisationOneD10 is Ownable2Step {
     error InvalidTimestamp();
     error BrokenChain(bytes32 expectedPrevious);
 
-    constructor(address administrator) Ownable(administrator) {
-        authorizedSubmitter[administrator] = true;
-        emit SubmitterAuthorizationChanged(administrator, true);
+    error RenounceDisabled();
+
+    constructor(address initialAdministrator) Ownable(initialAdministrator) {
+        authorizedSubmitter[initialAdministrator] = true;
+        emit SubmitterAuthorizationChanged(initialAdministrator, true);
+    }
+
+    /// @notice Renouncing would permanently freeze submitter management; rotate instead.
+    function renounceOwnership() public view override onlyOwner {
+        revert RenounceDisabled();
     }
 
     modifier onlyAuthorized() {

@@ -12,10 +12,66 @@ contract WrappedQMCTest is Test {
     address alice = makeAddr("alice");
 
     function setUp() public {
-        w = new WrappedQMC(admin, 3 days);
+        w = new WrappedQMC(admin, 3 days, 1_000_000_000e9);
         bytes32 role = w.BRIDGE_ROLE();
-        vm.prank(admin);
+        bytes32 pauser = w.PAUSER_ROLE();
+        vm.startPrank(admin);
         w.grantRole(role, bridge);
+        w.grantRole(pauser, admin);
+        vm.stopPrank();
+    }
+
+    // Audit W-01: circuit breaker bounds damage from a compromised bridge committee.
+    function test_mintRateLimitPerWindow() public {
+        vm.prank(admin);
+        w.setMintLimit(10e9);
+        vm.startPrank(bridge);
+        w.bridgeMint(keccak256("a"), alice, 6e9);
+        vm.expectRevert(WrappedQMC.MintRateLimited.selector);
+        w.bridgeMint(keccak256("b"), alice, 5e9);
+        w.bridgeMint(keccak256("b"), alice, 4e9);
+        vm.warp(block.timestamp + 1 days);
+        w.bridgeMint(keccak256("c"), alice, 10e9); // new window
+        vm.stopPrank();
+        assertEq(w.balanceOf(alice), 20e9);
+    }
+
+    function test_setMintLimitOnlyAdmin() public {
+        vm.prank(alice);
+        vm.expectRevert();
+        w.setMintLimit(1);
+    }
+
+    // Audit W-02: emergency pause stops minting but never blocks redemption.
+    function test_pauseStopsMintButNotRedeem() public {
+        vm.prank(bridge);
+        w.bridgeMint(keccak256("a"), alice, 5e9);
+        vm.prank(admin);
+        w.pause();
+        vm.prank(bridge);
+        vm.expectRevert();
+        w.bridgeMint(keccak256("b"), alice, 1);
+        vm.prank(alice);
+        w.bridgeBurn(5e9, keccak256("qmc"));
+        vm.prank(bridge);
+        vm.expectRevert(); // only the admin may unpause
+        w.unpause();
+        vm.prank(admin);
+        w.unpause();
+        vm.prank(bridge);
+        w.bridgeMint(keccak256("b"), alice, 1);
+    }
+
+    function test_zeroChecks() public {
+        vm.startPrank(bridge);
+        vm.expectRevert(WrappedQMC.ZeroAmount.selector);
+        w.bridgeMint(keccak256("a"), alice, 0);
+        vm.expectRevert(WrappedQMC.ZeroRecipient.selector);
+        w.bridgeMint(keccak256("a"), address(0), 1);
+        vm.stopPrank();
+        vm.prank(alice);
+        vm.expectRevert(WrappedQMC.ZeroAmount.selector);
+        w.bridgeBurn(0, keccak256("qmc"));
     }
 
     function test_metadata() public view {

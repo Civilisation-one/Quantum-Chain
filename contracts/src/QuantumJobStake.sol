@@ -55,6 +55,8 @@ contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
 
     mapping(address => Position) public positions;
     mapping(address => Penalty) public penalties;
+    /// @notice D10 evidence already used for a slash (each offence can be punished once).
+    mapping(bytes32 => bool) public evidenceUsed;
 
     event Staked(address indexed account, uint256 amount);
     event UnstakeRequested(address indexed account, uint256 amount, uint64 readyAt);
@@ -62,7 +64,7 @@ contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
     event Slashed(address indexed account, bytes32 indexed evidence, uint256 bps, uint256 amount);
     event PenaltyApplied(address indexed account, uint256 amount);
     event MinStakeChanged(uint256 minStake);
-    event SlashSinkChanged(address sink);
+    event SlashSinkChanged(address indexed sink);
 
     error ZeroAmount();
     error InsufficientStake();
@@ -71,11 +73,16 @@ contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
     error SlashTooLarge();
     error UnknownEvidence();
     error ZeroAddress();
+    error EvidenceAlreadyUsed();
+    error WrongEvidenceType();
+    error AlreadyJailed();
 
     constructor(IERC20 wqmc_, CivilisationOneD10 d10_, address admin, address slashSink_, uint256 minStake_)
         AccessControlDefaultAdminRules(3 days, admin)
     {
-        if (slashSink_ == address(0)) revert ZeroAddress();
+        if (address(wqmc_) == address(0) || address(d10_) == address(0) || slashSink_ == address(0)) {
+            revert ZeroAddress();
+        }
         if (minStake_ == 0) revert ZeroAmount();
         wqmc = wqmc_;
         d10 = d10_;
@@ -99,9 +106,10 @@ contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
         return (p.total * epochs) / DRIP_EPOCHS - p.applied;
     }
 
+    /// @notice Jailed for the full 23-epoch drip; afterwards the whole penalty is due (settled lazily).
     function isJailed(address account) public view returns (bool) {
-        Penalty storage p = penalties[account];
-        return p.total != p.applied || (p.start != 0 && block.timestamp < p.start + DRIP_EPOCHS * EPOCH);
+        uint64 start = penalties[account].start;
+        return start != 0 && block.timestamp < start + DRIP_EPOCHS * EPOCH;
     }
 
     /// @notice Whether `account` may run quantum jobs right now.
@@ -152,19 +160,23 @@ contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
     // ----------------------------------------------------------------- slashing
 
     /// @notice Start a slow slash of `bps` (<= 7%) of the account's bonded + unbonding stake.
+    /// @dev At most one drip runs at a time, so an account never loses more than 7% per 23-epoch
+    ///      window, and each D10 DISPUTE commitment can back exactly one slash.
     function slash(address account, uint256 bps, bytes32 evidence) external onlyRole(SLASHER_ROLE) nonReentrant {
         if (bps == 0) revert ZeroAmount();
         if (bps > MAX_SLASH_BPS) revert SlashTooLarge();
         if (!d10.exists(evidence)) revert UnknownEvidence();
-        _settle(account);
+        if (d10.getCommitment(evidence).messageType != CivilisationOneD10.MessageType.DISPUTE) {
+            revert WrongEvidenceType();
+        }
+        if (evidenceUsed[evidence]) revert EvidenceAlreadyUsed();
+        if (isJailed(account)) revert AlreadyJailed();
+        _settle(account); // completes any finished drip, so nothing carries over
         Position storage pos = positions[account];
-        uint256 base = pos.staked + pos.unbonding - remainingPenalty(account);
-        uint256 amount = (base * bps) / BPS;
+        uint256 amount = ((pos.staked + pos.unbonding) * bps) / BPS;
         if (amount == 0) revert InsufficientStake();
-        // Fold any unfinished drip into the new one; the 23-epoch clock restarts.
-        uint256 carry = remainingPenalty(account);
-        penalties[account] =
-            Penalty({total: carry + amount, applied: 0, start: uint64(block.timestamp), evidence: evidence});
+        evidenceUsed[evidence] = true;
+        penalties[account] = Penalty({total: amount, applied: 0, start: uint64(block.timestamp), evidence: evidence});
         emit Slashed(account, evidence, bps, amount);
     }
 

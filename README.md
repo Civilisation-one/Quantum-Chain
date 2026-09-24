@@ -58,7 +58,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 `contracts/` (Foundry) holds the C1 contract system: the **C1-DePIN-D10 Message Commitment Registry** (hash-chained DePIN commitments), **wQMC** (1:1 wrapped QMC, capped at 1B), and **QuantumJobStake** (a bond of at least 0.0009 wQMC for the quantum tier, with 7%-maximum slashing dripped over 23 hourly epochs). See [docs/CONTRACTS.md](docs/CONTRACTS.md).
 
 ```sh
-cd contracts && forge test     # 22 tests incl. fuzz + invariant
+cd contracts && forge test     # 33 tests incl. fuzz + invariant; security review in docs/audits/
 ```
 
 ## Layout
