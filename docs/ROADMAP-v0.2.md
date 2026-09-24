@@ -4,14 +4,14 @@
 
 **Baseline:** v0.1.0 (copied in as-is): post-quantum Tendermint-style BFT with a fixed validator set, the native DePIN lifecycle, and 26 tests.
 
-**In scope:** F (upgrades and governance), A (staking and slashing), B (post-quantum encrypted P2P), C (real DePIN evidence).
+**In scope:** F (upgrades and governance), A (staking, 7%/23-epoch drip slashing, delegator protection), B (post-quantum encrypted P2P), C (real DePIN evidence, burn-and-release; see `TOKENOMICS.md`), Q (quantum resource class on IBM Quantum + Q-CTRL Fire Opal).
 **Deferred to v0.3:** persistent state and sparse Merkle tree, ThinLine quantum-state validation, external anchoring (Singularity), explorer and SDK.
 
 ## Build order
 
 ```
-F1 versioned protocol ──> A staking/slashing ──> C storage evidence ──> testnet rehearsal ──> v0.2.0
-             └──────────> B PQ transport ─────────────┘
+F1 versioned protocol ──> A staking/slashing ──> C storage evidence + burn-and-release ──> Q quantum jobs ──> testnet rehearsal ──> v0.2.0
+             └──────────> B PQ transport ───────────────────────────────────────────────────────┘
 ```
 
 F comes first because A and C change the block and state format, and every later change should go through the upgrade mechanism rather than a flag-day hard fork.
@@ -67,6 +67,35 @@ F comes first because A and C change the block and state format, and every later
 - **Known limit, documented:** a retrievability proof shows possession, not unique replication. One copy of the data could answer for several node identities. Per-node sealing (node-keyed encoding) is planned for v0.3.
 - Compute (spot-check re-execution of deterministic workloads) follows in v0.3.
 - **Tests:** a correct agent passes every challenge on a live testnet; an agent missing chunks fails at the expected rate; replayed proofs from earlier challenges are rejected; the challenge seed can't be predicted before its block is finalised.
+
+## Q: quantum resource class on real hardware (IBM Quantum + Q-CTRL Fire Opal)
+
+The team has access to IBM quantum hardware; Q-CTRL (q-ctrl.com) is the reference for performance management. This track makes quantum execution a first-class DePIN resource that can be tested end to end on real QPUs.
+
+**What can honestly be proven.** On today's noisy hardware nobody can cheaply and trustlessly prove *that* a quantum device produced a result: classically verifiable circuits (Clifford, mirror, small) can also be classically simulated, and circuits that are hard to simulate can't be checked classically at scale. So QMC separates two claims and labels each with ThinLine discipline:
+
+| Claim | How QMC checks it | Label ceiling |
+|---|---|---|
+| **The result is correct** | Deterministic on-chain verification for verifiable circuit classes (below) | `verified_implementation` |
+| **It ran on the claimed QPU** | Provider provenance: IBM job ID, backend and calibration snapshot, attested by validators with API access; stake-backed and slashable | `preliminary` until trustless proofs mature |
+| **The hardware is quantum** (trustless) | Proof-of-quantumness protocols (computational Bell test / trapdoor claw-free), run as research experiments | `hypothetical` → `empirically_supported` as hardware allows |
+
+**Components:**
+- **Q1 On-chain protocol.** `QuantumJob { circuit commitment (OpenQASM 3 hash), class, qubits, shots, backend constraint, payment }`. The payment is burned under burn-and-release. `QuantumResult { counts, provider job id, backend, calibration hash, execution metadata }` is submitted by the executing operator, who must meet the stake tier `quantum_tier_min_bond`.
+- **Q2 Deterministic verifiers (Rust, on-chain):**
+  - *Mirror/benchmark circuits:* the ideal output bitstring is known, so success probability is computed from the counts. This verifies execution quality at any width.
+  - *Clifford circuits:* a stabilizer-tableau simulator (Aaronson–Gottesman, integer arithmetic) checks the support and expectation values of 100+ qubit results in polynomial time.
+  - *Small general circuits (about ≤ 12 qubits):* fixed-point state-vector simulation and a Hellinger-fidelity threshold.
+  - Anything else goes through the attested path.
+- **Q3 `qmc-agent` quantum adapter (Python sidecar).**
+  - Executes jobs on IBM Quantum through Qiskit Runtime, with optional **Q-CTRL Fire Opal** error suppression. That gives measurably higher fidelity, so higher verified success rates, so more rewards.
+  - Credentials come only from the operator's environment (IBM token, Q-CTRL key) and never go on-chain or in config files.
+  - A local simulator backend (Aer) gives identical CI coverage without hardware.
+- **Q4 Proof-of-quantumness research experiment.** A small-scale computational-Bell-test protocol run on IBM hardware, with results anchored as ThinLine experiment records. This is where the "the hardware is quantum" claim can grow as QPUs improve.
+- **Tests:**
+  - CI: the full job lifecycle on the Aer simulator.
+  - **Opt-in hardware test** (`QMC_QUANTUM_HARDWARE=1`): a mirror-circuit batch runs on a real IBM backend, with and without Fire Opal, is verified on-chain and releases rewards on a local testnet.
+  - Fake-result and replayed-job-ID rejection.
 
 ## v0.2.0 release gates
 

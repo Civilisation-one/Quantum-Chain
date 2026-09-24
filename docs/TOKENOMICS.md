@@ -44,15 +44,46 @@ The burn is fast early and slows sharply. Validators' share of fees rises as the
 
 ## Rewards pool (decided: funded at genesis)
 
-DePIN contribution rewards and validator emissions are paid **out of a genesis-allocated pool** on a schedule, with no minting. When the pool is empty, rewards stop. Pool size and emission schedule are **open**.
+DePIN contribution rewards and validator emissions are paid **out of a genesis-allocated pool**, with no minting. Pool size and emission schedule are **open**.
+
+## DePIN burn-and-release (decided)
+
+This is QMC's DePIN-native burn. It is separate from the fee split above, which applies to ordinary transaction fees.
+
+1. Customers pay for DePIN services (storage, compute, sensor data, quantum jobs) in QMC. **That payment is burned.**
+2. Each burn **releases** an equal value of rewards from the genesis pool to the operators whose **verified work** served the request, pro rata by verified units. Unverified or quarantined work releases nothing.
+3. **At the 850M floor**, service payments stop burning and are **recycled into the rewards pool**. Operator rewards then continue indefinitely, funded by real demand instead of a shrinking pool.
+4. If the pool is empty before the floor is reached, burns still reduce supply, and releases resume once recycling begins.
+
+Supply falls only through real infrastructure usage, and rewards go only to proven work. Together with the fixed 1B cap, nothing in this system can increase supply.
+
+## Mining (decided)
+
+"Mining" means earning pool releases through **verified physical work** (DePIN resource classes). There is no hash-puzzle proof of work. The **quantum resource class** is a premium tier limited by **stake**: an operator must bond at least `quantum_tier_min_bond` QMC (value **open**). That bond is slashable (within the 7% cap) for fraudulent quantum-execution claims. See `ROADMAP-v0.2.md` §Q.
+
+## Slashing (decided)
+
+| | Value |
+|---|---|
+| Maximum penalty | **7%** of the offending validator's stake, for any single offence |
+| Application | **Dripped over 23 epochs** (1/23 of the penalty per epoch). The validator is removed from the active set immediately and its self-bond is frozen until the drip completes. |
+| Epoch length | **Open**: it sets real-world drip time (e.g. 1 day per epoch means a 23-day drip) |
+
+### Delegator protection (decided: all four layers)
+
+1. **First-loss self-bond.** Penalties are taken from the validator's self-bond first. Each validator must keep self-bond >= **7%** of its total bonded stake, so even the maximum penalty is covered entirely by the validator. A validator below the ratio can't receive new delegations and leaves the active set until it tops up.
+2. **Delegator insurance fund.** A small share of validator fee income covers any shortfall, e.g. if governance changes parameters.
+3. **Instant exit during a drip.** When a penalty drip starts, delegators may redelegate or unbond immediately with no unbonding wait, because the penalty was already assigned to the validator's self-bond.
+4. **On-chain reliability scores.** Uptime, missed-precommit rate, penalty history and self-bond ratio per validator, queryable over RPC.
 
 ## Open
 
 1. **Genesis allocation of the 1B:** rewards pool, platform, developers, validators/early operators, community or treasury, and any vesting.
 2. **The 13 developer accounts and the platform account:** addresses, and whether governance can rotate a lost or compromised key.
-3. **Slashing ("slow" by design):** mechanics to be decided; see the brainstorm in the conversation and `ROADMAP-v0.2.md` §A.
+3. **Epoch length** (determines how long the 23-epoch drip lasts in real time).
 4. **Where slashed stake goes:** burn (within the 150M burn limit), the rewards pool, or a reporter bounty.
-5. **Fee market:** minimum fee and whether fees scale with transaction size (post-quantum signatures make every transaction ≥ 5 KB).
+5. **`quantum_tier_min_bond`** and the size of the insurance-fund share.
+6. **Fee market:** minimum fee and whether fees scale with transaction size (post-quantum signatures make every transaction ≥ 5 KB).
 
 ## Implementation notes
 
