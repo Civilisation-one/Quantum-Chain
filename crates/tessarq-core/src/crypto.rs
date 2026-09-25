@@ -17,7 +17,8 @@ pub mod ctx {
     pub const TX: &[u8] = b"tessarq/tx/v1";
     pub const VOTE: &[u8] = b"tessarq/vote/v1";
     pub const PROPOSAL: &[u8] = b"tessarq/proposal/v1";
-    pub const ENROLL: &[u8] = b"tessarq/depin/enroll/v1";
+    /// v2: the node also signs its class and whether it is simulated.
+    pub const ENROLL: &[u8] = b"tessarq/depin/enroll/v2";
     pub const EVENT: &[u8] = b"tessarq/depin/event/v1";
     pub const HEARTBEAT: &[u8] = b"tessarq/depin/heartbeat/v1";
     pub const P2P_HANDSHAKE: &[u8] = b"tessarq/p2p/handshake/v1";

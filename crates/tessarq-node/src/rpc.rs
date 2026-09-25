@@ -82,20 +82,24 @@ async fn account(State(s): S, Path(a): Path<String>) -> Response {
     }
 }
 
-/// Node record plus its lifecycle status, evaluated at the last finalised block time so every
-/// honest node reports the same status for the same height.
+/// The node's public audit projection: status evaluated at the last finalised block, receipts,
+/// no operator account or public key (see `NodeView`).
 async fn node(State(s): S, Path(id): Path<String>) -> Response {
-    let id = match hash_arg(&id) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
-    let c = s.chain.read().unwrap();
-    found(c.state.nodes.get(&id).map(|n| {
-        let mut v = serde_json::to_value(n).unwrap();
-        v["status"] = json!(n.status_at(c.state.last_time_ms));
-        v["status_as_of"] = json!({ "height": c.height(), "time_ms": c.state.last_time_ms });
-        v
-    }))
+    match hash_arg(&id) {
+        Ok(id) => {
+            let c = s.chain.read().unwrap();
+            found(c.state.nodes.get(&id).map(|n| n.public_view(c.height(), c.state.last_time_ms)))
+        }
+        Err(e) => e,
+    }
+}
+
+/// Light-client proof of the full node record against the latest finalised header.
+async fn node_proof(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().node_proof(&id)),
+        Err(e) => e,
+    }
 }
 
 async fn contribution(State(s): S, Path(id): Path<String>) -> Response {
@@ -225,6 +229,7 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
         .route("/explorer", get(explorer))
         .route("/account/{address}", get(account))
         .route("/node/{id}", get(node))
+        .route("/node/{id}/proof", get(node_proof))
         .route("/contribution/{id}", get(contribution))
         .route("/receipt/{id}", get(receipt))
         .route("/experiment/{id}", get(experiment))

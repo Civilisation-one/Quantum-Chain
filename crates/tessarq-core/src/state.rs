@@ -18,7 +18,7 @@ use crate::merkle;
 use crate::recogniser::{self, FieldAssessment};
 use crate::smt::Smt;
 use crate::thinline::{EvidenceLabel, ExperimentRecord};
-use crate::types::{ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, SignedTx, TxPayload, UpgradePlan, Verdict};
+use crate::types::{ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, SignedTx, TxPayload, UpgradePlan, Verdict};
 
 /// Protocol version every chain starts at.
 pub const GENESIS_PROTOCOL_VERSION: u32 = 1;
@@ -107,6 +107,33 @@ pub struct NodeRecord {
     pub lease_expires_at_ms: Option<u64>,
     pub health: Option<NodeHealth>,
     pub last_heartbeat_receipt: Option<Hash32>,
+    pub node_class: NodeClass,
+    pub simulated: bool,
+}
+
+/// The public audit projection of a node (Developer 8 task 8.09): lifecycle status and receipts,
+/// without the operator account or the node's public key. Everything on-chain is readable by
+/// anyone running a full node, so this limits what public views display; it is not
+/// confidentiality. `/node/{id}/proof` returns the full record, which a proof needs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeView {
+    pub node_id: Address,
+    pub node_class: NodeClass,
+    pub simulated: bool,
+    pub resource: ResourceClass,
+    pub capability: String,
+    pub status: NodeStatus,
+    /// Status is evaluated at this finalised block (height and time), so every honest node
+    /// reports the same status for the same height.
+    pub status_as_of_height: u64,
+    pub status_as_of_ms: u64,
+    pub enrolled_height: u64,
+    pub lease_expires_at_ms: Option<u64>,
+    pub last_heartbeat_ms: Option<u64>,
+    pub heartbeat_sequence: u64,
+    /// Sequence of the last accepted contribution.
+    pub last_sequence: u64,
+    pub last_heartbeat_receipt: Option<Hash32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
@@ -120,6 +147,25 @@ pub enum NodeStatus {
 }
 
 impl NodeRecord {
+    pub fn public_view(&self, height: u64, time_ms: u64) -> NodeView {
+        NodeView {
+            node_id: self.node_id,
+            node_class: self.node_class,
+            simulated: self.simulated,
+            resource: self.resource,
+            capability: self.capability.clone(),
+            status: self.status_at(time_ms),
+            status_as_of_height: height,
+            status_as_of_ms: time_ms,
+            enrolled_height: self.enrolled_height,
+            lease_expires_at_ms: self.lease_expires_at_ms,
+            last_heartbeat_ms: self.last_heartbeat_ms,
+            heartbeat_sequence: self.heartbeat_sequence,
+            last_sequence: self.last_sequence,
+            last_heartbeat_receipt: self.last_heartbeat_receipt,
+        }
+    }
+
     pub fn status_at(&self, now_ms: u64) -> NodeStatus {
         if self.revoked {
             return NodeStatus::Revoked;
@@ -290,7 +336,7 @@ pub struct State {
 
 const SNAPSHOT_MAGIC: &[u8; 8] = b"TSRQSNAP";
 /// Raise whenever `State`'s snapshot body changes; nodes then fall back to replaying the log.
-pub const SNAPSHOT_FORMAT: u32 = 1;
+pub const SNAPSHOT_FORMAT: u32 = 2;
 const SNAPSHOT_DOMAIN: &[u8] = b"tessarq/snapshot/v1";
 const SNAPSHOT_HEADER_LEN: usize = 8 + 4 + 32;
 
@@ -302,6 +348,15 @@ const TAG_EXPERIMENT: u8 = 4;
 
 pub fn state_leaf<V: BorshSerialize>(tag: u8, key: &[u8], value: &V) -> Hash32 {
     merkle::leaf_hash(&borsh::to_vec(&(tag, key, value)).unwrap())
+}
+
+pub fn node_leaf(record: &NodeRecord) -> Hash32 {
+    state_leaf(TAG_NODE, &record.node_id.0, record)
+}
+
+/// Tree position of a node record.
+pub fn node_key(node_id: &Address) -> Hash32 {
+    tree_key(TAG_NODE, node_id)
 }
 
 pub fn contribution_leaf(record: &ContributionRecord) -> Hash32 {
@@ -445,6 +500,12 @@ impl State {
             "state tree not flushed"
         );
         state_root_from(&self.meta_leaf(), &self.tree.root())
+    }
+
+    pub fn prove_node(&self, node_id: &Address) -> Option<(NodeRecord, StateProof)> {
+        let record = self.nodes.get(node_id)?;
+        let (_, siblings) = self.tree.prove(&node_key(node_id))?;
+        Some((record.clone(), StateProof { meta_leaf: self.meta_leaf(), siblings }))
     }
 
     pub fn prove_contribution(&self, event_id: &Hash32) -> Option<(ContributionRecord, StateProof)> {
@@ -605,7 +666,7 @@ impl State {
                 }
                 Ok(())
             }
-            TxPayload::EnrollNode { node_public_key, resource, capability, node_signature } => {
+            TxPayload::EnrollNode { node_public_key, resource, capability, node_class, simulated, node_signature } => {
                 if capability.is_empty() || capability.len() > 256 {
                     return Err(Rejected("capability must be 1..=256 bytes"));
                 }
@@ -616,8 +677,15 @@ impl State {
                 if self.nodes.contains_key(&node_id) {
                     return Err(Rejected("node already enrolled"));
                 }
-                let payload =
-                    EnrollmentPayload { chain_id: self.chain_id.clone(), operator: sender, node_id, resource: *resource, capability: capability.clone() };
+                let payload = EnrollmentPayload {
+                    chain_id: self.chain_id.clone(),
+                    operator: sender,
+                    node_id,
+                    resource: *resource,
+                    capability: capability.clone(),
+                    node_class: *node_class,
+                    simulated: *simulated,
+                };
                 if !crypto::verify(node_public_key, ctx::ENROLL, &borsh::to_vec(&payload).unwrap(), node_signature) {
                     return Err(Rejected("node enrollment signature invalid"));
                 }
@@ -637,6 +705,8 @@ impl State {
                         lease_expires_at_ms: None,
                         health: None,
                         last_heartbeat_receipt: None,
+                        node_class: *node_class,
+                        simulated: *simulated,
                     },
                 );
                 Ok(())

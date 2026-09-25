@@ -4,7 +4,7 @@
 mod common;
 use common::*;
 
-use tessarq_core::chain::Chain;
+use tessarq_core::chain::{Chain, NodeProof};
 use tessarq_core::consensus::{CommitCertificate, Vote, VoteKind};
 use tessarq_core::crypto::{Hash32, Keypair};
 use tessarq_core::economics;
@@ -12,7 +12,7 @@ use tessarq_core::recogniser::{FieldLabel, FieldObservation};
 use tessarq_core::state::{ContributionStatus, NodeStatus, State, TxError};
 use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
 use tessarq_core::types::{
-    evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, SignedTx, Transaction, TxPayload, Verdict,
+    evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, SignedTx, Transaction, TxPayload, Verdict,
 };
 
 fn tx(key: &Keypair, nonce: u64, payload: TxPayload) -> SignedTx {
@@ -20,12 +20,30 @@ fn tx(key: &Keypair, nonce: u64, payload: TxPayload) -> SignedTx {
 }
 
 fn enroll(operator: &Keypair, node: &Keypair, resource: ResourceClass, nonce: u64) -> SignedTx {
-    let p =
-        EnrollmentPayload { chain_id: CHAIN_ID.into(), operator: operator.address(), node_id: node.address(), resource, capability: "field-sensor:v1".into() };
+    enroll_as(operator, node, resource, NodeClass::Member, nonce)
+}
+
+fn enroll_as(operator: &Keypair, node: &Keypair, resource: ResourceClass, node_class: NodeClass, nonce: u64) -> SignedTx {
+    let p = EnrollmentPayload {
+        chain_id: CHAIN_ID.into(),
+        operator: operator.address(),
+        node_id: node.address(),
+        resource,
+        capability: "field-sensor:v1".into(),
+        node_class,
+        simulated: true,
+    };
     tx(
         operator,
         nonce,
-        TxPayload::EnrollNode { node_public_key: node.public().clone(), resource, capability: p.capability.clone(), node_signature: p.sign_by_node(node) },
+        TxPayload::EnrollNode {
+            node_public_key: node.public().clone(),
+            resource,
+            capability: p.capability.clone(),
+            node_class,
+            simulated: true,
+            node_signature: p.sign_by_node(node),
+        },
     )
 }
 
@@ -196,18 +214,25 @@ fn enrollment_requires_node_key_and_is_unique() {
         node_id: node.address(),
         resource: ResourceClass::Compute,
         capability: "gpu".into(),
+        node_class: NodeClass::Member,
+        simulated: false,
     };
-    let bad = tx(
-        &op,
-        0,
-        TxPayload::EnrollNode {
-            node_public_key: node.public().clone(),
-            resource: ResourceClass::Compute,
-            capability: "gpu".into(),
-            node_signature: p.sign_by_node(&imposter),
-        },
-    );
+    let payload = |node_class, simulated, signer: &Keypair| TxPayload::EnrollNode {
+        node_public_key: node.public().clone(),
+        resource: ResourceClass::Compute,
+        capability: "gpu".into(),
+        node_class,
+        simulated,
+        node_signature: p.sign_by_node(signer),
+    };
+    let bad = tx(&op, 0, payload(NodeClass::Member, false, &imposter));
     assert!(matches!(s.apply_tx(&bad, T, 1), Err(TxError::Rejected(_))), "operator cannot enroll a key it does not control");
+    // The node signs its class and simulated flag: the operator can't change either.
+    assert!(s.apply_tx(&tx(&op, 0, payload(NodeClass::Centre, false, &node)), T, 1).is_err(), "class the node didn't sign");
+    assert!(s.apply_tx(&tx(&op, 0, payload(NodeClass::Member, true, &node)), T, 1).is_err(), "simulated flag the node didn't sign");
+    s.apply_tx(&tx(&op, 0, payload(NodeClass::Member, false, &node)), T, 1).unwrap();
+    assert_eq!((s.nodes[&node.address()].node_class, s.nodes[&node.address()].simulated), (NodeClass::Member, false));
+    let mut s = fresh_state();
     s.apply_tx(&enroll(&op, &node, ResourceClass::Compute, 0), T, 1).unwrap();
     assert!(s.apply_tx(&enroll(&user_key(1), &node, ResourceClass::Compute, 0), T, 1).is_err(), "double enrollment");
 }
@@ -441,4 +466,73 @@ fn validators_reject_tampered_blocks_and_certificates() {
     assert!(replica.apply_finalized(FinalizedBlock { block: block.clone(), cert: short }).is_err());
     replica.apply_finalized(FinalizedBlock { block, cert: good }).unwrap();
     assert_eq!(replica.height(), 1);
+}
+
+/// The first delivery slice (Developer 8, 8.01–8.10) on a simulated network: centre, country and
+/// member test identities enrol, heartbeat and show up in the public projection without operator
+/// data; a light client verifies each node record, including its last heartbeat receipt, from
+/// genesis alone; a revoked node's record proves `revoked`.
+#[test]
+fn node_classes_public_view_and_node_proofs() {
+    let mut sim = Sim::new(4, 23);
+    sim.start();
+    assert!(sim.run_until(60_000, |s| s.min_height(false) >= 2));
+
+    let operator = user_key(0);
+    let nodes = [
+        (NodeClass::Centre, Keypair::from_seed([221; 32])),
+        (NodeClass::Country, Keypair::from_seed([222; 32])),
+        (NodeClass::Member, Keypair::from_seed([223; 32])),
+    ];
+    for (i, (class, key)) in nodes.iter().enumerate() {
+        sim.submit_all(&enroll_as(&operator, key, ResourceClass::Sensor, *class, i as u64));
+    }
+    let all_enrolled = |s: &Sim| s.nodes.iter().all(|n| nodes.iter().all(|(_, k)| n.chain.state.nodes.contains_key(&k.address())));
+    assert!(sim.run_until(60_000, all_enrolled));
+    // Each node pays for its own heartbeat: the operator key never needs to be on the device.
+    let hb = heartbeat(&nodes[1].1, 1, sim.now, 600_000, NodeHealth::Healthy);
+    sim.submit_all(&tx(&operator, 3, TxPayload::Transfer { to: nodes[1].1.address(), amount: 1_000 }));
+    assert!(sim.run_until(60_000, |s| s.nodes.iter().all(|n| n.chain.state.account(&nodes[1].1.address()).balance == 1_000)));
+    sim.submit_all(&beat(&nodes[1].1, &nodes[1].1, &hb, 0));
+    let beaten = |s: &Sim| s.nodes.iter().all(|n| n.chain.state.nodes[&nodes[1].1.address()].heartbeat_sequence == 1);
+    assert!(sim.run_until(60_000, beaten));
+    sim.submit_all(&tx(&operator, 4, TxPayload::RevokeNode { node_id: nodes[2].1.address() }));
+    assert!(sim.run_until(60_000, |s| s.nodes.iter().all(|n| n.chain.state.nodes[&nodes[2].1.address()].revoked)));
+    sim.assert_no_fork();
+
+    let chain = &sim.nodes[2].chain;
+    let (height, time) = (chain.height(), chain.state.last_time_ms);
+    let view = |k: &Keypair| chain.state.nodes[&k.address()].public_view(height, time);
+    let json = serde_json::to_string(&view(&nodes[1].1)).unwrap();
+    assert!(!json.contains("operator") && !json.contains(&operator.address().to_string()) && !json.contains("public_key"), "{json}");
+    assert_eq!(view(&nodes[0].1).status, NodeStatus::Pending);
+    assert_eq!(view(&nodes[1].1).status, NodeStatus::Active);
+    assert_eq!(view(&nodes[1].1).node_class, NodeClass::Country);
+    assert_eq!(view(&nodes[2].1).status, NodeStatus::Revoked);
+    assert!(nodes.iter().all(|(_, k)| view(k).simulated), "test identities are labelled simulated");
+
+    let g = genesis(4);
+    for (class, key) in &nodes {
+        let proof: NodeProof = chain.node_proof(&key.address()).unwrap();
+        proof.verify(&g).expect("node proof must verify");
+        assert_eq!(proof.record.node_class, *class);
+        assert_eq!(proof.header.state_root, chain.state.state_root());
+    }
+    let proof = chain.node_proof(&nodes[1].1.address()).unwrap();
+    assert_eq!(proof.record.last_heartbeat_receipt, chain.state.nodes[&nodes[1].1.address()].last_heartbeat_receipt);
+    assert!(proof.record.last_heartbeat_receipt.is_some());
+
+    let mut forged = proof.clone();
+    forged.record.lease_expires_at_ms = Some(u64::MAX);
+    assert!(forged.verify(&g).is_err(), "altered lease must fail");
+    let mut forged = proof.clone();
+    forged.record.node_class = NodeClass::Centre;
+    assert!(forged.verify(&g).is_err(), "altered class must fail");
+    let mut forged = chain.node_proof(&nodes[2].1.address()).unwrap();
+    forged.record.revoked = false;
+    assert!(forged.verify(&g).is_err(), "un-revoking must fail");
+    let mut forged = proof.clone();
+    forged.cert.precommits.truncate(2);
+    assert!(forged.verify(&g).is_err(), "certificate without quorum must fail");
+    assert!(chain.node_proof(&Keypair::from_seed([229; 32]).address()).is_none());
 }

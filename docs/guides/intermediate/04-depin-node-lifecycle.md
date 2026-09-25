@@ -38,8 +38,18 @@ Enroll it. Alice sends the transaction and pays the fee; the sensor's key co-sig
 really controls it:
 
 ```sh
-$Q enroll --key alice.json --node-key sensor.json --resource sensor --capability field-array
+$Q enroll --key alice.json --node-key sensor.json --resource sensor --capability field-array \
+   --class member --simulated
 ```
+
+- **`--class`** is the node's place in the network: `centre`, `country`, `member` or `observer`.
+  (This taxonomy is proposed and awaiting confirmation.) It records what the operator declares
+  and grants no permissions by itself.
+- **`--simulated`** marks a test or simulated node, so public views never present it as deployed
+  capacity. Leave it off for a real device.
+
+The node key signs the class and the simulated flag along with everything else, so the operator
+can't change them later.
 
 ```
 {"hash":"87a2a4ad..."}
@@ -55,18 +65,28 @@ $Q get node/<node_id>
 ```json
 {
   "node_id": "05290861...",
-  "operator": "77a12d2a...",
+  "node_class": "member",
+  "simulated": true,
   "resource": "sensor",
   "capability": "field-array",
-  "revoked": false,
-  "heartbeat_sequence": 0,
-  "lease_expires_at_ms": null,
   "status": "pending",
-  "status_as_of": { "height": 48, "time_ms": 1790325847807 }
+  "status_as_of_height": 48,
+  "status_as_of_ms": 1790325847807,
+  "enrolled_height": 47,
+  "lease_expires_at_ms": null,
+  "last_heartbeat_ms": null,
+  "heartbeat_sequence": 0,
+  "last_sequence": 0,
+  "last_heartbeat_receipt": null
 }
 ```
 
 `pending` means the node is registered but hasn't proved it's alive yet.
+
+This is the node's **public audit view**: it leaves out the operator's account and the node's
+public key. That limits what public pages display; it isn't secrecy, because anyone running a
+full node can read the whole chain. The full record, with a proof, is at `node/<node_id>/proof`
+(see "Proving a node's record" below).
 
 **Rules enforced at enrollment:**
 - The operator key and the node key must be different.
@@ -98,6 +118,23 @@ $Q get node/<node_id>
 - **`--health degraded`**: the node is alive but reporting a problem. Status becomes `degraded`, not `active`.
 - **When the lease runs out**, status becomes `offline`. Nothing has to be sent for that to happen.
 - **`last_heartbeat_receipt`** is a hash that commits to that exact heartbeat, for audits.
+
+### Proving a node's record
+
+Anyone holding only `genesis.json` can check a node's record, including its class, lease and
+last heartbeat receipt, without trusting the RPC server:
+
+```sh
+$Q verify-node --genesis testnet/genesis.json --node <node_id>
+```
+
+```
+node record VALID at height 52 (3 of 4 validator signatures)
+class Member (simulated), status Active at block time 1790325851917, heartbeat 1 (receipt 3506e12e...), enrolled at height 47
+```
+
+It fetches `GET /node/<node_id>/proof`, checks that more than 2/3 of the genesis validators
+finalised the block, and checks that the record is in that block's state root.
 
 In production a small agent on the device would send heartbeats well inside the lease, e.g. every
 20 seconds with a 60-second lease, so one lost message doesn't take the node offline.

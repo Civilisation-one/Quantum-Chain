@@ -26,6 +26,25 @@ impl std::str::FromStr for ResourceClass {
     }
 }
 
+/// A node's place in the Civilisation.One network model. **Proposed taxonomy, awaiting the
+/// owner's confirmation** (Developer 8 task 8.02); it records what the operator declares and
+/// grants no permissions by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeClass {
+    Centre,
+    Country,
+    Member,
+    Observer,
+}
+
+impl std::str::FromStr for NodeClass {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        serde_json::from_value(serde_json::Value::String(s.to_string())).map_err(|_| format!("unknown node class `{s}` (centre, country, member or observer)"))
+    }
+}
+
 /// Payload that both the operator (tx sender) and the node key sign, mirroring DePIN
 /// protocol v1's dual-signature enrollment.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
@@ -35,6 +54,9 @@ pub struct EnrollmentPayload {
     pub node_id: Address,
     pub resource: ResourceClass,
     pub capability: String,
+    pub node_class: NodeClass,
+    /// Self-declared: a test or simulated node, never presented as deployed capacity.
+    pub simulated: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
@@ -132,6 +154,8 @@ pub enum TxPayload {
         node_public_key: PublicKey,
         resource: ResourceClass,
         capability: String,
+        node_class: NodeClass,
+        simulated: bool,
         node_signature: Signature,
     },
     /// Only the enrolling operator may revoke.

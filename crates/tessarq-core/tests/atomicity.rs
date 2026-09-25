@@ -13,7 +13,8 @@ use tessarq_core::economics;
 use tessarq_core::state::{State, TxError};
 use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
 use tessarq_core::types::{
-    evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, SignedTx, Transaction, TxPayload, UpgradePlan, Verdict,
+    evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, SignedTx, Transaction, TxPayload, UpgradePlan,
+    Verdict,
 };
 
 const T: u64 = GENESIS_TIME + 10_000;
@@ -81,9 +82,20 @@ impl Gen {
                     node_id: node.address(),
                     resource,
                     capability: capability.clone(),
+                    node_class: NodeClass::Member,
+                    simulated: true,
                 };
                 let signer = if self.rng.chance(20) { sender } else { &node };
-                TxPayload::EnrollNode { node_public_key: node.public().clone(), resource, capability, node_signature: p.sign_by_node(signer) }
+                // Sometimes claim a class the node didn't sign.
+                let node_class = if self.rng.chance(20) { NodeClass::Centre } else { NodeClass::Member };
+                TxPayload::EnrollNode {
+                    node_public_key: node.public().clone(),
+                    resource,
+                    capability,
+                    node_class,
+                    simulated: true,
+                    node_signature: p.sign_by_node(signer),
+                }
             }
             2 => TxPayload::RevokeNode { node_id: node.address() },
             3 => {

@@ -136,7 +136,7 @@ async function search(q) {
   if (/^\d+$/.test(q)) return showBlock(q);
   if (!/^[0-9a-f]{64}$/.test(q)) return show("Search", [el("p", "Enter a block height or a 64-character hex ID.", "err")], {});
   const tries = [
-    ["node", "DePIN node", (d) => [el("p", "Status: " + d.status + " (as of height " + d.status_as_of.height + ")", "status-" + d.status)]],
+    ["node", "DePIN node", (d) => [el("p", "Status: " + d.status + " (as of height " + d.status_as_of_height + ")", "status-" + d.status)]],
     ["contribution", "Contribution", (d) => [el("p", "Status: " + d.status + (d.final_label ? " · label " + d.final_label : "") + " · reward " + d.reward + " units", "status-" + d.status)]],
     ["experiment", "Experiment record", () => []],
   ];

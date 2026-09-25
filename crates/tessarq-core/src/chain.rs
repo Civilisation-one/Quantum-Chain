@@ -10,7 +10,7 @@ use crate::consensus::{BlockApp, CommitCertificate, ValidatorSet};
 use crate::crypto::{Address, Hash32};
 use crate::genesis::Genesis;
 use crate::smt;
-use crate::state::{contribution_key, contribution_leaf, state_root_from, ContributionRecord, State, StateProof, TxError};
+use crate::state::{contribution_key, contribution_leaf, node_key, node_leaf, state_root_from, ContributionRecord, NodeRecord, State, StateProof, TxError};
 use crate::types::{commit_hash, tx_root, Block, BlockHeader, SignedTx};
 
 pub const MAX_MEMPOOL: usize = 10_000;
@@ -322,6 +322,14 @@ impl Chain {
         let (record, proof) = self.state.prove_contribution(event_id)?;
         Some(ReceiptProof { header: fb.block.header.clone(), cert: fb.cert.clone(), record, proof })
     }
+
+    /// Proof of a node record (enrolment, class, lease, last heartbeat receipt) against the latest
+    /// finalised header.
+    pub fn node_proof(&self, node_id: &Address) -> Option<NodeProof> {
+        let fb = self.blocks.last()?;
+        let (record, proof) = self.state.prove_node(node_id)?;
+        Some(NodeProof { header: fb.block.header.clone(), cert: fb.cert.clone(), record, proof })
+    }
 }
 
 impl BlockApp for Chain {
@@ -359,18 +367,40 @@ impl ReceiptProof {
     /// of that header's state root. Proves inclusion and finality, not physical truth of the
     /// underlying claim (that is what the validator attestations inside `record` express).
     pub fn verify(&self, genesis: &Genesis) -> Result<(), String> {
-        let vset = genesis.validator_set()?;
-        if self.header.chain_id != genesis.chain_id || self.header.validator_set_hash != vset.hash() {
-            return Err("header is for a different chain or validator set".into());
-        }
-        if self.cert.height != self.header.height || self.cert.block_hash != self.header.hash() {
-            return Err("certificate does not certify this header".into());
-        }
-        self.cert.verify(&genesis.chain_id, &vset).map_err(|e| e.to_string())?;
-        let tree_root = smt::root_from_proof(&contribution_key(&self.record.event_id), &contribution_leaf(&self.record), &self.proof.siblings);
-        if state_root_from(&self.proof.meta_leaf, &tree_root) != self.header.state_root {
-            return Err("record is not included in the certified state root".into());
-        }
-        Ok(())
+        verify_inclusion(genesis, &self.header, &self.cert, &contribution_key(&self.record.event_id), &contribution_leaf(&self.record), &self.proof)
     }
+}
+
+/// Everything a light client needs to check a node record against genesis alone: that it was
+/// enrolled, its class, and its lease and last heartbeat receipt as of a finalised block. Status
+/// follows from the record and the header's time (`NodeRecord::status_at(header.time_ms)`).
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct NodeProof {
+    pub header: BlockHeader,
+    pub cert: CommitCertificate,
+    pub record: NodeRecord,
+    pub proof: StateProof,
+}
+
+impl NodeProof {
+    pub fn verify(&self, genesis: &Genesis) -> Result<(), String> {
+        verify_inclusion(genesis, &self.header, &self.cert, &node_key(&self.record.node_id), &node_leaf(&self.record), &self.proof)
+    }
+}
+
+/// >2/3 of the genesis validator power finalised `header`, and `leaf` sits at `key` in its state.
+fn verify_inclusion(genesis: &Genesis, header: &BlockHeader, cert: &CommitCertificate, key: &Hash32, leaf: &Hash32, proof: &StateProof) -> Result<(), String> {
+    let vset = genesis.validator_set()?;
+    if header.chain_id != genesis.chain_id || header.validator_set_hash != vset.hash() {
+        return Err("header is for a different chain or validator set".into());
+    }
+    if cert.height != header.height || cert.block_hash != header.hash() {
+        return Err("certificate does not certify this header".into());
+    }
+    cert.verify(&genesis.chain_id, &vset).map_err(|e| e.to_string())?;
+    let tree_root = smt::root_from_proof(key, leaf, &proof.siblings);
+    if state_root_from(&proof.meta_leaf, &tree_root) != header.state_root {
+        return Err("record is not included in the certified state root".into());
+    }
+    Ok(())
 }

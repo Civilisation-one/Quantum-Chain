@@ -31,7 +31,7 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 | Command | Sender | Extra flags |
 |---|---|---|
 | `transfer` | anyone | `--to ADDRESS --amount N` |
-| `enroll` | the operator | `--node-key FILE --resource CLASS --capability TEXT`. Prints `node_id`. |
+| `enroll` | the operator | `--node-key FILE --resource CLASS --capability TEXT --class centre\|country\|member\|observer [--simulated]`. Prints `node_id`. |
 | `heartbeat` | anyone (relays) | `--node-key FILE [--lease-ms 60000] [--health healthy\|degraded]` |
 | `contribute` | anyone (relays) | `--node-key FILE --quantity N --unit TEXT --evidence-file FILE [--observation-file JSON] [--duration-ms 1000]`. Prints `event_id`. |
 | `attest` | a validator | `--event ID --verdict accept\|reject --label LABEL` |
@@ -44,6 +44,7 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 | Command | What it does |
 |---|---|
 | `tessarq verify-receipt [--rpc URL] --genesis FILE --event ID` | Fetches a receipt proof and checks it against the local genesis file only |
+| `tessarq verify-node [--rpc URL] --genesis FILE --node NODE_ID` | Fetches a node-record proof and checks it against the local genesis file only |
 
 ### Allowed values
 
@@ -79,10 +80,11 @@ signatures are lowercase hex strings.
 
 | Method and path | Returns |
 |---|---|
-| `GET /status` | Chain ID, genesis hash, height, last block hash and time, state root, peers, mempool size, total supply, burned, supply floor, rewards-pool and insurance-fund balances, node and contribution counts, consensus round state, `protocol_version`, `supported_protocol_version` (this binary), `scheduled_upgrade`, `upgrade_signals` |
+| `GET /status` | Chain ID, genesis hash, height, last block hash and time, state root, peers, mempool size, total supply, burned, supply floor, rewards-pool and insurance-fund balances, node and contribution counts, consensus round state, `protocol_version`, `supported_protocol_version` (this binary), `scheduled_upgrade`, `upgrade_signals`, `propagation` (compact-proposal counters) |
 | `GET /block/{height}` | The finalised block and its commit certificate |
 | `GET /account/{address}` | `{balance, nonce}`. An unknown address returns zeros, not an error. |
-| `GET /node/{id}` | The DePIN node record, plus `status` and `status_as_of` (evaluated at the last finalised block time) |
+| `GET /node/{id}` | The node's public audit view: class, simulated flag, resource, capability, `status` (evaluated at the last finalised block, `status_as_of_height` / `status_as_of_ms`), lease, heartbeat sequence and receipt. No operator account or public key. |
+| `GET /node/{id}/proof` | A light-client `NodeProof`: header, certificate, the full node record and Merkle proof |
 | `GET /contribution/{event_id}` | The contribution: event, status, assessment, attestations, final label, reward |
 | `GET /receipt/{event_id}` | A light-client `ReceiptProof`: header, certificate, record and Merkle proof |
 | `GET /experiment/{id}` | An anchored ThinLine experiment record |

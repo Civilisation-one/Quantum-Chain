@@ -11,15 +11,15 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use serde_json::Value;
-use tessarq_core::chain::ReceiptProof;
+use tessarq_core::chain::{NodeProof, ReceiptProof};
 use tessarq_core::crypto::{Address, Hash32, Keypair};
 use tessarq_core::economics::{self, Economics, UNIT};
 use tessarq_core::genesis::{Genesis, GenesisValidator};
 use tessarq_core::recogniser::FieldObservation;
-use tessarq_core::state::{Account, ChainParams, NodeRecord};
+use tessarq_core::state::{Account, ChainParams, NodeView};
 use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
 use tessarq_core::types::{
-    evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, Transaction, TxPayload, UpgradePlan, Verdict,
+    evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, Transaction, TxPayload, UpgradePlan, Verdict,
 };
 
 use config::{load_genesis, KeyFile, NodeConfig, TimeoutConfig};
@@ -140,6 +140,12 @@ enum Cmd {
         resource: ResourceClass,
         #[arg(long)]
         capability: String,
+        /// `centre`, `country`, `member` or `observer`.
+        #[arg(long)]
+        class: NodeClass,
+        /// Mark a test or simulated node, so it's never presented as deployed capacity.
+        #[arg(long)]
+        simulated: bool,
     },
     Revoke {
         #[command(flatten)]
@@ -217,6 +223,15 @@ enum Cmd {
         genesis: PathBuf,
         #[arg(long)]
         event: String,
+    },
+    /// Fetch a node record's proof and verify it against your genesis file alone.
+    VerifyNode {
+        #[arg(long, default_value = "http://127.0.0.1:8650")]
+        rpc: String,
+        #[arg(long)]
+        genesis: PathBuf,
+        #[arg(long)]
+        node: String,
     },
 }
 
@@ -428,7 +443,7 @@ async fn real_main() -> Result<(), String> {
             let to = Hash32::from_hex(&to)?;
             println!("{}", send(&tx, TxPayload::Transfer { to, amount }).await?);
         }
-        Cmd::Enroll { tx, node_key, resource, capability } => {
+        Cmd::Enroll { tx, node_key, resource, capability, class, simulated } => {
             let node = KeyFile::load(&node_key)?;
             let operator = KeyFile::load(&tx.key)?;
             let genesis: Genesis = get_as(&tx.rpc, "genesis").await?;
@@ -438,8 +453,11 @@ async fn real_main() -> Result<(), String> {
                 node_id: node.address(),
                 resource,
                 capability: capability.clone(),
+                node_class: class,
+                simulated,
             };
-            let payload = TxPayload::EnrollNode { node_public_key: node.public().clone(), resource, capability, node_signature: p.sign_by_node(&node) };
+            let node_signature = p.sign_by_node(&node);
+            let payload = TxPayload::EnrollNode { node_public_key: node.public().clone(), resource, capability, node_class: class, simulated, node_signature };
             println!("{}", send(&tx, payload).await?);
             println!("node_id {}", node.address());
         }
@@ -448,7 +466,7 @@ async fn real_main() -> Result<(), String> {
             let node = KeyFile::load(&node_key)?;
             let health: NodeHealth = parse_enum(&health, "health")?;
             let genesis: Genesis = get_as(&tx.rpc, "genesis").await?;
-            let rec: NodeRecord = get_as(&tx.rpc, &format!("node/{}", node.address())).await?;
+            let rec: NodeView = get_as(&tx.rpc, &format!("node/{}", node.address())).await?;
             let heartbeat = HeartbeatPayload {
                 chain_id: genesis.chain_id,
                 node_id: node.address(),
@@ -463,7 +481,7 @@ async fn real_main() -> Result<(), String> {
         Cmd::Contribute { tx, node_key, quantity, unit, evidence_file, observation_file, duration_ms } => {
             let node = KeyFile::load(&node_key)?;
             let genesis: Genesis = get_as(&tx.rpc, "genesis").await?;
-            let rec: NodeRecord = get_as(&tx.rpc, &format!("node/{}", node.address())).await?;
+            let rec: NodeView = get_as(&tx.rpc, &format!("node/{}", node.address())).await?;
             let evidence = std::fs::read(&evidence_file).map_err(|e| format!("{}: {e}", evidence_file.display()))?;
             let observation = match observation_file {
                 Some(p) => {
@@ -520,6 +538,23 @@ async fn real_main() -> Result<(), String> {
                 g.validators.len()
             );
             println!("status {:?}, label {:?}, reward {}, attestations {}", r.status, r.final_label, r.reward, r.attestations.len());
+        }
+        Cmd::VerifyNode { rpc, genesis, node } => {
+            let g = load_genesis(&genesis)?;
+            let proof: NodeProof = get_as(&rpc, &format!("node/{node}/proof")).await?;
+            proof.verify(&g).map_err(|e| format!("NODE RECORD INVALID: {e}"))?;
+            let r = &proof.record;
+            println!("node record VALID at height {} ({} of {} validator signatures)", proof.header.height, proof.cert.precommits.len(), g.validators.len());
+            println!(
+                "class {:?}{}, status {:?} at block time {}, heartbeat {} (receipt {}), enrolled at height {}",
+                r.node_class,
+                if r.simulated { " (simulated)" } else { "" },
+                r.status_at(proof.header.time_ms),
+                proof.header.time_ms,
+                r.heartbeat_sequence,
+                r.last_heartbeat_receipt.map_or("none".into(), |h| h.to_string()),
+                r.enrolled_height
+            );
         }
     }
     Ok(())

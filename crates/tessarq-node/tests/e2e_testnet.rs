@@ -179,6 +179,9 @@ fn four_process_testnet_end_to_end() {
             "sensor",
             "--capability",
             "field-array",
+            "--class",
+            "country",
+            "--simulated",
         ],
         &dir,
     );
@@ -198,6 +201,12 @@ fn four_process_testnet_end_to_end() {
     let rec = net.get(2, &format!("node/{node_id}")).unwrap();
     assert_eq!(rec["heartbeat_sequence"], 1);
     assert!(rec["last_heartbeat_receipt"].is_string(), "{rec}");
+    // Public projection: no operator data. The full record is provable from genesis alone.
+    assert_eq!(rec["node_class"], "country");
+    assert_eq!(rec["simulated"], true);
+    assert!(rec.get("operator").is_none() && rec.get("public_key").is_none(), "{rec}");
+    let verified = cli(&["verify-node", "--rpc", &net.rpc(1), "--genesis", &format!("{d}/genesis.json"), "--node", &node_id], &dir);
+    assert!(verified.contains("node record VALID") && verified.contains("Country (simulated)") && verified.contains("heartbeat 1"), "{verified}");
     heartbeat("1000");
     net.wait("lapsed lease reported offline everywhere", 30, || status_on_all("offline"));
 
