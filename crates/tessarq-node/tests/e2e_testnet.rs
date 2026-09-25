@@ -83,8 +83,22 @@ impl Net {
     }
 }
 
+/// Minimal HTTP GET (the explorer returns HTML, which `tessarq get` doesn't parse).
+fn http_get(port: u16, path: &str) -> String {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(s, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    out
+}
+
 fn cli(args: &[&str], dir: &Path) -> String {
-    let out = Command::new(BIN).args(args).current_dir(dir).output().unwrap();
+    cli_env(args, dir, &[])
+}
+
+fn cli_env(args: &[&str], dir: &Path, env: &[(&str, &str)]) -> String {
+    let out = Command::new(BIN).args(args).current_dir(dir).envs(env.iter().copied()).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
     assert!(out.status.success(), "tessarq {args:?} failed: {}{}", stdout, String::from_utf8_lossy(&out.stderr));
     stdout
@@ -113,6 +127,13 @@ fn four_process_testnet_end_to_end() {
     for i in 1..4 {
         assert_eq!(net.block_hash(i, h).unwrap(), reference, "node{i} disagrees at height {h}");
     }
+
+    // Read-only explorer and recent-blocks endpoint.
+    let recent = net.get(0, "blocks?limit=3").unwrap();
+    assert_eq!(recent.as_array().unwrap().len(), 3);
+    assert!(recent[0]["height"].as_u64().unwrap() > recent[1]["height"].as_u64().unwrap(), "newest first");
+    let page = http_get(rpc_base, "/explorer");
+    assert!(page.starts_with("HTTP/1.1 200") && page.contains("Tessarq") && page.to_lowercase().contains("content-security-policy"), "{page:.300}");
 
     // DePIN lifecycle through the CLI.
     let d = dir.to_str().unwrap();
@@ -272,7 +293,7 @@ fn upgrade_drill_old_binary_halts_new_binary_continues() {
         assert!(t.elapsed() < Duration::from_secs(20), "old binary kept running past the upgrade");
         std::thread::sleep(Duration::from_millis(200));
     };
-    assert!(!exit.success());
+    assert_eq!(exit.code(), Some(3), "a clean upgrade halt exits with status 3 so supervisors don't restart it");
     net.procs[3] = None;
     let log = std::fs::read_to_string(net.log_path(3)).unwrap();
     assert!(log.contains("halted for protocol upgrade") && log.contains(&format!("block {activation} requires protocol version 2")), "{log}");
@@ -330,11 +351,26 @@ fn only_authenticated_validators_and_trusted_peers_are_admitted() {
         std::fs::write(&p, serde_json::to_string_pretty(&cfg).unwrap()).unwrap();
     }
 
+    // Validator 0 runs from an encrypted key: encrypt, delete the plaintext, point the config at a
+    // password file.
+    let pw = "testnet-0 key password";
+    let (plain, enc) = (dir.join("node0/key.json"), dir.join("node0/key.enc.json"));
+    cli_env(&["key-encrypt", "--key", plain.to_str().unwrap(), "--out", enc.to_str().unwrap()], &dir, &[("TESSARQ_KEY_PASSWORD", pw)]);
+    std::fs::remove_file(&plain).unwrap();
+    std::fs::write(dir.join("node0/key.password"), format!("{pw}\n")).unwrap();
+    assert!(!std::fs::read_to_string(&enc).unwrap().contains("\"seed\""), "no plaintext seed on disk");
+    let cfg_path = dir.join("node0/config.json");
+    let mut cfg = read(&cfg_path);
+    cfg["key_file"] = serde_json::json!("key.enc.json");
+    cfg["key_password_file"] = serde_json::json!("key.password");
+    std::fs::write(&cfg_path, serde_json::to_string_pretty(&cfg).unwrap()).unwrap();
+
     let mut net = Net { dir: dir.clone(), rpc_base, procs: (0..6).map(|_| None).collect() };
     for i in 0..6 {
         net.start(i);
     }
     net.wait("validators past height 5", 90, || (0..4).all(|i| net.height(i) >= 5));
+    assert_eq!(net.get(0, "status").unwrap()["validator"], validators[0], "validator 0 unlocked its encrypted key");
     net.wait("trusted full node syncs", 60, || net.height(4) >= 5);
     std::thread::sleep(Duration::from_secs(3));
     assert_eq!(net.height(5), 0, "the stranger must not receive a single block");
@@ -343,5 +379,54 @@ fn only_authenticated_validators_and_trusted_peers_are_admitted() {
     assert!((0..4).any(|i| log(i).contains("is not a validator or trusted peer")), "validators must log the refusal");
     assert!(log(4).contains(&format!("expected {}", validators[1])), "the wrong pin must be refused: {}", log(4));
     drop(net);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Genesis ceremony without moving private keys: operators export public keys; the coordinator
+/// builds the genesis from those and the fee-recipient file; the result passes the node's checks.
+#[test]
+fn genesis_from_exported_public_keys() {
+    let dir = std::env::temp_dir().join(format!("tessarq-genesis-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let d = dir.to_str().unwrap();
+    let mut args: Vec<String> = vec!["genesis".into(), "--chain-id".into(), "tessarq-testnet-0".into()];
+    for i in 0..4 {
+        cli(&["keygen", "--out", &format!("{d}/v{i}.json")], &dir);
+        cli(&["export-pubkey", "--key", &format!("{d}/v{i}.json"), "--out", &format!("{d}/v{i}.pub.json")], &dir);
+        let exported = std::fs::read_to_string(dir.join(format!("v{i}.pub.json"))).unwrap();
+        assert!(!exported.contains("seed"), "the exported file carries no secret");
+        args.extend(["--validator".into(), format!("val{i}={d}/v{i}.pub.json")]);
+    }
+    let recipients = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../genesis/economics.placeholder.json");
+    let faucet = cli(&["keygen", "--out", &format!("{d}/faucet.json")], &dir).trim().to_string();
+    args.extend(["--economics".into(), recipients.to_str().unwrap().into(), "--faucet".into(), faucet, "--out".into(), format!("{d}/genesis.json")]);
+    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = cli(&argv, &dir);
+    assert!(out.contains("genesis hash") && out.contains("with 4 validators"), "{out}");
+
+    let g: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("genesis.json")).unwrap()).unwrap();
+    assert_eq!(g["validators"].as_array().unwrap().len(), 4);
+    assert_eq!(g["params"]["min_upgrade_lead_blocks"], 3600, "production lead time by default");
+    let total: u128 = g["accounts"].as_array().unwrap().iter().map(|a| a["balance"].as_u64().unwrap() as u128).sum();
+    assert_eq!(total, 1_000_000_000u128 * 1_000_000_000, "exactly 1B TSRQ");
+
+    // A malformed recipients file is refused.
+    std::fs::write(dir.join("bad.json"), r#"{"platform":"00","developers":[]}"#).unwrap();
+    let bad = Command::new(BIN)
+        .args([
+            "genesis",
+            "--chain-id",
+            "x",
+            "--validator",
+            &format!("v={d}/v0.pub.json"),
+            "--economics",
+            &format!("{d}/bad.json"),
+            "--out",
+            &format!("{d}/g2.json"),
+        ])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
     let _ = std::fs::remove_dir_all(&dir);
 }

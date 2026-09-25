@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tessarq Explorer</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e3e3e0;
+    --accent: #4b3fb8; --ok: #1f7a4d; --warn: #9a5b00; --bad: #b3261e; --code: #f0f0ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121214; --panel: #1b1b1f; --text: #ececf0; --muted: #9a9aa3; --line: #2c2c33;
+      --accent: #a99bff; --ok: #5ccf94; --warn: #e5b45c; --bad: #ff8a80; --code: #232329;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+  h1 span { color: var(--muted); font-weight: 400; }
+  form { display: flex; gap: 8px; flex: 1 1 320px; max-width: 640px; }
+  input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+  button { padding: 8px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .card .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .card .v { font-size: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 20px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  td.hash, .mono { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 13px; }
+  a { color: var(--accent); text-decoration: none; cursor: pointer; }
+  a:hover { text-decoration: underline; }
+  pre { background: var(--code); border-radius: 8px; padding: 12px; overflow: auto; font-size: 13px; max-height: 70vh; }
+  .status-active { color: var(--ok); } .status-degraded, .status-pending, .status-quarantined { color: var(--warn); }
+  .status-offline, .status-revoked, .status-rejected { color: var(--bad); } .status-accepted { color: var(--ok); }
+  .note { color: var(--muted); font-size: 13px; }
+  .err { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tessarq <span>explorer</span></h1>
+  <form id="search">
+    <input id="q" placeholder="Block height, or address / node ID / event ID (64 hex)" autocomplete="off" aria-label="Search">
+    <button type="submit">Search</button>
+  </form>
+</header>
+<main>
+  <div class="cards" id="cards"></div>
+  <section id="detail" hidden>
+    <h2 id="detail-title"></h2>
+    <div id="detail-summary"></div>
+    <pre id="detail-json"></pre>
+  </section>
+  <section>
+    <h2>Latest blocks</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Height</th><th>Hash</th><th>Txs</th><th>Round</th><th>Proposer</th><th>Time</th></tr></thead>
+      <tbody id="blocks"></tbody>
+    </table></div>
+  </section>
+  <p class="note">Read-only view served by this node's RPC. Receipts shown here are what this node reports; verify them independently with <span class="mono">tessarq verify-receipt</span>, which needs only genesis.json.</p>
+</main>
+<script>
+"use strict";
+const UNIT = 1_000_000_000n;
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const short = (h) => (typeof h === "string" && h.length > 16) ? h.slice(0, 8) + "…" + h.slice(-6) : String(h);
+const tsrq = (units) => { try { const u = BigInt(units); return (u / UNIT).toLocaleString() + " TSRQ"; } catch { return String(units); } };
+
+async function get(path) {
+  const r = await fetch("/" + path);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  return r.json();
+}
+
+function card(k, v) {
+  const c = el("div", undefined, "card");
+  c.append(el("div", k, "k"), el("div", v, "v"));
+  return c;
+}
+
+async function refresh() {
+  try {
+    const s = await get("status");
+    $("cards").replaceChildren(
+      card("Height", s.height.toLocaleString()),
+      card("Chain", s.chain_id),
+      card("Protocol", "v" + s.protocol_version + (s.scheduled_upgrade ? " → v" + s.scheduled_upgrade.version + " @" + s.scheduled_upgrade.activation_height : "")),
+      card("Total supply", tsrq(s.total_supply)),
+      card("Burned", tsrq(s.burned)),
+      card("Rewards pool", tsrq(s.rewards_pool)),
+      card("DePIN nodes", String(s.nodes)),
+      card("Contributions", String(s.contributions)),
+      card("Peers", String(s.peers)),
+    );
+    const blocks = await get("blocks?limit=20");
+    $("blocks").replaceChildren(...blocks.map((b) => {
+      const tr = el("tr");
+      const h = el("td"); const a = el("a", String(b.height)); a.onclick = () => showBlock(b.height); h.append(a);
+      tr.append(h, el("td", short(b.hash), "hash"), el("td", String(b.txs)), el("td", String(b.round)),
+        el("td", short(b.proposer), "hash"), el("td", new Date(b.time_ms).toLocaleTimeString()));
+      return tr;
+    }));
+  } catch (e) {
+    $("cards").replaceChildren(el("p", "Can't reach this node's RPC: " + e.message, "err"));
+  }
+}
+
+function show(title, summary, data) {
+  $("detail").hidden = false;
+  $("detail-title").textContent = title;
+  $("detail-summary").replaceChildren(...summary);
+  $("detail-json").textContent = JSON.stringify(data, null, 2);
+  $("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function showBlock(h) {
+  try {
+    const fb = await get("block/" + h);
+    const hd = fb.block.header;
+    show("Block " + hd.height, [el("p", fb.block.txs.length + " transactions · protocol v" + hd.protocol_version + " · finalised in round " + fb.cert.round + " by " + fb.cert.precommits.length + " precommits")], fb);
+  } catch (e) { show("Block " + h, [el("p", e.message, "err")], {}); }
+}
+
+async function search(q) {
+  q = q.trim().toLowerCase();
+  if (/^\d+$/.test(q)) return showBlock(q);
+  if (!/^[0-9a-f]{64}$/.test(q)) return show("Search", [el("p", "Enter a block height or a 64-character hex ID.", "err")], {});
+  const tries = [
+    ["node", "DePIN node", (d) => [el("p", "Status: " + d.status + " (as of height " + d.status_as_of.height + ")", "status-" + d.status)]],
+    ["contribution", "Contribution", (d) => [el("p", "Status: " + d.status + (d.final_label ? " · label " + d.final_label : "") + " · reward " + d.reward + " units", "status-" + d.status)]],
+    ["experiment", "Experiment record", () => []],
+  ];
+  for (const [path, title, sum] of tries) {
+    try { const d = await get(path + "/" + q); return show(title + " " + short(q), sum(d), d); } catch { /* not this kind */ }
+  }
+  try {
+    const a = await get("account/" + q);
+    show("Account " + short(q), [el("p", "Balance " + tsrq(a.balance) + " (" + a.balance + " units) · nonce " + a.nonce + (a.vesting ? " · vesting" : ""))], a);
+  } catch (e) { show("Search", [el("p", e.message, "err")], {}); }
+}
+
+$("search").addEventListener("submit", (e) => { e.preventDefault(); search($("q").value); });
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

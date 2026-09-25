@@ -102,6 +102,6 @@ Where it fits: once Tessarq periodically **anchors checkpoint hashes** (height, 
 - **Static validator set.** It comes from genesis; there is no staking, slashing or validator rotation yet. Equivocation evidence is detected but not yet punished.
 - **P2P security.** Peers are authenticated and rate-limited, but the stream is not encrypted or integrity-protected after the handshake (hybrid post-quantum transport is track B). Consensus messages are individually signed, so this exposes privacy and availability, not safety. Run validators on a private network.
 - **State and sync scale.** State is kept in memory (the state root is maintained incrementally in a sparse Merkle tree), and there are no state snapshots yet. Sync replays full history.
-- **Unaudited cryptography.** The `ml-dsa` crate is unaudited, per its own README. Key files store the 32-byte seed in plaintext; use an HSM or KMS in production.
+- **Unaudited cryptography.** The `ml-dsa` crate is unaudited, per its own README. Key files can be encrypted at rest (Argon2id + XChaCha20-Poly1305), but the password lives on the same host; use an HSM or remote signer in production.
 - **No physical-node pilot yet.** DePIN M1/M3 still require an independently operated physical node to complete the lifecycle. Class-specific evidence evaluators (compute, storage and network proofs) are still to be designed.
-- **External anchoring** (§7) and a public audit explorer.
+- **External anchoring** (§7). A minimal read-only explorer exists (`GET /explorer` on any node); a richer public audit explorer doesn't yet.

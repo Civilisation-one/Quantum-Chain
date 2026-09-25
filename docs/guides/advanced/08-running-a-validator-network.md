@@ -40,6 +40,9 @@ machines, and how to keep it healthy.
 
 ## Setting up a multi-machine network
 
+> **Step-by-step runbook:** [deploy/README.md](../../../deploy/README.md) covers servers, the WireGuard
+> mesh, install, encrypted keys, the genesis ceremony with `tessarq genesis`, and operations.
+
 `tessarq testnet` is really a genesis-and-config generator. For real machines:
 
 1. **Each validator generates its own key on its own machine**, so private keys never travel:
@@ -126,9 +129,11 @@ validator's clock are refused. Run NTP (or chrony) on every validator.
 
 ## Key security
 
-- A `key.json` stores the 32-byte ML-DSA seed **in plain text**. Restrict it (`chmod 600 key.json`) and keep it off shared drives.
-- Use a separate machine or user account per validator.
-- For anything beyond testing, plan for an HSM or KMS. The current format is a known limitation.
+- **Encrypt validator keys.** `tessarq keygen --encrypt` (or `tessarq key-encrypt` for an existing file) stores the seed encrypted with XChaCha20-Poly1305 under an Argon2id-derived key (64 MiB, 3 passes), bound to the public key. The node reads the password from `key_password_file` in its config; the CLI reads `TESSARQ_KEY_PASSWORD_FILE` or `TESSARQ_KEY_PASSWORD`. Passwords must be at least 12 characters.
+- Plaintext key files (what `tessarq testnet` writes for local networks) still work, but the node warns at startup. Never use them on a real server.
+- **Know what encryption buys you:** it protects backups and stolen disks. It doesn't protect a compromised running server, where the password file sits next to the key. Back up the key file and the password **separately**. HSM or remote-signer support comes later.
+- Share only `tessarq export-pubkey` output (public key and address) with the genesis coordinator; the key file never leaves the server.
+- Use a separate machine or user account per validator. The [deploy kit](../../../deploy/README.md) sets up a locked-down `tessarq` user and a hardened systemd unit.
 - DePIN operators should keep the **operator key** (which controls enroll and revoke) off the device. Only the **node key** needs to live on the hardware.
 
 ## Tuning timeouts

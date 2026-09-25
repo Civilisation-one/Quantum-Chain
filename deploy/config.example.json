@@ -1,0 +1,17 @@
+{
+  "name": "validator-1",
+  "key_file": "key.enc.json",
+  "key_password_file": "key.password",
+  "genesis_file": "genesis.json",
+  "data_dir": "/var/lib/tessarq/data",
+  "p2p_listen": "10.77.0.1:26650",
+  "rpc_listen": "127.0.0.1:8650",
+  "peers": [
+    "<validator-2 address>@10.77.0.2:26650",
+    "<validator-3 address>@10.77.0.3:26650",
+    "<validator-4 address>@10.77.0.4:26650"
+  ],
+  "peer_policy": "validators_only",
+  "trusted_peers": [],
+  "timeouts": { "propose_ms": 3000, "prevote_ms": 1000, "precommit_ms": 1000, "round_delta_ms": 500, "commit_ms": 1000 }
+}

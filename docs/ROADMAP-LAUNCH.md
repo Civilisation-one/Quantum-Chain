@@ -154,10 +154,10 @@ Built by Claude, **in this order** (each depends on or de-risks the next), revie
 | 4 | **T4 Network hardening** (first slice ✅) | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Review the handshake design | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
 | 5 | **T5 Bandwidth** | Compact block propagation (proposals carry tx hashes; peers fill them from their mempools), or ship with 100 tx/block | — | Proposer upload per block below 10% of its full size on a warm mempool |
 | 6 | **T6 DePIN first slice** | Developer 8's 8.01–8.10: node classes, public audit projection, heartbeat receipt proofs, `tessarq-agent` heartbeat loop with restart recovery | Confirm the node classes (centre / country / member / observer); run one physical node | See [team/developer-8.md](team/developer-8.md) |
-| 7 | **T7 Key custody** | Encrypted validator keystore or remote-signer protocol; operator key kept off the device | Choose keystore vs remote signer; hold the keys | No plaintext seeds on validator hosts |
+| 7 | **T7 Key custody** (encrypted keystore ✅) | Encrypted validator keystore or remote-signer protocol; operator key kept off the device | Choose keystore vs remote signer; hold the keys | No plaintext seeds on validator hosts |
 | 8 | **T8 Anchoring** | Relayer that anchors `(height, block hash, state root)` into D10 every N blocks | Fund the anchor relayer's Sepolia account | Any Beta block can be checked against an Ethereum anchor |
 | 9 | **T9 Contracts ops** | Admin roles to a multisig; bridge committee; Etherscan verification (the DEPLOYMENTS.md pending list) | Create the multisig; hold its keys | All pending items in DEPLOYMENTS.md closed |
-| 10 | **T10 Public surface** | Minimal read-only explorer (blocks, accounts, nodes, receipts); public RPC full nodes | Provision public RPC hosts and a domain | Explorer shows live testnet data |
+| 10 | **T10 Public surface** (minimal explorer ✅) | Minimal read-only explorer (blocks, accounts, nodes, receipts); public RPC full nodes | Provision public RPC hosts and a domain | Explorer shows live testnet data |
 
 **T1 status (2026-09-25): done.** Headers carry `protocol_version`. Upgrades are scheduled on-chain
 when >2/3 of validator power signals the same `{version, activation_height}` (or cancelled the
@@ -188,6 +188,13 @@ nonces, context `tessarq/p2p/handshake/v1`), `validators_only` peer policy with 
 rate limits, a 64-per-sender mempool cap, and byte-bounded sync replies (fixes batches that could
 exceed the frame limit). Tested by unit tests and a 6-process admission test. Remaining: misbehaviour
 scoring and bans, fee-priority eviction; transport encryption is track B.
+
+**Item 3 status (2026-09-25): Testnet-0 tooling done.** Encrypted validator keys (Argon2id +
+XChaCha20-Poly1305, `keygen --encrypt`, `key-encrypt`, `key_password_file`); `tessarq genesis`
+builds a multi-machine genesis from exported public keys (`export-pubkey`); a minimal read-only
+explorer at `GET /explorer` with `GET /blocks`; a deploy kit (`deploy/`: runbook, install script,
+hardened systemd unit that won't restart after an upgrade halt, exit status 3, WireGuard template);
+CI publishes a Linux binary. **Waiting on the owner:** 4 Linux servers to run the runbook.
 
 #### Sprint 2: public testnet (weeks 6–10)
 

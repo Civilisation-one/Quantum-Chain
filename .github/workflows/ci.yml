@@ -21,6 +21,15 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Unit, consensus-simulation, DePIN and multi-process testnet tests
         run: cargo test --workspace
+      - name: Linux release binary for deployments (deploy/README.md)
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo build --release -p tessarq-node
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: tessarq-linux-x86_64
+          path: target/release/tessarq
+          if-no-files-found: error
   contracts:
     runs-on: ubuntu-latest
     defaults:

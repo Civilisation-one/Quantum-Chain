@@ -6,10 +6,10 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Value};
@@ -112,6 +112,38 @@ async fn experiment(State(s): S, Path(id): Path<String>) -> Response {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct Recent {
+    limit: Option<u64>,
+}
+
+/// Summaries of the latest finalised blocks, newest first (at most 100).
+async fn recent_blocks(State(s): S, Query(q): Query<Recent>) -> Json<Value> {
+    let c = s.chain.read().unwrap();
+    let top = c.height();
+    let n = q.limit.unwrap_or(20).min(100);
+    let rows: Vec<Value> = (top.saturating_sub(n) + 1..=top)
+        .rev()
+        .filter_map(|h| c.block(h))
+        .map(|fb| {
+            let h = &fb.block.header;
+            json!({ "height": h.height, "hash": fb.cert.block_hash, "time_ms": h.time_ms, "txs": fb.block.txs.len(),
+                    "proposer": h.proposer, "round": fb.cert.round, "protocol_version": h.protocol_version })
+        })
+        .collect();
+    Json(Value::Array(rows))
+}
+
+/// Read-only explorer page. Self-contained (no external resources); data rendered as text only.
+async fn explorer() -> Response {
+    let mut r = Html(include_str!("explorer.html")).into_response();
+    r.headers_mut().insert(
+        axum::http::header::CONTENT_SECURITY_POLICY,
+        axum::http::HeaderValue::from_static("default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+    );
+    r
+}
+
 async fn validators(State(s): S) -> Response {
     Json(s.chain.read().unwrap().validator_set().clone()).into_response()
 }
@@ -182,6 +214,8 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
     let app = Router::new()
         .route("/status", get(status))
         .route("/block/{height}", get(block))
+        .route("/blocks", get(recent_blocks))
+        .route("/explorer", get(explorer))
         .route("/account/{address}", get(account))
         .route("/node/{id}", get(node))
         .route("/contribution/{id}", get(contribution))

@@ -18,7 +18,7 @@ Your participation is what makes the network credible.
 | **Machine** | A dedicated Linux server or VM: 4+ cores, 16 GB RAM, 200 GB SSD to start. Post-quantum signatures are CPU-heavy but modest at this scale. |
 | **Network** | Stable connection; static IP or DNS name; ~50 Mbit/s. Every transaction is ≥ 5 KB because post-quantum signatures are large. |
 | **Clock** | NTP or chrony enabled. Blocks more than 10 s ahead of your clock are rejected. |
-| **Security** | The validator key must stay on the validator machine and never be shared. A keystore or remote signer is coming. |
+| **Security** | The validator key is generated on your server, encrypted at rest, and never shared; you send only its public key. Remote-signer or HSM support is coming. |
 | **Availability** | Aim for high uptime. A validator that's offline costs the network a round whenever it's chosen to propose. |
 | **Upgrades** | Install new releases before scheduled protocol upgrades. A node on an old release stops cleanly at the upgrade height, so operators need to be reachable. |
 | **Communication** | A named contact, and a channel (e.g. a private chat) for coordinating upgrades and incidents. |
@@ -37,7 +37,7 @@ Commercial terms beyond the protocol (for example service agreements for the Mai
 
 ## Process and timeline
 
-1. **Now:** an intro call. You receive the operator guide (`docs/guides/advanced/08-running-a-validator-network.md`).
+1. **Now:** an intro call. You receive the operator guide (`docs/guides/advanced/08-running-a-validator-network.md`) and the step-by-step runbook (`deploy/README.md`).
 2. **Testnet-0 (target: mid-October 2026):** generate your validator key on your own machine, send us only its public key and address, and join the mesh.
 3. **Public testnet (November):** a 24-hour soak, upgrade drills and incident exercises.
 4. **Genesis rehearsals (December):** two full rehearsals; you independently verify the genesis hash.

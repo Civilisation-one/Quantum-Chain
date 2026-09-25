@@ -48,6 +48,41 @@ enum Cmd {
     Keygen {
         #[arg(long)]
         out: PathBuf,
+        /// Encrypt the key file (password from TESSARQ_KEY_PASSWORD_FILE or TESSARQ_KEY_PASSWORD).
+        #[arg(long)]
+        encrypt: bool,
+    },
+    /// Write an encrypted copy of a plaintext key file (then securely delete the original).
+    KeyEncrypt {
+        #[arg(long)]
+        key: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Write only the public half of a key file: what a validator sends the genesis coordinator.
+    ExportPubkey {
+        #[arg(long)]
+        key: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Build a multi-machine genesis from validators' public keys (the canonical 1B TSRQ allocation).
+    Genesis {
+        #[arg(long)]
+        chain_id: String,
+        /// `NAME=FILE`, repeated: a validator and its exported public key (or key) file.
+        #[arg(long = "validator", required = true)]
+        validators: Vec<String>,
+        /// Fee recipients JSON (`{"platform": .., "developers": [13]}`).
+        #[arg(long)]
+        economics: PathBuf,
+        /// Optional faucet address funded with the rest of the early-operators bucket (testnets).
+        #[arg(long)]
+        faucet: Option<String>,
+        #[arg(long, default_value_t = 3600)]
+        min_upgrade_lead_blocks: u64,
+        #[arg(long)]
+        out: PathBuf,
     },
     /// Generate genesis, keys and configs for a local N-validator testnet.
     Testnet {
@@ -230,6 +265,44 @@ struct Recipients {
 /// Each local validator gets this much for transaction fees, carved from the early-operators bucket.
 const VALIDATOR_FEE_BALANCE: u64 = 1_000 * UNIT;
 
+fn load_recipients(path: &std::path::Path) -> Result<Recipients, String> {
+    serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The canonical 1B TSRQ genesis: validators get fee balances from the early-operators bucket, and
+/// an optional faucet gets the rest of that bucket (testnets). Returns the faucet's balance.
+fn build_genesis(
+    chain_id: String,
+    genesis_time_ms: u64,
+    validators: &[(String, tessarq_core::crypto::PublicKey)],
+    recipients: Recipients,
+    faucet: Option<Address>,
+    min_upgrade_lead_blocks: u64,
+) -> Result<(Genesis, u64), String> {
+    if validators.is_empty() {
+        return Err("need at least one validator".into());
+    }
+    let mut accounts = economics::genesis_allocation(genesis_time_ms, recipients.platform, &recipients.developers);
+    for (_, pk) in validators {
+        economics::carve(&mut accounts, economics::early_operators(), tessarq_core::crypto::address_of(pk), VALIDATOR_FEE_BALANCE)?;
+    }
+    let rest = accounts.iter().find(|a| a.address == economics::early_operators()).map_or(0, |a| a.balance);
+    if let Some(f) = faucet {
+        economics::carve(&mut accounts, economics::early_operators(), f, rest)?;
+    }
+    let economics = Economics { platform: recipients.platform, developers: recipients.developers, ..Economics::default() };
+    economics.validate()?;
+    let genesis = Genesis {
+        chain_id,
+        genesis_time_ms,
+        validators: validators.iter().map(|(name, pk)| GenesisValidator { name: name.clone(), public_key: pk.clone(), power: 10 }).collect(),
+        accounts,
+        params: ChainParams { min_upgrade_lead_blocks, economics, ..ChainParams::default() },
+    };
+    tessarq_core::state::State::from_genesis(&genesis)?; // the same checks every node will run
+    Ok((genesis, if faucet.is_some() { rest } else { 0 }))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn testnet(
     n: usize,
@@ -245,9 +318,7 @@ fn testnet(
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let recipients: Recipients = match economics_file {
-        Some(p) => {
-            serde_json::from_str(&std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?).map_err(|e| format!("{}: {e}", p.display()))?
-        }
+        Some(p) => load_recipients(&p)?,
         None => {
             let ed = dir.join("economics");
             std::fs::create_dir_all(&ed).map_err(|e| e.to_string())?;
@@ -266,24 +337,9 @@ fn testnet(
     let faucet = Keypair::generate();
     KeyFile::save(&faucet, &dir.join("faucet.json"))?;
 
-    // The canonical 1B TSRQ allocation; for a local network the early-operators bucket funds the
-    // validators' fee balances and the faucet (unlocked, for convenience).
-    let genesis_time_ms = node::now_ms();
-    let mut accounts = economics::genesis_allocation(genesis_time_ms, recipients.platform, &recipients.developers);
-    for k in &keys {
-        economics::carve(&mut accounts, economics::early_operators(), k.address(), VALIDATOR_FEE_BALANCE)?;
-    }
-    let rest = accounts.iter().find(|a| a.address == economics::early_operators()).map_or(0, |a| a.balance);
-    economics::carve(&mut accounts, economics::early_operators(), faucet.address(), rest)?;
-    let economics = Economics { platform: recipients.platform, developers: recipients.developers, ..Economics::default() };
-    economics.validate()?;
-    let genesis = Genesis {
-        chain_id,
-        genesis_time_ms,
-        validators: keys.iter().enumerate().map(|(i, k)| GenesisValidator { name: format!("node{i}"), public_key: k.public().clone(), power: 10 }).collect(),
-        accounts,
-        params: ChainParams { min_upgrade_lead_blocks, economics, ..ChainParams::default() },
-    };
+    // For a local network the faucet takes the rest of the early-operators bucket (unlocked).
+    let vals: Vec<(String, tessarq_core::crypto::PublicKey)> = keys.iter().enumerate().map(|(i, k)| (format!("node{i}"), k.public().clone())).collect();
+    let (genesis, rest) = build_genesis(chain_id, node::now_ms(), &vals, recipients, Some(faucet.address()), min_upgrade_lead_blocks)?;
     std::fs::write(dir.join("genesis.json"), serde_json::to_string_pretty(&genesis).unwrap()).map_err(|e| e.to_string())?;
     let p2p = |i: usize| format!("127.0.0.1:{}", base_p2p as usize + i);
     for (i, k) in keys.iter().enumerate() {
@@ -301,6 +357,7 @@ fn testnet(
             timeouts: TimeoutConfig { propose_ms: 2000, prevote_ms: 500, precommit_ms: 500, round_delta_ms: 500, commit_ms: 500 },
             peer_policy: Default::default(),
             trusted_peers: Vec::new(),
+            key_password_file: None,
         };
         std::fs::write(nd.join("config.json"), serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
     }
@@ -312,10 +369,50 @@ fn testnet(
 
 async fn real_main() -> Result<(), String> {
     match Cli::parse().cmd {
-        Cmd::Keygen { out } => {
+        Cmd::Keygen { out, encrypt } => {
             let k = Keypair::generate();
-            KeyFile::save(&k, &out)?;
+            if encrypt {
+                let password = config::password_from_env()?.ok_or("--encrypt needs TESSARQ_KEY_PASSWORD_FILE or TESSARQ_KEY_PASSWORD")?;
+                KeyFile::encrypted(&k, &password)?.write(&out)?;
+            } else {
+                KeyFile::save(&k, &out)?;
+            }
             println!("{}", k.address());
+        }
+        Cmd::KeyEncrypt { key, out } => {
+            let k = KeyFile::read(&key)?.unlock(None).map_err(|e| format!("{}: {e} (expected a plaintext key file)", key.display()))?;
+            let password = config::password_from_env()?.ok_or("set TESSARQ_KEY_PASSWORD_FILE or TESSARQ_KEY_PASSWORD")?;
+            KeyFile::encrypted(&k, &password)?.write(&out)?;
+            KeyFile::read(&out)?.unlock(Some(&password))?; // round-trip check before the user deletes the original
+            println!("encrypted key for {} written to {}; now securely delete {}", k.address(), out.display(), key.display());
+        }
+        Cmd::ExportPubkey { key, out } => {
+            let kf = KeyFile::read(&key)?;
+            let public = serde_json::json!({ "address": kf.address, "public_key": kf.public_key });
+            std::fs::write(&out, serde_json::to_string_pretty(&public).unwrap()).map_err(|e| e.to_string())?;
+            println!("{}", kf.address);
+        }
+        Cmd::Genesis { chain_id, validators, economics, faucet, min_upgrade_lead_blocks, out } => {
+            let mut vals = Vec::new();
+            for v in &validators {
+                let (name, file) = v.split_once('=').ok_or(format!("--validator `{v}`: expected NAME=FILE"))?;
+                #[derive(serde::Deserialize)]
+                struct Public {
+                    public_key: tessarq_core::crypto::PublicKey,
+                }
+                let p: Public =
+                    serde_json::from_str(&std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?).map_err(|e| format!("{file}: {e}"))?;
+                vals.push((name.to_string(), p.public_key));
+            }
+            let recipients = load_recipients(&economics)?;
+            let faucet = faucet.map(|f| Hash32::from_hex(&f)).transpose()?;
+            let (genesis, faucet_balance) = build_genesis(chain_id, node::now_ms(), &vals, recipients, faucet, min_upgrade_lead_blocks)?;
+            std::fs::write(&out, serde_json::to_string_pretty(&genesis).unwrap()).map_err(|e| e.to_string())?;
+            println!("genesis `{}` with {} validators written to {}", genesis.chain_id, vals.len(), out.display());
+            println!("genesis hash {}  (every operator must verify this)", genesis.hash());
+            if let Some(f) = faucet {
+                println!("faucet {f} ({} TSRQ)", faucet_balance / UNIT);
+            }
         }
         Cmd::Testnet { validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks, economics } => {
             testnet(validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks, economics)?
@@ -434,6 +531,8 @@ async fn main() {
         .init();
     if let Err(e) = real_main().await {
         eprintln!("error: {e}");
-        std::process::exit(1);
+        // 3 = halted for a protocol upgrade: supervisors must not restart it (systemd:
+        // RestartPreventExitStatus=3) until the operator installs the new release.
+        std::process::exit(if e.starts_with(node::UPGRADE_HALT) { 3 } else { 1 });
     }
 }

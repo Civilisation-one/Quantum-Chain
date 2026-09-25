@@ -1,0 +1,133 @@
+# Testnet-0 runbook
+
+How to bring up Tessarq's first multi-machine network: 4 validators on 4 Linux servers, connected
+by a private WireGuard mesh. Allow a morning for the first run. Later runs take minutes.
+
+**Roles.** Each server has an **operator**, who holds that validator's key. One person is the
+**coordinator**, who assembles the genesis. On Testnet-0 you may be all of them, but keep the
+steps separate: they're the rehearsal for Mainnet Beta, where operators are different organisations.
+
+| File | Purpose |
+|---|---|
+| `install.sh` | Installs or upgrades the binary and the systemd unit; creates the `tessarq` user and locked-down directories |
+| `tessarq.service` | Hardened systemd unit; won't restart after an upgrade halt (exit status 3) |
+| `config.example.json` | Node config template |
+| `wg0.conf.example` | WireGuard mesh template |
+
+## 0. Servers
+
+- 4 × Ubuntu 24.04 LTS (or similar systemd distribution), 4+ vCPU, 16 GB RAM, 200 GB SSD, x86-64. Different providers or regions if possible.
+- Firewall: allow SSH from your admin IPs, and **UDP 51820 only from the other three servers**. Nothing else inbound.
+- Time sync: `timedatectl` should show `System clock synchronized: yes`. Blocks more than 10 s ahead of a validator's clock are rejected.
+
+## 1. WireGuard mesh (each server)
+
+```sh
+sudo apt install -y wireguard
+sudo sh -c 'umask 077; wg genkey | tee /etc/wireguard/private.key | wg pubkey > /etc/wireguard/public.key'
+```
+
+Give each server a mesh address (10.77.0.1–4) and share **public** keys and public IPs among the
+operators. Fill in `/etc/wireguard/wg0.conf` from `wg0.conf.example`, then:
+
+```sh
+sudo systemctl enable --now wg-quick@wg0
+ping -c 3 10.77.0.2            # each server can reach every other mesh address
+```
+
+## 2. Install Tessarq (each server)
+
+Get a Linux x86-64 binary, either the `tessarq-linux-x86_64` artifact from the latest green CI run
+on `main`, or build it on the server:
+
+```sh
+curl https://sh.rustup.rs -sSf | sh -s -- -y && . ~/.cargo/env
+git clone https://github.com/Civilisation-one/Quantum-Chain && cd Quantum-Chain
+cargo build --release
+sudo deploy/install.sh target/release/tessarq
+```
+
+## 3. Validator key (each operator, on their own server)
+
+The key never leaves the server. It's encrypted at rest; the password file is readable only by
+the `tessarq` user.
+
+```sh
+sudo -u tessarq bash -c 'umask 077; head -c 32 /dev/urandom | base64 > /etc/tessarq/key.password'
+sudo -u tessarq env TESSARQ_KEY_PASSWORD_FILE=/etc/tessarq/key.password \
+     tessarq keygen --encrypt --out /etc/tessarq/key.enc.json     # prints the validator address
+sudo -u tessarq tessarq export-pubkey --key /etc/tessarq/key.enc.json --out /tmp/validator-1.pub.json
+```
+
+**Back up** `key.enc.json` and `key.password` **separately** (for example the password in a
+password manager and the key file in encrypted storage). Either one alone is useless to a thief.
+
+Send the coordinator `validator-1.pub.json` (public, safe to share), your validator address, and
+your mesh IP.
+
+## 4. Genesis (coordinator)
+
+```sh
+tessarq keygen --out faucet.json     # testnet faucet; keep this key yourself
+tessarq genesis --chain-id tessarq-testnet-0 \
+  --validator validator-1=validator-1.pub.json \
+  --validator validator-2=validator-2.pub.json \
+  --validator validator-3=validator-3.pub.json \
+  --validator validator-4=validator-4.pub.json \
+  --economics genesis/economics.placeholder.json \
+  --faucet <faucet address> \
+  --min-upgrade-lead-blocks 600 \
+  --out genesis.json
+```
+
+It prints the **genesis hash**. Send `genesis.json` to every operator, and send the hash **over a
+different channel**. Each operator checks it after step 5 (`tessarq get status` → `genesis_hash`).
+The genesis includes 1,000 TSRQ per validator for fees, and the faucet gets the rest of the
+early-operators bucket. The fee recipients are the **placeholders**; a mainnet genesis must use
+real ones.
+
+## 5. Configure and start (each operator)
+
+```sh
+sudo -u tessarq cp genesis.json /etc/tessarq/genesis.json
+sudo -u tessarq cp deploy/config.example.json /etc/tessarq/config.json
+sudo -u tessarq nano /etc/tessarq/config.json     # name, p2p_listen = your mesh IP, peers = the other three
+sudo systemctl enable --now tessarq
+journalctl -u tessarq -f                         # "finalised height=…" once ≥3 validators are up
+```
+
+Peers are written `<validator address>@<mesh IP>:26650`. A node refuses any peer that can't prove
+that identity, and with `validators_only` it admits no one outside the validator set.
+
+## 6. Verify
+
+```sh
+tessarq get status                  # on each server: same genesis_hash, rising height, peers = 3
+ssh -L 8650:127.0.0.1:8650 <server> # then open http://localhost:8650/explorer in your browser
+```
+
+Then run the DePIN walkthrough from `docs/guides/intermediate/04-depin-node-lifecycle.md` against
+one node (`--rpc http://127.0.0.1:8650` on that server), using the faucet key.
+
+## 7. Optional: a public RPC node
+
+Run a fifth, non-validator node for the public. Give it its own key (step 3), add its address to
+every validator's `trusted_peers`, set its `rpc_listen` to `0.0.0.0:8650` behind a TLS reverse
+proxy, and restart the validators. The RPC already rate-limits per client IP.
+
+## Operating
+
+| Task | How |
+|---|---|
+| **Upgrade the binary (no protocol change)** | `sudo deploy/install.sh <new binary> && sudo systemctl restart tessarq`, one server at a time |
+| **Protocol upgrade** | Install the new release on every validator first (it keeps running the old rules). Each validator then signals: `tessarq signal-upgrade --key /etc/tessarq/key.enc.json --version N --height H` (with `TESSARQ_KEY_PASSWORD_FILE`). A node still on the old release **stops** at height H with exit status 3, and systemd won't loop it. Install and `systemctl start tessarq`. See guide 8. |
+| **Logs** | `journalctl -u tessarq` (set `RUST_LOG=debug` in the unit for more) |
+| **Restart after a crash** | Automatic (`Restart=on-failure`); the node re-verifies its whole block log on start |
+| **Move a validator to a new server** | Stop the old one **first** (two running copies of one key would double-sign), copy `key.enc.json`, `key.password` and `/var/lib/tessarq/data`, start the new one |
+| **Lost key** | The validator's vote is gone until a new genesis. Keep the backups from step 3. |
+
+## Limits to keep in mind
+
+- P2P peers authenticate, but the stream isn't encrypted, which is why the mesh is private (WireGuard).
+- The encrypted key protects backups and stolen disks, **not** a compromised running server: the password file sits next to it. HSM or remote-signer support comes later.
+- The validator set is fixed by genesis. Adding a validator means a new genesis until staking lands.

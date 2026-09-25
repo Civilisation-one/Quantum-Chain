@@ -1,0 +1,31 @@
+# /etc/wireguard/wg0.conf on validator-1 (mesh address 10.77.0.1). Each validator has one [Peer]
+# block per other validator. Generate keys with:
+#   umask 077; wg genkey | tee /etc/wireguard/private.key | wg pubkey > /etc/wireguard/public.key
+# Open UDP 51820 only to the other validators' public IPs. The Tessarq P2P port (26650) is then
+# reachable only inside the mesh, and the RPC stays on 127.0.0.1.
+
+[Interface]
+Address = 10.77.0.1/24
+ListenPort = 51820
+PrivateKey = <contents of /etc/wireguard/private.key>
+
+[Peer]
+# validator-2
+PublicKey = <validator-2 WireGuard public key>
+Endpoint = <validator-2 public IP>:51820
+AllowedIPs = 10.77.0.2/32
+PersistentKeepalive = 25
+
+[Peer]
+# validator-3
+PublicKey = <validator-3 WireGuard public key>
+Endpoint = <validator-3 public IP>:51820
+AllowedIPs = 10.77.0.3/32
+PersistentKeepalive = 25
+
+[Peer]
+# validator-4
+PublicKey = <validator-4 WireGuard public key>
+Endpoint = <validator-4 public IP>:51820
+AllowedIPs = 10.77.0.4/32
+PersistentKeepalive = 25

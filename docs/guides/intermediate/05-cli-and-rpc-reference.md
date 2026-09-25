@@ -18,7 +18,10 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 
 | Command | What it does |
 |---|---|
-| `tessarq keygen --out FILE` | Creates a new ML-DSA-65 key file and prints its address |
+| `tessarq keygen --out FILE [--encrypt]` | Creates a new ML-DSA-65 key file and prints its address. `--encrypt` stores it encrypted (password from `TESSARQ_KEY_PASSWORD_FILE` or `TESSARQ_KEY_PASSWORD`) |
+| `tessarq key-encrypt --key PLAIN --out ENCRYPTED` | Encrypts an existing plaintext key file (then securely delete the original) |
+| `tessarq export-pubkey --key FILE --out PUB` | Writes only the address and public key, for the genesis coordinator |
+| `tessarq genesis --chain-id ID --validator NAME=PUB... --economics FILE [--faucet ADDR] [--min-upgrade-lead-blocks 3600] --out FILE` | Builds a multi-machine genesis (the canonical 1B TSRQ allocation) from validators' public keys; prints the genesis hash to verify |
 | `tessarq testnet --dir DIR [--validators 4] [--chain-id tessarq-local] [--base-p2p 26650] [--base-rpc 8650] [--min-upgrade-lead-blocks 20] [--economics FILE]` (fee recipients; omit to generate local keys) | Writes genesis, validator keys, configs and a faucet key for a local network |
 | `tessarq run --config FILE` | Runs a node (see [guide 8](../advanced/08-running-a-validator-network.md)) |
 | `tessarq get [--rpc URL] PATH` | Calls `GET` on any RPC path and pretty-prints the JSON, e.g. `tessarq get block/3` |
@@ -85,6 +88,8 @@ signatures are lowercase hex strings.
 | `GET /experiment/{id}` | An anchored ThinLine experiment record |
 | `GET /validators` | The current validator set and voting power |
 | `GET /genesis` | The genesis document |
+| `GET /blocks?limit=N` | Summaries of the latest N finalised blocks (default 20, max 100), newest first |
+| `GET /explorer` | A read-only web explorer (HTML) built on the endpoints above |
 | `POST /tx` | Submits a signed transaction (JSON `SignedTx`). Returns `{"hash": ...}` if it passed a test run and is queued, or HTTP 400 with the reason if it would fail. |
 
 Errors come back as `{"error": "..."}` with HTTP 400 (bad input or a rejected transaction), 404

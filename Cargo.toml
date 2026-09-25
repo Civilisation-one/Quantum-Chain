@@ -23,6 +23,8 @@ reqwest = { version = "0.12", default-features = false, features = ["json"] }
 clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
 
 # ML-DSA is slow unoptimised; keep dependency code fast in debug/test builds.
 [profile.dev.package."*"]

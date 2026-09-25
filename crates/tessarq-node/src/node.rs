@@ -23,6 +23,8 @@ use crate::store::BlockStore;
 
 const MAX_FRAME: usize = 32 * 1024 * 1024;
 const SYNC_BATCH: u64 = 50;
+/// Error prefix for a clean halt at a protocol upgrade (the binary exits with status 3).
+pub const UPGRADE_HALT: &str = "halted for protocol upgrade";
 /// Sync replies stop adding blocks past this size, so a batch always fits in one frame.
 const SYNC_MAX_BYTES: usize = 8 * 1024 * 1024;
 /// A peer must complete the handshake within this time.
@@ -218,7 +220,20 @@ pub struct Node {
 pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Result<(), String> {
     let (cfg, base) = NodeConfig::load(&config_path)?;
     let genesis = load_genesis(&base.join(&cfg.genesis_file))?;
-    let key = cfg.key_file.as_ref().map(|p| KeyFile::load(&base.join(p))).transpose()?;
+    let key = match &cfg.key_file {
+        None => None,
+        Some(p) => {
+            let kf = KeyFile::read(&base.join(p))?;
+            if kf.seed.is_some() {
+                warn!("key file {} stores its seed in plaintext; encrypt it with `tessarq key-encrypt` and set key_password_file", p.display());
+            }
+            let password = match &cfg.key_password_file {
+                Some(pf) => Some(crate::config::read_password_file(&base.join(pf))?),
+                None => crate::config::password_from_env()?,
+            };
+            Some(kf.unlock(password.as_deref()).map_err(|e| format!("{}: {e}", p.display()))?)
+        }
+    };
     let me = key.as_ref().map(|k| k.address());
     let mut chain = Chain::new(genesis.clone(), me.unwrap_or(Hash32::ZERO))?;
     if let Some(v) = max_protocol_version {
@@ -228,7 +243,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
     let replayed = store.replay(&mut chain)?;
     info!(node = %cfg.name, replayed, height = chain.height(), protocol_version = chain.state.protocol_version, "block log verified and replayed");
     if let Some(reason) = chain.upgrade_halt() {
-        return Err(format!("halted for protocol upgrade: {reason}"));
+        return Err(format!("{UPGRADE_HALT}: {reason}"));
     }
     if let Some(a) = me {
         if chain.validator_set().get(&a).is_none() {
@@ -242,6 +257,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
     allowed.extend(cfg.trusted_peers.iter().copied());
 
     let (events_tx, mut events_rx) = mpsc::unbounded_channel();
+    let key_for_peers = key.clone();
     let engine = Engine::new(genesis.chain_id.clone(), key, chain.validator_set().clone(), (&cfg.timeouts).into(), chain.height() + 1, chain.last_commit());
     let shared = Arc::new(Shared {
         chain: RwLock::new(chain),
@@ -255,7 +271,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
         chain_id: genesis.chain_id.clone(),
         genesis_hash: genesis.hash(),
         name: cfg.name.clone(),
-        key: cfg.key_file.as_ref().map(|p| KeyFile::load(&base.join(p))).transpose()?,
+        key: key_for_peers,
         policy: cfg.peer_policy,
         allowed,
     });
@@ -301,7 +317,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
         node.on_event(ev);
         if let Some(reason) = node.shared.chain.read().unwrap().upgrade_halt() {
             tracing::error!(%reason, "halting for protocol upgrade");
-            return Err(format!("halted for protocol upgrade: {reason}"));
+            return Err(format!("{UPGRADE_HALT}: {reason}"));
         }
     }
     Ok(())
