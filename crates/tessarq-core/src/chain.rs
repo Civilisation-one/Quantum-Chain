@@ -145,14 +145,14 @@ impl Chain {
         self.pending.as_mut().unwrap()
     }
 
-    fn execute(&self, base: &State, txs: &[SignedTx], time_ms: u64, height: u64) -> Result<State, TxError> {
+    fn execute(&self, base: &State, block: &Block) -> Result<State, TxError> {
+        let h = &block.header;
         let mut s = base.clone();
-        s.begin_block(height);
-        for tx in txs {
-            s.apply_tx(tx, time_ms, height)?;
+        s.begin_block(h.height);
+        for tx in &block.txs {
+            s.apply_tx(tx, h.time_ms, h.height)?;
         }
-        s.height = height;
-        s.last_time_ms = time_ms;
+        s.finish_block(h.height, h.time_ms, h.proposer, block.last_commit.as_ref());
         Ok(s)
     }
 
@@ -194,7 +194,7 @@ impl Chain {
             }
             _ => return Err("missing or unexpected last commit".into()),
         }
-        let next = self.execute(s, &block.txs, h.time_ms, h.height).map_err(|e| format!("tx failed: {e}"))?;
+        let next = self.execute(s, block).map_err(|e| format!("tx failed: {e}"))?;
         if next.state_root() != h.state_root {
             return Err("state root mismatch".into());
         }
@@ -241,8 +241,7 @@ impl Chain {
                 txs.push(p.tx.clone());
             }
         }
-        state.height = height;
-        state.last_time_ms = time_ms;
+        state.finish_block(height, time_ms, self.proposer, last_commit.as_ref());
         let state_root = state.state_root();
         let header = BlockHeader {
             chain_id: self.state.chain_id.clone(),

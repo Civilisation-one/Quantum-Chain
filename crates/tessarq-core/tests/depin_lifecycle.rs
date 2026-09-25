@@ -7,6 +7,7 @@ use common::*;
 use tessarq_core::chain::Chain;
 use tessarq_core::consensus::{CommitCertificate, Vote, VoteKind};
 use tessarq_core::crypto::{Hash32, Keypair};
+use tessarq_core::economics;
 use tessarq_core::recogniser::{FieldLabel, FieldObservation};
 use tessarq_core::state::{ContributionStatus, NodeStatus, State, TxError};
 use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
@@ -78,6 +79,7 @@ fn contribution_is_quarantined_attested_rewarded_and_provable() {
     assert_eq!(rec.status, ContributionStatus::Quarantined, "self-attested claims start quarantined");
     assert_eq!(rec.assessment.as_ref().unwrap().label, FieldLabel::StableSymmetric);
     let balance_before = sim.nodes[0].chain.state.account(&operator.address()).balance;
+    let pool_before = sim.nodes[0].chain.state.account(&economics::rewards_pool()).balance;
 
     // Two of four validators (20/40 power) is not a quorum...
     for v in 0..2 {
@@ -96,6 +98,7 @@ fn contribution_is_quarantined_attested_rewarded_and_provable() {
     assert_eq!(rec.final_label, Some(EvidenceLabel::Preliminary));
     assert_eq!(rec.reward, 4 * 50);
     assert_eq!(chain.state.account(&operator.address()).balance, balance_before + 200);
+    assert_eq!(chain.state.account(&economics::rewards_pool()).balance, pool_before - 200, "paid from the pool, not minted");
 
     // Light-client receipt verification from genesis alone.
     let g = genesis(4);

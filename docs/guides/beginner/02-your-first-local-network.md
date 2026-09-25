@@ -61,7 +61,8 @@ This created:
 |---|---|
 | `testnet/genesis.json` | The **genesis file**: block zero. It lists the validators, the starting balances and the chain rules. Every node must use the same one. |
 | `testnet/node0/` … `node3/` | One folder per validator, each with its `key.json` (secret key) and `config.json` (ports and peers) |
-| `testnet/faucet.json` | A key for an account pre-funded with 1,000,000,000 test units, which you'll spend from |
+| `testnet/faucet.json` | A key for an account pre-funded with about 50 million TSRQ (from the testnet-operators allocation), which you'll spend from |
+| `testnet/economics/` | Local keys for the platform and the 13 developer fee recipients (the genesis follows the real 1B TSRQ allocation) |
 
 > **Key files are secrets.** A `key.json` contains the private seed in plain text. On a test
 > network that's fine. Never do it with real value (see [guide 8](../advanced/08-running-a-validator-network.md)).
@@ -88,7 +89,7 @@ $Q get status
   "chain_id": "tessarq-local",
   "height": 13,
   "peers": 6,
-  "total_supply": 1004000000,
+  "total_supply": 1000000000000000000,
   "validator": "f351b74063c937b932f08210e12fce3ce73fb889ad0b77a52b7101acc4025646",
   ...
 }
@@ -137,8 +138,11 @@ $Q get account/<alice-address>
   Every transaction you send must use the next nonce. That's what stops anyone replaying an old
   transaction.
 
-The faucet paid 5,000 plus a **fee** of 10 units. Fees on Tessarq are currently **burned**, so the
-total supply shrinks slightly with every transaction. Watch `burned` in `$Q get status`.
+Amounts are in **base units**: 1 TSRQ = 1,000,000,000 units, so `total_supply` above is exactly
+1 billion TSRQ, and 5,000 units is a tiny amount. The faucet paid 5,000 plus a **fee** of 10 units.
+At the end of each block, fees are split: 30% to the platform, 13% to the developers, and the rest
+partly **burned** (so total supply shrinks) and partly paid to validators. Watch `burned` in
+`$Q get status`, and see [guide 6](../intermediate/06-token-economics.md).
 
 ## Step 7: When a transaction is refused
 

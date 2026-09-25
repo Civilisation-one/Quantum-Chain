@@ -30,7 +30,7 @@ The upstream ThinLine and HMCP repositories were not reachable when this was wri
 | **Quarantined by default**; never trust the submitter's own `verified=true` | Every contribution enters `Quarantined`. Only validator `Attest` txs move it. |
 | External evaluator decides accept or reject | The evaluator is the validator set: accepted at >2/3 power, rejected at >1/3 reject power (a 2/3 acceptance is then impossible) |
 | Signed, tamper-evident receipt | `ContributionRecord` is a leaf of a state root that a >2/3 commit certificate finalises; `ReceiptProof::verify` needs only genesis |
-| Economics separate from evidence | `reward_per_unit` is a genesis parameter (can be 0); minted only after acceptance; capped per event |
+| Economics separate from evidence | `reward_per_unit` is a genesis parameter (can be 0); paid from the rewards pool only after acceptance (never minted); capped per event |
 | "Receipt ≠ proof of physical delivery" | Kept. A receipt proves that validators with more than 2/3 of voting power attested, and with which label. It doesn't prove the physical claim itself. |
 | SQLite single-verifier replay state (MVP limitation 2) | Replaced by BFT-replicated state: every validator re-executes every block |
 | No networking, TLS, rate limiting (MVP limitation 7) | Networking exists (§5). TLS, peer authentication and rate limiting are still open (§8). |
@@ -50,7 +50,7 @@ The upstream ThinLine and HMCP repositories were not reachable when this was wri
 | `RecordExperiment` | any | Anchors ThinLine commitments; the claimed label must be `preliminary` or weaker |
 | `SignalUpgrade` | validators | Supports scheduling a protocol upgrade `{version, activation_height}`, or cancelling the scheduled one; takes effect at >2/3 power (§4.1) |
 
-Fees are burned. Execution is atomic per transaction: every handler validates everything before its first mutation, and a test asserts that a failed transaction leaves the state unchanged.
+Fees are collected during the block and split when it finishes (`State::finish_block`): 30% platform, 13% developers, and a variable 57% of which `57% × H²` is burned until the 850M floor, the rest going to the validators that signed the parent block's certificate (3% of it to the insurance fund). See [TOKENOMICS.md](TOKENOMICS.md). Execution is atomic per transaction: every handler validates everything before its first mutation, and a test asserts that a failed transaction leaves the state unchanged.
 
 ## 4. Consensus
 

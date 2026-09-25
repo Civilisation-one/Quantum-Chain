@@ -6,7 +6,7 @@ uses post-quantum cryptography throughout.
 
 - **Own chain, own validators.** Tendermint-style BFT consensus. A block is final once validators holding more than 2/3 of voting power sign it. There are no forks or reorgs, and consensus stays safe while less than 1/3 of voting power is Byzantine.
 - **Post-quantum by default.** Every transaction, vote, proposal, node enrollment and contribution event is signed with **ML-DSA-65** (FIPS 204, formerly Dilithium). Each message type signs under its own context string, so a signature for one type can't be replayed as another. All hashing is **SHA3-256**.
-- **DePIN is the protocol, not an app.** Nodes enroll with both the operator and the node signing. Contributions are signed, sequence-numbered and freshness-checked, and every new one is **quarantined**. It becomes accepted only when validators with more than 2/3 of voting power attest to it. Rewards are minted only on acceptance, so evidence validity and economics stay separate, as the DePIN spec requires.
+- **DePIN is the protocol, not an app.** Nodes enroll with both the operator and the node signing. Contributions are signed, sequence-numbered and freshness-checked, and every new one is **quarantined**. It becomes accepted only when validators with more than 2/3 of voting power attest to it. Rewards are paid out of a genesis rewards pool only on acceptance, so evidence validity and economics stay separate, as the DePIN spec requires.
 - **ThinLine evidence discipline.** Receipts carry ThinLine evidence labels, and the chain keeps the most conservative label the accepting quorum gave. Experiment records `E = (H, M, D, C, P, R, Σ, Π)` are anchored as hash commitments. A submitter can label its own record `preliminary` at most.
 - **Deterministic on-chain assessment.** The rule layer of the `MultiLayerRecogniser` is ported to integer fixed-point math, so every validator computes the same `FieldAssessment` for sensor observations.
 - **Light-client verifiable receipts.** `tessarq verify-receipt` needs only `genesis.json`. It checks the commit certificate and then the sparse-Merkle inclusion proof of the receipt in the certified state root.
@@ -43,7 +43,7 @@ RPC endpoints: `GET /status /block/{h} /account/{addr} /node/{id} /contribution/
 ## Validation
 
 ```sh
-cargo test --workspace          # 41 tests
+cargo test --workspace          # 50 tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
@@ -52,6 +52,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 | `crypto`, `merkle`, `smt`, `recogniser` unit tests | ML-DSA sign/verify/tamper/context binding; Merkle proofs for every leaf of 1–39-leaf trees; sparse Merkle tree history independence over 3,000 random inserts/updates/deletes, proof verification and tamper rejection; determinism of the recogniser |
 | `consensus_sim` (10 tests) | Real engines on a deterministic simulated network with message delays, 10% message loss, a crashed validator, no quorum (no commit), a 2/2 partition (no commit, then heal), catch-up sync, a Byzantine equivocator (no fork, equivocation detected), and an 8-seed randomized adversarial sweep. Every run asserts one block hash per height on every replica.. Regressions: a crashed validator costs few rounds (proposer drawn per round), and re-proposals of another validator's valid block are accepted. |
 | `atomicity` | Randomized property test: thousands of valid and invalid transactions of every type; every rejected one must leave the state bit-identical (block building and admission rely on this) |
+| `economics` (4 tests + 5 unit tests) | Genesis must allocate exactly 1B TSRQ; the per-block fee split reproduces the TOKENOMICS.md table and sums exactly; only certificate signers share validator fees; vesting blocks spending until it unlocks; keyless protocol accounts; the randomized test also checks supply conservation and that supply never rises or crosses the floor |
 | `depin_lifecycle` (11 tests) | Quarantine → attestation quorum → acceptance and reward; rejection by more than 1/3; receipt proof verifies and forged, under-quorum or foreign-validator-set proofs fail; replay, forgery, stale and future events, wrong key, wrong resource class, revocation, non-validator and duplicate attestations, experiment self-certification; tampered blocks and certificates rejected |
 | `upgrades` (5 tests) | Validator-quorum upgrade scheduling and cancellation; activation at the exact height; header version enforcement; simulated networks where an old binary halts at the boundary, and where too few validators upgrade and the chain halts rather than forks |
 | `e2e_testnet` (2 tests) | 4 real `tessarq` processes over TCP: finality and agreement, the full DePIN flow via the CLI, light-client receipt check, one node killed (the others continue), restart (log re-verified, catch-up sync, identical hashes). Upgrade drill: an on-chain scheduled upgrade, the old binary exits cleanly at the boundary and rejoins after "upgrading" |

@@ -3,18 +3,19 @@
 **Level:** intermediate · **Time:** 15 minutes · **Canonical spec:** [TOKENOMICS.md](../../TOKENOMICS.md)
 
 This guide explains the reasoning behind the TSRQ token design. Read it with one caveat in mind:
-**most of this is a decided v0.2 spec that isn't built yet.** The table below shows what's what.
+**some of this is a decided v0.2 spec that isn't built yet.** The table below shows what's what.
 
 ## Implemented today vs specified for v0.2
 
-| Topic | In the code today (`0.2.0-dev`) | v0.2 spec (decided, not built) |
+| Topic | In the code today (`0.2.0-dev`) | Still to come |
 |---|---|---|
-| Supply | Set by genesis; the local testnet uses about 1.004B test units | **1,000,000,000 TSRQ**, fixed at genesis, never minted |
-| DePIN rewards | **Minted** when a contribution is accepted | Paid from a **genesis rewards pool** through burn-and-release |
-| Fees | **100% burned** | Split: 30% platform, 13% developers, 57% burn/validator pool |
-| Floor | None | Burning stops at **850,000,000 TSRQ** |
+| Supply | ✅ **1,000,000,000 TSRQ**, fixed at genesis, never minted (genesis must allocate exactly this) | — |
+| Units | ✅ 9 decimals: 1 TSRQ = 10⁹ base units. CLI amounts and fees are in base units. | — |
+| Allocation and vesting | ✅ The table below; developer and platform vesting is enforced on spending | — |
+| Fees | ✅ Split at the end of each block: 30% platform, 13% developers, 57% burn/validator pool | Size-based fee market (open) |
+| Floor | ✅ Burning stops at **850,000,000 TSRQ** | — |
+| DePIN rewards | ✅ Paid from the **genesis rewards pool** on acceptance | Burn-and-release for service payments; validator emissions |
 | Staking and slashing | None; the validator set is fixed in genesis | Bonded stake, 7% maximum slash dripped over 23 hours |
-| Units | Plain integers | 9 decimals proposed: 1 TSRQ = 10⁹ units |
 
 ## Supply: fixed and only ever shrinking
 

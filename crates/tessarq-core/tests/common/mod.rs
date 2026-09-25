@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BinaryHeap, HashSet};
 use tessarq_core::chain::Chain;
 use tessarq_core::consensus::{Engine, Message, Output, Proposal, Step, Timeouts, Vote};
 use tessarq_core::crypto::{Hash32, Keypair};
+use tessarq_core::economics;
 use tessarq_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
 use tessarq_core::state::ChainParams;
 use tessarq_core::types::SignedTx;
@@ -22,11 +23,16 @@ pub fn user_key(i: usize) -> Keypair {
     Keypair::from_seed([100 + i as u8; 32])
 }
 
+/// The canonical 1B TSRQ allocation, with validators and test users funded (1,000,000 units
+/// each) out of the early-operators bucket.
 pub fn genesis(n: usize) -> Genesis {
     let validators = (0..n).map(|i| GenesisValidator { name: format!("v{i}"), public_key: validator_key(i).public().clone(), power: 10 }).collect();
-    let mut accounts: Vec<GenesisAccount> = (0..n).map(|i| GenesisAccount { address: validator_key(i).address(), balance: 1_000_000 }).collect();
-    accounts.extend((0..4).map(|i| GenesisAccount { address: user_key(i).address(), balance: 1_000_000 }));
-    Genesis { chain_id: CHAIN_ID.into(), genesis_time_ms: GENESIS_TIME, validators, accounts, params: ChainParams::default() }
+    let params = ChainParams::default();
+    let mut accounts: Vec<GenesisAccount> = economics::genesis_allocation(GENESIS_TIME, params.economics.platform, &params.economics.developers);
+    for addr in (0..n).map(|i| validator_key(i).address()).chain((0..4).map(|i| user_key(i).address())) {
+        economics::carve(&mut accounts, economics::early_operators(), addr, 1_000_000).unwrap();
+    }
+    Genesis { chain_id: CHAIN_ID.into(), genesis_time_ms: GENESIS_TIME, validators, accounts, params }
 }
 
 pub struct SimNode {

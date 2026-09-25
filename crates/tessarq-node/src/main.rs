@@ -10,8 +10,9 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use serde_json::Value;
 use tessarq_core::chain::ReceiptProof;
-use tessarq_core::crypto::{Hash32, Keypair};
-use tessarq_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
+use tessarq_core::crypto::{Address, Hash32, Keypair};
+use tessarq_core::economics::{self, Economics, UNIT};
+use tessarq_core::genesis::{Genesis, GenesisValidator};
 use tessarq_core::recogniser::FieldObservation;
 use tessarq_core::state::{Account, ChainParams, NodeRecord};
 use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
@@ -63,6 +64,10 @@ enum Cmd {
         /// short lead so upgrades can be rehearsed; production genesis uses the default (3600).
         #[arg(long, default_value_t = 20)]
         min_upgrade_lead_blocks: u64,
+        /// JSON `{"platform": addr, "developers": [13 addrs]}` for the fee recipients. Omit to
+        /// generate fresh local keys under `<dir>/economics/`.
+        #[arg(long)]
+        economics: Option<PathBuf>,
     },
     /// Run a node.
     Run {
@@ -214,22 +219,69 @@ async fn send(args: &TxArgs, payload: TxPayload) -> Result<Value, String> {
     }
 }
 
-fn testnet(n: usize, dir: PathBuf, chain_id: String, base_p2p: u16, base_rpc: u16, min_upgrade_lead_blocks: u64) -> Result<(), String> {
+/// Fee recipients named at genesis (TOKENOMICS.md): one platform and 13 developer accounts.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Recipients {
+    platform: Address,
+    developers: Vec<Address>,
+}
+
+/// Each local validator gets this much for transaction fees, carved from the early-operators bucket.
+const VALIDATOR_FEE_BALANCE: u64 = 1_000 * UNIT;
+
+#[allow(clippy::too_many_arguments)]
+fn testnet(
+    n: usize,
+    dir: PathBuf,
+    chain_id: String,
+    base_p2p: u16,
+    base_rpc: u16,
+    min_upgrade_lead_blocks: u64,
+    economics_file: Option<PathBuf>,
+) -> Result<(), String> {
     if n == 0 {
         return Err("need at least one validator".into());
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let recipients: Recipients = match economics_file {
+        Some(p) => {
+            serde_json::from_str(&std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?).map_err(|e| format!("{}: {e}", p.display()))?
+        }
+        None => {
+            let ed = dir.join("economics");
+            std::fs::create_dir_all(&ed).map_err(|e| e.to_string())?;
+            let platform = Keypair::generate();
+            KeyFile::save(&platform, &ed.join("platform.json"))?;
+            let mut developers = Vec::new();
+            for i in 1..=economics::DEVELOPER_COUNT {
+                let k = Keypair::generate();
+                KeyFile::save(&k, &ed.join(format!("developer-{i:02}.json")))?;
+                developers.push(k.address());
+            }
+            Recipients { platform: platform.address(), developers }
+        }
+    };
     let keys: Vec<Keypair> = (0..n).map(|_| Keypair::generate()).collect();
     let faucet = Keypair::generate();
     KeyFile::save(&faucet, &dir.join("faucet.json"))?;
-    let mut accounts: Vec<GenesisAccount> = keys.iter().map(|k| GenesisAccount { address: k.address(), balance: 1_000_000 }).collect();
-    accounts.push(GenesisAccount { address: faucet.address(), balance: 1_000_000_000 });
+
+    // The canonical 1B TSRQ allocation; for a local network the early-operators bucket funds the
+    // validators' fee balances and the faucet (unlocked, for convenience).
+    let genesis_time_ms = node::now_ms();
+    let mut accounts = economics::genesis_allocation(genesis_time_ms, recipients.platform, &recipients.developers);
+    for k in &keys {
+        economics::carve(&mut accounts, economics::early_operators(), k.address(), VALIDATOR_FEE_BALANCE)?;
+    }
+    let rest = accounts.iter().find(|a| a.address == economics::early_operators()).map_or(0, |a| a.balance);
+    economics::carve(&mut accounts, economics::early_operators(), faucet.address(), rest)?;
+    let economics = Economics { platform: recipients.platform, developers: recipients.developers, ..Economics::default() };
+    economics.validate()?;
     let genesis = Genesis {
         chain_id,
-        genesis_time_ms: node::now_ms(),
+        genesis_time_ms,
         validators: keys.iter().enumerate().map(|(i, k)| GenesisValidator { name: format!("node{i}"), public_key: k.public().clone(), power: 10 }).collect(),
         accounts,
-        params: ChainParams { min_upgrade_lead_blocks, ..ChainParams::default() },
+        params: ChainParams { min_upgrade_lead_blocks, economics, ..ChainParams::default() },
     };
     std::fs::write(dir.join("genesis.json"), serde_json::to_string_pretty(&genesis).unwrap()).map_err(|e| e.to_string())?;
     let p2p = |i: usize| format!("127.0.0.1:{}", base_p2p as usize + i);
@@ -251,7 +303,7 @@ fn testnet(n: usize, dir: PathBuf, chain_id: String, base_p2p: u16, base_rpc: u1
     }
     println!("testnet `{}` with {n} validators written to {}", genesis.chain_id, dir.display());
     println!("genesis hash {}", genesis.hash());
-    println!("faucet {}", faucet.address());
+    println!("faucet {} ({} TSRQ)", faucet.address(), rest / UNIT);
     Ok(())
 }
 
@@ -262,8 +314,8 @@ async fn real_main() -> Result<(), String> {
             KeyFile::save(&k, &out)?;
             println!("{}", k.address());
         }
-        Cmd::Testnet { validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks } => {
-            testnet(validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks)?
+        Cmd::Testnet { validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks, economics } => {
+            testnet(validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks, economics)?
         }
         #[cfg(debug_assertions)]
         Cmd::Run { config, max_protocol_version } => node::run(config, max_protocol_version).await?,

@@ -93,9 +93,25 @@ Supply falls only through real infrastructure usage, and rewards go only to prov
 3. **Instant exit during a drip.** When a penalty drip starts, delegators may redelegate or unbond immediately with no unbonding wait, because the penalty was already assigned to the validator's self-bond.
 4. **On-chain reliability scores.** Uptime, missed-precommit rate, penalty history and self-bond ratio per validator, queryable over RPC.
 
+## Implementation status (2026-09-25)
+
+| Item | Status |
+|---|---|
+| 1B fixed supply, 9 decimals, 850M floor | **Implemented** (`economics.rs`). Genesis must allocate exactly 1B TSRQ or the chain refuses to start. |
+| Genesis allocation and vesting | **Implemented.** The table above, with developer (4 y, 1 y cliff) and platform (25% + 3 y linear) vesting enforced on spending. Pools and reserves sit at keyless protocol addresses `SHA3("tessarq/protocol-account/v1", name)`: no private key exists, so only protocol rules move them. The treasury, liquidity and bootstrap buckets stay locked until governance adds a spending path. |
+| Fee distribution with quadratic burn | **Implemented**, split at the end of each block, reproducing the table above exactly (tested). Validator share to the signers of the parent block's certificate; 3% of it to the insurance fund. |
+| DePIN rewards from the pool | **Implemented** (acceptance rewards; never minted). |
+| Validator emissions from the pool | Not yet: the schedule is still open. |
+| DePIN burn-and-release (service payments) | Not yet: needs the job/request model (Developer 8 tasks 8.15–8.17). |
+| Staking, slashing, delegator protection | Not yet (launch track Sprint 4). |
+| Local testnets | Use the same allocation; the early-operators bucket funds the validators' fee balances and the faucet, unlocked. |
+
+**Placeholder recipients:** `genesis/economics.placeholder.json` lists a platform and 13 developer
+addresses generated for Testnet-0. **They must be replaced before any mainnet genesis.**
+
 ## Open
 
-1. **The 13 developer accounts and the platform account:** addresses, and whether governance can rotate a lost or compromised key.
+1. **The 13 developer accounts and the platform account:** final addresses (placeholders exist for testnets), and whether governance can rotate a lost or compromised key.
 2. **Fee market:** minimum fee and whether fees scale with transaction size (post-quantum signatures make every transaction ≥ 5 KB).
 
 ## Implementation notes

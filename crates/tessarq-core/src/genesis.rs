@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::consensus::ValidatorSet;
 use crate::crypto::{hash_borsh, Address, Hash32, PublicKey};
+use crate::economics::Vesting;
 use crate::state::ChainParams;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
@@ -16,6 +17,9 @@ pub struct GenesisValidator {
 pub struct GenesisAccount {
     pub address: Address,
     pub balance: u64,
+    /// Part of `balance` that unlocks over time (developers, platform).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vesting: Option<Vesting>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]

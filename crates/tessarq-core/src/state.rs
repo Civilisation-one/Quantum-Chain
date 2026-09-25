@@ -10,8 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use crate::consensus::ValidatorSet;
+use crate::consensus::{CommitCertificate, ValidatorSet};
 use crate::crypto::{self, address_of, ctx, Address, Hash32, PublicKey};
+use crate::economics::{self, Economics, Vesting};
 use crate::genesis::Genesis;
 use crate::merkle;
 use crate::recogniser::{self, FieldAssessment};
@@ -42,6 +43,8 @@ pub struct ChainParams {
     pub min_lease_ms: u64,
     /// ...and no longer than this; an unrenewed node goes offline when its lease runs out.
     pub max_lease_ms: u64,
+    /// Fee recipients and split (TOKENOMICS.md).
+    pub economics: Economics,
     /// An upgrade must be scheduled at least this many blocks before it activates, so operators
     /// have time to install the new binary.
     pub min_upgrade_lead_blocks: u64,
@@ -69,6 +72,7 @@ impl Default for ChainParams {
             max_clock_drift_ms: 10_000,
             min_lease_ms: 1_000,
             max_lease_ms: 24 * 60 * 60 * 1000,
+            economics: Economics::default(),
             min_upgrade_lead_blocks: 3600,
         }
     }
@@ -78,6 +82,14 @@ impl Default for ChainParams {
 pub struct Account {
     pub balance: u64,
     pub nonce: u64,
+    /// Locked part of `balance`, released over time; only the vested remainder can be spent.
+    pub vesting: Option<Vesting>,
+}
+
+impl Account {
+    pub fn spendable(&self, now_ms: u64) -> u64 {
+        self.balance.saturating_sub(self.vesting.map_or(0, |v| v.unvested(now_ms)))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
@@ -258,6 +270,8 @@ pub struct State {
     pub experiments: Tracked<ExperimentEntry>,
     pub total_supply: u64,
     pub burned: u64,
+    /// Fees collected in the current block, split at `finish_block` (always 0 between blocks).
+    pub collected_fees: u64,
     /// Protocol version in force for the current block.
     pub protocol_version: u32,
     /// Upgrade agreed by a validator quorum, waiting for its activation height.
@@ -290,11 +304,20 @@ pub fn contribution_key(event_id: &Hash32) -> Hash32 {
 impl State {
     pub fn from_genesis(g: &Genesis) -> Result<State, String> {
         let validators = g.validator_set()?;
+        g.params.economics.validate()?;
         let mut accounts = Tracked::default();
         let mut total_supply = 0u64;
         for a in &g.accounts {
             total_supply = total_supply.checked_add(a.balance).ok_or("genesis supply overflow")?;
-            accounts.map.entry(a.address).or_insert_with(Account::default).balance += a.balance;
+            if a.vesting.is_some_and(|v| v.locked > a.balance) {
+                return Err(format!("genesis account {} locks more than its balance", a.address));
+            }
+            if accounts.map.insert(a.address, Account { balance: a.balance, nonce: 0, vesting: a.vesting }).is_some() {
+                return Err(format!("genesis account {} appears twice", a.address));
+            }
+        }
+        if total_supply != economics::TOTAL_SUPPLY {
+            return Err(format!("genesis allocates {total_supply} units; the supply is exactly {} (1B TSRQ)", economics::TOTAL_SUPPLY));
         }
         let tree = Smt::from_entries(accounts.iter().map(|(k, v)| (tree_key(TAG_ACCOUNT, k), state_leaf(TAG_ACCOUNT, &k.0, v))).collect());
         Ok(State {
@@ -310,6 +333,7 @@ impl State {
             experiments: Tracked::default(),
             total_supply,
             burned: 0,
+            collected_fees: 0,
             protocol_version: GENESIS_PROTOCOL_VERSION,
             scheduled_upgrade: None,
             upgrade_signals: BTreeMap::new(),
@@ -334,6 +358,42 @@ impl State {
         }
     }
 
+    /// End-of-block transition, run by every execution path after the block's transactions:
+    /// split the collected fees (TOKENOMICS.md) and advance height and time. Validators' share goes
+    /// to the signers of `last_commit` (the parent block's certificate) pro rata by power, or to
+    /// the whole set at height 1; every rounding remainder goes to the proposer.
+    pub fn finish_block(&mut self, height: u64, time_ms: u64, proposer: Address, last_commit: Option<&CommitCertificate>) {
+        let fees = std::mem::take(&mut self.collected_fees);
+        if fees > 0 {
+            let e = self.params.economics.clone();
+            let split = economics::split_fees(fees, self.total_supply, &e);
+            self.accounts.entry_or_default(e.platform).balance += split.platform;
+            for d in &e.developers {
+                self.accounts.entry_or_default(*d).balance += split.per_developer;
+            }
+            self.accounts.entry_or_default(economics::insurance_fund()).balance += split.insurance;
+            self.total_supply -= split.burned;
+            self.burned += split.burned;
+
+            let signers: BTreeSet<Address> = match last_commit {
+                Some(c) => c.precommits.iter().filter(|v| v.block_hash == Some(c.block_hash)).map(|v| v.validator).collect(),
+                None => self.validators.validators.iter().map(|v| v.address).collect(),
+            };
+            let weights: Vec<(Address, u64)> = signers.into_iter().map(|a| (a, self.validators.power_of(&a))).filter(|(_, p)| *p > 0).collect();
+            let total: u64 = weights.iter().map(|(_, p)| p).sum();
+            let mut paid = 0;
+            for (a, p) in &weights {
+                let share = (split.validators as u128 * *p as u128 / total.max(1) as u128) as u64;
+                self.accounts.entry_or_default(*a).balance += share;
+                paid += share;
+            }
+            self.accounts.entry_or_default(proposer).balance += split.validators - paid;
+            self.flush();
+        }
+        self.height = height;
+        self.last_time_ms = time_ms;
+    }
+
     /// Guard for version-gated rules: `self.require_protocol(2)?` rejects a payload or rule
     /// until protocol version 2 is active.
     pub fn require_protocol(&self, version: u32) -> Result<(), TxError> {
@@ -346,7 +406,7 @@ impl State {
     fn meta_leaf(&self) -> Hash32 {
         // last_block_hash is excluded: a header cannot commit to its own hash.
         let meta = (
-            (&self.chain_id, self.height, self.last_time_ms, &self.params, &self.validators, self.total_supply, self.burned),
+            (&self.chain_id, self.height, self.last_time_ms, &self.params, &self.validators, self.total_supply, self.burned, self.collected_fees),
             (self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals),
         );
         state_leaf(TAG_META, b"meta", &meta)
@@ -419,21 +479,22 @@ impl State {
         if tx.nonce != acct.nonce {
             return Err(TxError::Nonce { expected: acct.nonce, got: tx.nonce });
         }
-        if acct.balance < tx.fee {
+        let available = acct.spendable(block_time_ms);
+        if available < tx.fee {
             return Err(TxError::Balance);
         }
         if !stx.verify_signature() {
             return Err(TxError::Signature);
         }
-        // Payload checks run against the pre-fee balance minus fee; every handler validates fully
+        // Payload checks run against the vested balance minus fee; every handler validates fully
         // before its first mutation, so an Err leaves state untouched.
-        let spendable = acct.balance - tx.fee;
+        let spendable = available - tx.fee;
         self.apply_payload(sender, spendable, &tx.payload, block_time_ms, height)?;
         let a = self.accounts.entry_or_default(sender);
         a.balance -= tx.fee;
         a.nonce += 1;
-        self.burned += tx.fee;
-        self.total_supply -= tx.fee;
+        // Split among platform, developers, burn and validators when the block finishes.
+        self.collected_fees += tx.fee;
         Ok(())
     }
 
@@ -668,10 +729,12 @@ impl State {
             rec.status = ContributionStatus::Accepted;
             rec.finalized_height = Some(height);
             rec.final_label = rec.attestations.iter().filter(|a| a.verdict == Verdict::Accept).map(|a| a.label).min_by_key(|l| l.strength());
-            rec.reward = reward;
-            let op = self.accounts.entry_or_default(operator);
-            op.balance = op.balance.saturating_add(reward);
-            self.total_supply = self.total_supply.saturating_add(reward);
+            // Paid out of the rewards pool (never minted); an empty pool pays what it has.
+            let pool = economics::rewards_pool();
+            let paid = reward.min(self.accounts.get(&pool).map_or(0, |a| a.balance));
+            rec.reward = paid;
+            self.accounts.entry_or_default(pool).balance -= paid;
+            self.accounts.entry_or_default(operator).balance += paid;
         } else if reject >= self.validators.weak_quorum() {
             // More than 1/3 rejecting makes a 2/3 acceptance quorum impossible.
             rec.status = ContributionStatus::Rejected;

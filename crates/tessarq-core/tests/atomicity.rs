@@ -9,6 +9,7 @@ use common::*;
 use std::collections::BTreeSet;
 
 use tessarq_core::crypto::{Hash32, Keypair};
+use tessarq_core::economics;
 use tessarq_core::state::{State, TxError};
 use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
 use tessarq_core::types::{
@@ -186,8 +187,15 @@ fn every_rejected_transaction_leaves_state_untouched() {
     for seed in [3, 17, 91, 1234] {
         let mut s = State::from_genesis(&genesis(4)).unwrap();
         let mut g = Gen::new(seed);
+        let mut supply = s.total_supply;
         for i in 0..700u64 {
             let (height, now) = (1 + i / 20, T + i * 500);
+            if i > 0 && i % 20 == 0 {
+                // Close the previous block: fees are split, part of them burned.
+                s.finish_block(height - 1, now, validator_key(0).address(), None);
+                assert!(s.total_supply <= supply && s.total_supply >= economics::SUPPLY_FLOOR, "supply may only fall, never below the floor");
+                supply = s.total_supply;
+            }
             s.begin_block(height);
             let tx = g.tx(&s, now);
             let before = s.clone();
@@ -209,6 +217,8 @@ fn every_rejected_transaction_leaves_state_untouched() {
             }
         }
         assert_eq!(s.state_root(), s.state_root_from_scratch(), "seed {seed}: incremental state tree diverged");
+        assert_eq!(s.accounts.values().map(|a| a.balance).sum::<u64>() + s.collected_fees, s.total_supply, "seed {seed}: supply not conserved");
+        assert!(s.burned > 0, "fees were split and burned");
         enrolled += s.nodes.len();
         beats += s.nodes.values().filter(|n| n.heartbeat_sequence > 0).count();
         contributions += s.contributions.len();

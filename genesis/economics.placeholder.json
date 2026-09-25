@@ -1,0 +1,19 @@
+{
+  "_comment": "PLACEHOLDER fee recipients (TOKENOMICS.md), generated 2026-09-25 for Testnet-0. Replace before any mainnet genesis. Private keys live outside the repo in ~/.tessarq/placeholder-keys on the project owner's machine.",
+  "platform": "fb41d32c47dee9b882cc5051f21839cf9b43163da28d6e3b33b1a45e0494501b",
+  "developers": [
+    "eca839bbcb76b0bed69d22a71e328d09732c00abb07ddf2ecba8e20066679846",
+    "04c098532abf3069dc4243c731018049aa694182fcead87b3ed74b3198946241",
+    "879a95da17b115c0b7a1947b3605f408f6f0ef46463a3d49e2afad86615174b9",
+    "9ac63c4317f90084bf602a0c1ae433e5f988e3faeea27f65d4d2f907891d1990",
+    "f34dcc9d5dd969de4493947bb54c9fd6f32edec871c4b3e59f270c10159443c4",
+    "2bc290dc96ef5dd6d4340fb817d25f1f23b677954a2a1a91f44f52e1d9d43aff",
+    "05bf6976f9367d175a79bfeb63fa8c8620a67300691f249ecccdfce6796d3218",
+    "77a097974ea57953262a99a5c7e19ac6557d2839e49e4c418efe48bd6c88affe",
+    "55cc517074dc478962de3cc06575dff5d83a5fc61e38ac94ed8ee38bb5179b76",
+    "427c623fc62842316174c9577d2d65b4f6b07a8f3e23c1c3919c60dd95a0cbe1",
+    "f346741292ce8085da2019e9070f9510897784886b0bbfbf0608949c6efe095d",
+    "dae7dba7c5e98a20672e5c8ab4da8605418863674efe423a73d77b943a9f1ea1",
+    "5cd61e3142abfb027cedb1a63288245909c15b784f65286ea0aff0130626dbd2"
+  ]
+}

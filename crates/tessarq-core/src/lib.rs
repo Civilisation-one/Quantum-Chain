@@ -7,6 +7,7 @@
 pub mod chain;
 pub mod consensus;
 pub mod crypto;
+pub mod economics;
 pub mod genesis;
 pub mod merkle;
 pub mod recogniser;
