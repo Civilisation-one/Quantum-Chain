@@ -21,11 +21,20 @@ pub struct FinalizedBlock {
     pub cert: CommitCertificate,
 }
 
+/// A queued transaction with its hash and sender computed once at admission: both cost a
+/// SHA3 over a ~5 KB post-quantum transaction, and admission and block building consult them
+/// for every queued entry.
+struct Pooled {
+    hash: Hash32,
+    sender: Address,
+    tx: SignedTx,
+}
+
 pub struct Chain {
     pub genesis: Genesis,
     pub state: State,
     pub blocks: Vec<FinalizedBlock>,
-    mempool: Vec<SignedTx>,
+    mempool: Vec<Pooled>,
     /// Local wall clock (ms). Drivers set this before each engine call.
     pub now_ms: u64,
     /// The proposer address this chain builds blocks for (our validator key).
@@ -66,7 +75,7 @@ impl Chain {
     /// is refused with its execution error instead of being queued and silently dropped later.
     pub fn submit_tx(&mut self, tx: SignedTx) -> Result<Hash32, TxError> {
         let hash = tx.hash();
-        if self.mempool.iter().any(|t| t.hash() == hash) {
+        if self.mempool.iter().any(|p| p.hash == hash) {
             return Ok(hash);
         }
         if self.mempool.len() >= MAX_MEMPOOL {
@@ -78,18 +87,18 @@ impl Chain {
         if !tx.verify_signature() {
             return Err(TxError::Signature);
         }
-        self.dry_run(&tx)?;
-        self.mempool.push(tx);
+        let sender = tx.tx.sender();
+        self.dry_run(sender, &tx)?;
+        self.mempool.push(Pooled { hash, sender, tx });
         Ok(hash)
     }
 
     /// Execute `tx` on a scratch copy of the state, after the sender's queued transactions in
     /// nonce order, at the next block's height and earliest possible time.
-    fn dry_run(&self, tx: &SignedTx) -> Result<(), TxError> {
-        let sender = tx.tx.sender();
+    fn dry_run(&self, sender: Address, tx: &SignedTx) -> Result<(), TxError> {
         let height = self.state.height + 1;
         let time_ms = self.now_ms.max(self.state.last_time_ms + 1);
-        let mut queued: Vec<&SignedTx> = self.mempool.iter().filter(|t| t.tx.sender() == sender).collect();
+        let mut queued: Vec<&SignedTx> = self.mempool.iter().filter(|p| p.sender == sender).map(|p| &p.tx).collect();
         queued.sort_by_key(|t| t.tx.nonce);
         let mut scratch = self.state.clone();
         for t in queued {
@@ -163,7 +172,7 @@ impl Chain {
         self.state = next;
         let included: std::collections::HashSet<Hash32> = fb.block.txs.iter().map(|t| t.hash()).collect();
         let state = &self.state;
-        self.mempool.retain(|t| !included.contains(&t.hash()) && t.tx.nonce >= state.account(&t.tx.sender()).nonce);
+        self.mempool.retain(|p| !included.contains(&p.hash) && p.tx.tx.nonce >= state.account(&p.sender).nonce);
         self.validated.clear();
         self.blocks.push(fb);
         Ok(())
@@ -171,18 +180,18 @@ impl Chain {
 
     pub fn build(&mut self, height: u64, last_commit: Option<CommitCertificate>) -> Block {
         let time_ms = self.now_ms.max(self.state.last_time_ms + 1);
-        let mut pending = self.mempool.clone();
-        pending.sort_by_key(|t| (t.tx.sender(), t.tx.nonce));
+        let mut pending: Vec<&Pooled> = self.mempool.iter().collect();
+        pending.sort_by_key(|p| (p.sender, p.tx.tx.nonce));
         let mut state = self.state.clone();
         let mut txs = Vec::new();
-        for tx in pending {
+        for p in pending {
             if txs.len() >= self.state.params.max_txs_per_block as usize {
                 break;
             }
             let mut trial = state.clone();
-            if trial.apply_tx(&tx, time_ms, height).is_ok() {
+            if trial.apply_tx(&p.tx, time_ms, height).is_ok() {
                 state = trial;
-                txs.push(tx);
+                txs.push(p.tx.clone());
             }
         }
         state.height = height;
