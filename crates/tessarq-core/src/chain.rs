@@ -39,7 +39,15 @@ struct Pooled {
 pub struct Chain {
     pub genesis: Genesis,
     pub state: State,
+    /// The most recent finalised blocks, oldest first: at least `keep_blocks` of them, and all of
+    /// them when `keep_blocks` is `usize::MAX` (the default). Older ones live only in the node's
+    /// on-disk block log; `block()` returns `None` for them.
     pub blocks: Vec<FinalizedBlock>,
+    /// Number of finalised blocks dropped from the front of `blocks`.
+    pruned: u64,
+    /// How many recent blocks to keep in memory. Nodes set this so memory doesn't grow with the
+    /// chain's age.
+    pub keep_blocks: usize,
     /// Queued transactions in admission order; each applies cleanly on top of the ones before it.
     mempool: Vec<Pooled>,
     /// `state` plus every queued transaction, at the next block's height: admission applies a new
@@ -62,6 +70,8 @@ impl Chain {
             genesis,
             state,
             blocks: Vec::new(),
+            pruned: 0,
+            keep_blocks: usize::MAX,
             mempool: Vec::new(),
             pending: None,
             now_ms,
@@ -71,43 +81,50 @@ impl Chain {
         })
     }
 
-    /// Resume from a state snapshot at height `blocks.len()` instead of re-executing `blocks`.
-    /// The blocks must link from genesis by hash, each certified for its own header, and the
-    /// last header's state root and validator set must equal the snapshot's, so a stale, foreign or
-    /// corrupt snapshot is refused. Only the last commit certificate is verified, not every one:
-    /// this detects corruption, not a whole history forged by someone who can write the node's data
-    /// directory. Full replay (no snapshot) checks every certificate. Only valid on a fresh chain
-    /// (height 0).
-    pub fn restore(&mut self, state: State, blocks: Vec<FinalizedBlock>) -> Result<(), String> {
-        if !self.blocks.is_empty() {
+    /// Resume from a state snapshot at height `state.height` instead of re-executing `blocks`,
+    /// which must be exactly the finalised blocks 1..=state.height (streamed, so the log never has
+    /// to fit in memory; only the last `keep_blocks` are kept). The blocks must link from genesis by
+    /// hash, each certified for its own header, and the last header's state root and validator set
+    /// must equal the snapshot's, so a stale, foreign or corrupt snapshot is refused. Only the last
+    /// commit certificate is verified, not every one: this detects corruption, not a whole history
+    /// forged by someone who can write the node's data directory. Full replay (no snapshot) checks
+    /// every certificate. Only valid on a fresh chain (height 0); on `Err` it stays fresh.
+    pub fn restore(&mut self, state: State, blocks: impl IntoIterator<Item = Result<FinalizedBlock, String>>) -> Result<(), String> {
+        if self.height() != 0 || !self.blocks.is_empty() {
             return Err("restore needs a fresh chain".into());
         }
-        if state.chain_id != self.genesis.chain_id || state.height != blocks.len() as u64 {
-            return Err(format!(
-                "snapshot is for chain {:?} at height {}; the log has {} blocks of {:?}",
-                state.chain_id,
-                state.height,
-                blocks.len(),
-                self.genesis.chain_id
-            ));
+        if state.chain_id != self.genesis.chain_id {
+            return Err(format!("snapshot is for chain {:?}, not {:?}", state.chain_id, self.genesis.chain_id));
         }
-        let mut prev = self.genesis.hash();
-        for (i, fb) in blocks.iter().enumerate() {
+        let keep = self.keep_blocks.max(1);
+        let mut tail: std::collections::VecDeque<FinalizedBlock> = std::collections::VecDeque::new();
+        let (mut prev, mut n) = (self.genesis.hash(), 0u64);
+        for fb in blocks {
+            let fb = fb?;
+            n += 1;
             let (h, hash) = (&fb.block.header, fb.block.hash());
-            if h.height != i as u64 + 1 || h.prev_hash != prev || fb.cert.height != h.height || fb.cert.block_hash != hash {
-                return Err(format!("block log does not link at height {}", i + 1));
+            if n > state.height || h.height != n || h.prev_hash != prev || fb.cert.height != h.height || fb.cert.block_hash != hash {
+                return Err(format!("block log does not link at height {n} (snapshot at height {})", state.height));
             }
             prev = hash;
+            if tail.len() == keep {
+                tail.pop_front();
+            }
+            tail.push_back(fb);
         }
-        if let Some(last) = blocks.last() {
+        if n != state.height {
+            return Err(format!("snapshot is at height {}, but the log has {n} blocks", state.height));
+        }
+        if let Some(last) = tail.back() {
             let h = &last.block.header;
             if state.last_block_hash != prev || state.state_root() != h.state_root || state.validators.hash() != h.validator_set_hash {
                 return Err(format!("snapshot does not match block {}", state.height));
             }
             last.cert.verify(&state.chain_id, &state.validators).map_err(|e| format!("block {}: {e}", state.height))?;
         }
+        self.pruned = n - tail.len() as u64;
         self.state = state;
-        self.blocks = blocks;
+        self.blocks = tail.into();
         self.mempool.clear();
         self.pending = None;
         self.validated.clear();
@@ -139,8 +156,9 @@ impl Chain {
         self.blocks.last().map(|b| b.cert.clone())
     }
 
+    /// A finalised block, if it is still held in memory (see `keep_blocks`).
     pub fn block(&self, height: u64) -> Option<&FinalizedBlock> {
-        height.checked_sub(1).and_then(|i| self.blocks.get(i as usize))
+        height.checked_sub(self.pruned + 1).and_then(|i| self.blocks.get(i as usize))
     }
 
     pub fn mempool_len(&self) -> usize {
@@ -278,6 +296,12 @@ impl Chain {
         self.pending = None;
         self.validated.clear();
         self.blocks.push(fb);
+        // Drop old blocks in batches, so pruning costs O(1) per block.
+        if self.blocks.len() > self.keep_blocks.saturating_mul(2) {
+            let drop = self.blocks.len() - self.keep_blocks.max(1);
+            self.blocks.drain(..drop);
+            self.pruned += drop as u64;
+        }
         Ok(())
     }
 

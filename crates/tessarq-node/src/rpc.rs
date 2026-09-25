@@ -72,7 +72,7 @@ async fn status(State(s): S) -> Json<Value> {
 }
 
 async fn block(State(s): S, Path(h): Path<u64>) -> Response {
-    found(s.chain.read().unwrap().block(h).cloned())
+    found(s.block(h))
 }
 
 async fn account(State(s): S, Path(a): Path<String>) -> Response {

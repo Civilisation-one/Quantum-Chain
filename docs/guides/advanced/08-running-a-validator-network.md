@@ -33,6 +33,7 @@ machines, and how to keep it healthy.
 | `genesis_file` | Must be byte-identical on every node. The P2P handshake rejects peers with a different genesis hash or chain ID. |
 | `data_dir` | Holds `blocks.log` and the state snapshot `state.snap`. Relative paths resolve against the config file's folder. |
 | `snapshot_interval_blocks` | Write a state snapshot every this many blocks (default 1000), so restarts re-execute only the blocks after it. `0` turns snapshots off. |
+| `blocks_in_memory` | Recent finalised blocks kept in memory (default 1000, roughly 20–50 MB). Older blocks are read from `blocks.log` when an RPC client or a syncing peer asks for them, so memory doesn't grow with the chain's age. |
 | `p2p_listen` / `peers` | The node listens on one address and dials every peer, reconnecting if a connection drops. Write peers as `node_id@host:port`: the connection is refused unless the peer proves that identity (a plain `host:port` skips the pin). Listing each peer on every node (a full mesh) is simplest. |
 | `peer_policy` | `validators_only` (default): accept only peers that authenticate as a validator or a `trusted_peers` entry. `open`: accept anyone; only for public full nodes, never validators. |
 | `trusted_peers` | Addresses of non-validator nodes you run (e.g. RPC full nodes) that validators should admit. |
@@ -125,6 +126,7 @@ front for TLS.
 | Peers | `status` → `peers` | Equals the number of configured peers |
 | Consensus round | `status` → `consensus` (`h=… r=…`) | `r=0` most of the time. A climbing `r` means proposals are failing: check connectivity and clocks. |
 | Mempool | `status` → `mempool` | Near 0 when idle |
+| Disk | `df -h /var/lib/tessarq` | The block log grows ~20 KB per block even when idle and isn't pruned yet: ~0.4 GB/day at `commit_ms: 4000`, ~1.3 GB/day at 1000. Alert at 80%. |
 | Proposal propagation | `status` → `propagation` | `compact_bytes_sent` well below `full_bytes_equivalent` under load; `rebuilt_after_fetch` and `txs_fetched` small next to `rebuilt_locally` (many fetches mean transactions aren't reaching this node before proposals do: check peers) |
 | Logs | stderr. Set verbosity with `RUST_LOG=info` (or `debug`). | `finalised height=…` lines |
 

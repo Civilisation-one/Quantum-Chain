@@ -180,7 +180,7 @@ blocks after it; a bad snapshot falls back to full replay. At 1M accounts: 49 MB
 ~46 ms of chain-lock time to take. Tested by `tests/snapshots.rs` (round trip, resume equals full
 replay, corrupt and mismatched snapshots refused) and in `e2e_testnet` (restart from a snapshot
 with a valid receipt proof afterwards; a corrupt snapshot falls back to full replay). Deferred:
-state sync from peers' snapshots and block-log pruning (the log is still held in memory).
+state sync from peers' snapshots and block-log pruning. **Memory fix (2026-09-25):** nodes now keep only recent blocks in memory (`blocks_in_memory`, default 1,000) and stream the log from disk at start-up, serving older blocks to RPC and syncing peers from the log. Before this, every block stayed in memory, so an idle node grew by gigabytes a day.
 
 **T2 status (2026-09-25): done, with placeholder recipients.** 1B TSRQ fixed supply (9 decimals)
 and genesis allocation enforced; developer and platform vesting; keyless protocol accounts for

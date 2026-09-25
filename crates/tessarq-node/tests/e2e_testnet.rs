@@ -137,11 +137,17 @@ fn four_process_testnet_end_to_end() {
         Path::new("."),
     );
 
-    // node3 snapshots often, so its restarts below resume from a snapshot.
-    let cfg3 = dir.join("node3/config.json");
-    let mut cfg: Value = serde_json::from_str(&std::fs::read_to_string(&cfg3).unwrap()).unwrap();
-    cfg["snapshot_interval_blocks"] = 4.into();
-    std::fs::write(&cfg3, cfg.to_string()).unwrap();
+    // Every node keeps only 5 blocks in memory, so catch-up sync and old-block reads come from
+    // the log on disk. node3 also snapshots often, so its restarts below resume from a snapshot.
+    for i in 0..4 {
+        let path = dir.join(format!("node{i}/config.json"));
+        let mut cfg: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        cfg["blocks_in_memory"] = 5.into();
+        if i == 3 {
+            cfg["snapshot_interval_blocks"] = 4.into();
+        }
+        std::fs::write(&path, cfg.to_string()).unwrap();
+    }
 
     let mut net = Net { dir: dir.clone(), rpc_base, procs: (0..4).map(|_| None).collect() };
     for i in 0..4 {
@@ -396,14 +402,26 @@ fn four_process_testnet_end_to_end() {
     let n = bytes.len();
     bytes[n / 2] ^= 0xff;
     std::fs::write(&snap, bytes).unwrap();
+    // ...and the log ends in half a record, as after a crash mid-append: it's truncated away.
+    let mut log = std::fs::OpenOptions::new().append(true).open(dir.join("node3/data/blocks.log")).unwrap();
+    std::io::Write::write_all(&mut log, &[200, 1, 0, 0, 7, 7, 7]).unwrap();
+    drop(log);
     net.start(3);
     net.wait("node3 back after full replay", 90, || net.height(3) + 1 >= net.height(0) && net.height(3) > h);
     let (restored, replayed) = last_start(&net, 3);
     assert_eq!(restored, 0);
     assert!(replayed >= h, "expected a full replay, got {replayed} blocks");
-    assert!(std::fs::read_to_string(net.log_path(3)).unwrap().contains("ignoring state snapshot"));
+    let log3 = std::fs::read_to_string(net.log_path(3)).unwrap();
+    assert!(log3.contains("ignoring state snapshot") && log3.contains("truncating a torn record"), "{log3}");
     let h = net.height(3) - 1;
     assert_eq!(net.block_hash(3, h).unwrap(), net.block_hash(0, h).unwrap(), "node3 diverged after full replay");
+    // Long-pruned blocks are served from disk, identically everywhere.
+    for early in [1, 2, h / 2] {
+        let reference = net.block_hash(0, early).expect("old block served from disk");
+        for i in 1..4 {
+            assert_eq!(net.block_hash(i, early).unwrap(), reference, "node{i} disagrees at old height {early}");
+        }
+    }
     drop(net);
     let _ = std::fs::remove_dir_all(&dir);
 }

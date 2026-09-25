@@ -10,9 +10,15 @@ Google Cloud parts; the Tessarq steps are in [README.md](README.md).
 | Item (per VM, us-central1 list prices; check yours) | ≈ per month |
 |---|---|
 | `e2-small` (2 shared vCPU, 2 GB) | $12 |
-| 20 GB balanced disk | $2 |
+| 50 GB balanced disk | $5 |
 | External IPv4 address | $3.65 |
-| **4 VMs** | **≈ $70–75** → about **$225 for 90 days** |
+| **4 VMs** | **≈ $83** → about **$250 for 90 days** |
+
+- **Disk:** the block log grows by ~20 KB per block even when idle. With the example config's
+  `commit_ms: 4000` (a block every ~4–5 s) that's ~0.4 GB a day, ~36 GB over the trial, so 50 GB
+  is enough. Faster blocks fill disks faster: at `commit_ms: 1000` it's ~1.3 GB a day.
+- **Memory:** nodes keep only the last `blocks_in_memory` blocks in RAM (default 1,000, a few
+  tens of MB), so 2 GB is plenty for Testnet-0.
 
 - Traffic **between VMs in the same zone over internal IPs is free**, which is where validator traffic goes. Traffic out to the internet (apt, updates) is charged, but small.
 - Don't use `e2-medium` × 4 (≈ $125/month): it would exhaust the $300 before 90 days.
@@ -38,7 +44,7 @@ for i in 1 2 3 4; do
   gcloud compute instances create tessarq-v$i \
     --zone=$ZONE --machine-type=e2-small \
     --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
-    --boot-disk-size=20GB --boot-disk-type=pd-balanced
+    --boot-disk-size=50GB --boot-disk-type=pd-balanced
 done
 gcloud compute instances list --format="table(name,networkInterfaces[0].networkIP,status)"
 ```

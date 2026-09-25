@@ -20,7 +20,7 @@ use tracing::{debug, info, warn};
 use crate::compact::{CompactProposal, Reassembler, Received, MAX_FETCH};
 use crate::config::{load_genesis, KeyFile, NodeConfig};
 use crate::handshake::{self, PeerAddr, PeerPolicy, P2P_VERSION};
-use crate::store::{self, BlockStore};
+use crate::store::{self, BlockIndex, BlockStore};
 
 const MAX_FRAME: usize = 32 * 1024 * 1024;
 const SYNC_BATCH: u64 = 50;
@@ -96,6 +96,21 @@ pub struct Shared {
     pub validator: Option<Address>,
     pub events: mpsc::UnboundedSender<Event>,
     pub propagation: Propagation,
+    /// The on-disk block log, for blocks no longer held in memory.
+    pub blocks: Arc<BlockIndex>,
+}
+
+impl Shared {
+    /// Any finalised block: from memory if recent, otherwise from the block log.
+    pub fn block(&self, height: u64) -> Option<FinalizedBlock> {
+        if let Some(fb) = self.chain.read().unwrap().block(height) {
+            return Some(fb.clone());
+        }
+        self.blocks.read(height).unwrap_or_else(|e| {
+            warn!(height, "cannot read block from the log: {e}");
+            None
+        })
+    }
 }
 
 pub enum Event {
@@ -268,6 +283,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
     if let Some(v) = max_protocol_version {
         chain.max_protocol_version = v;
     }
+    chain.keep_blocks = cfg.blocks_in_memory.max(1);
     let mut store = BlockStore::open(&base.join(&cfg.data_dir))?;
     let replay = store.replay(&mut chain)?;
     info!(node = %cfg.name, restored = replay.restored, replayed = replay.replayed, height = chain.height(), protocol_version = chain.state.protocol_version, "block log verified; state loaded");
@@ -299,6 +315,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
         validator: me,
         events: events_tx.clone(),
         propagation: Propagation::default(),
+        blocks: store.index(),
     });
 
     let conn_ctx = Arc::new(ConnCtx {
@@ -576,18 +593,17 @@ impl Node {
                 }
             }
             NetMsg::SyncRequest { from } => {
-                let chain = self.shared.chain.read().unwrap();
-                let to = chain.height().min(from.saturating_add(SYNC_BATCH - 1));
+                // Old blocks come from the log on disk; only recent ones are in memory.
+                let to = self.shared.chain.read().unwrap().height().min(from.saturating_add(SYNC_BATCH - 1));
                 let (mut blocks, mut size) = (Vec::new(), 0);
                 for h in from.max(1)..=to {
-                    let Some(fb) = chain.block(h) else { break };
-                    size += borsh::object_length(fb).unwrap_or(0);
+                    let Some(fb) = self.shared.block(h) else { break };
+                    size += borsh::object_length(&fb).unwrap_or(0);
                     if !blocks.is_empty() && size > SYNC_MAX_BYTES {
                         break; // the rest follows in the next request
                     }
-                    blocks.push(fb.clone());
+                    blocks.push(fb);
                 }
-                drop(chain);
                 if let Some(tx) = self.conns.get(&conn) {
                     let _ = tx.send(NetMsg::SyncResponse { blocks });
                 }

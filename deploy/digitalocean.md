@@ -12,6 +12,9 @@ Tessarq steps are in [README.md](README.md).
 | Basic droplet, Regular SSD, **2 GB / 1 vCPU / 50 GB** | $12 |
 | **4 droplets** | **≈ $48** → about **$96 over 60 days** |
 
+- **Disk:** the block log grows by ~20 KB per block even when idle: ~0.4 GB a day with the example
+  config's `commit_ms: 4000`, so 50 GB lasts far beyond the 60 days.
+
 - Traffic between droplets over the **private VPC network** in one region is free, and that's where validator traffic goes. Each droplet also includes a public outbound transfer allowance.
 - **Powered-off droplets are still billed.** Only *destroying* a droplet stops charges (see the end of this page).
 - The $200 credit comes through DigitalOcean's promotional or referral sign-up offers. **Check that the credit shows under Billing before creating droplets**; without it you'd pay the normal price.

@@ -63,6 +63,16 @@ pub struct NodeConfig {
     /// after it. 0 disables snapshots (every restart replays the whole log).
     #[serde(default = "default_snapshot_interval")]
     pub snapshot_interval_blocks: u64,
+    /// Recent finalised blocks kept in memory; older ones are read from `blocks.log` on demand, so
+    /// memory doesn't grow with the chain's age.
+    #[serde(default = "default_blocks_in_memory")]
+    pub blocks_in_memory: usize,
+}
+
+pub const DEFAULT_BLOCKS_IN_MEMORY: usize = 1000;
+
+fn default_blocks_in_memory() -> usize {
+    DEFAULT_BLOCKS_IN_MEMORY
 }
 
 pub const DEFAULT_SNAPSHOT_INTERVAL: u64 = 1000;
