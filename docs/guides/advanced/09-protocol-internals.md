@@ -93,10 +93,19 @@ leaves state **exactly** unchanged, and the test suite asserts this for every re
 
 ### Mempool vs block
 
-`Chain::submit_tx` checks only the chain ID, the signature and `nonce ≥ current`. When building a
-block, the proposer tries each pending transaction (sorted by sender, then nonce) on a copy of the
-state and **includes only the ones that succeed**. Failed transactions never reach a block and pay
-no fee. They sit in the mempool until their nonce is used, then they're pruned.
+`Chain::submit_tx` checks the chain ID and signature, then **dry-runs** the transaction: on a
+copy of the state it applies the sender's queued transactions in nonce order, then the new one, at
+height `h+1` and time `max(now, last_time + 1)`. Only a transaction that executes successfully is
+queued; otherwise the caller gets the `TxError`. Transactions arriving by P2P gossip get the same
+check.
+
+When building a block, the proposer again tries each pending transaction (sorted by sender, then
+nonce) on a copy of the state and **includes only the ones that succeed**. That covers anything
+that became invalid after admission, e.g. a heartbeat that went stale. Failed transactions pay no
+fee and are pruned once their nonce is used.
+
+Cost: each admission clones the state, O(state), the same as each trial in block building. That's
+fine at testnet scale but is a known scaling item (see [guide 12](../expert/12-security-and-threat-model.md#known-gaps-as-of-020-dev)).
 
 ## State and the state root
 

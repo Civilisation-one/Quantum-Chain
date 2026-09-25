@@ -124,6 +124,8 @@ fn rejection_by_more_than_a_third_blocks_acceptance() {
     let ev = event(&node, 1, sim.now, None);
     let id = ev.id(CHAIN_ID);
     sim.submit_all(&contribute(&operator, &node, &ev, 1));
+    // Attestations are admitted only once the contribution they reference is on-chain.
+    assert!(sim.run_until(60_000, |s| s.nodes.iter().all(|n| n.chain.state.contributions.contains_key(&id))));
     for v in 0..2 {
         sim.submit_all(&tx(&validator_key(v), 0, TxPayload::Attest { event_id: id, verdict: Verdict::Reject, label: EvidenceLabel::Rejected }));
     }
@@ -341,6 +343,34 @@ fn experiments_cannot_self_certify() {
     s.apply_tx(&tx(&user_key(0), 0, TxPayload::RecordExperiment { record: record.clone() }), T, 1).unwrap();
     assert!(s.apply_tx(&tx(&user_key(0), 1, TxPayload::RecordExperiment { record }), T, 1).is_err(), "duplicate");
     assert_eq!(s.experiments.len(), 1);
+}
+
+#[test]
+fn mempool_refuses_transactions_that_would_fail() {
+    let mut c = Chain::new(genesis(4), validator_key(0).address()).unwrap();
+    c.now_ms = T;
+    let (a, b) = (user_key(0), user_key(1));
+    let pay = |nonce, amount| tx(&a, nonce, TxPayload::Transfer { to: b.address(), amount });
+
+    assert_eq!(c.submit_tx(pay(0, 10_000_000)), Err(TxError::Balance), "overspend is refused, not queued");
+    let (s, n) = (Keypair::from_seed([214; 32]), Keypair::from_seed([215; 32]));
+    let ev = event(&n, 1, T, None);
+    assert!(matches!(c.submit_tx(contribute(&s, &n, &ev, 0)), Err(TxError::Balance)), "unfunded relayer");
+    let attest = tx(&a, 0, TxPayload::Attest { event_id: Hash32([3; 32]), verdict: Verdict::Accept, label: EvidenceLabel::ReproducedResult });
+    assert_eq!(c.submit_tx(attest), Err(TxError::Rejected("attester is not a validator")));
+    assert_eq!(c.mempool_len(), 0);
+
+    // Consecutive nonces from one sender are admitted against the projected state...
+    c.submit_tx(pay(0, 400_000)).unwrap();
+    c.submit_tx(pay(1, 400_000)).unwrap();
+    // ...which also catches an overspend that only the queued transactions make visible.
+    assert_eq!(c.submit_tx(pay(2, 400_000)), Err(TxError::Balance));
+    assert_eq!(c.submit_tx(pay(4, 1)), Err(TxError::Nonce { expected: 2, got: 4 }), "nonce gap");
+    assert_eq!(c.submit_tx(pay(1, 5)), Err(TxError::Nonce { expected: 2, got: 1 }), "conflicts with a queued nonce");
+    assert_eq!(c.mempool_len(), 2);
+
+    let block = c.build(1, None);
+    assert_eq!(block.txs.len(), 2, "everything admitted is includable");
 }
 
 // ------------------------------------------------------------------ block-level adversarial

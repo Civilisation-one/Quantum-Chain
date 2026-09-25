@@ -269,7 +269,11 @@ impl Node {
             }
             Event::StatusTick => self.broadcast(NetMsg::Status { height: self.engine.height - 1 }),
             Event::SubmitTx { tx, reply } => {
-                let r = self.shared.chain.write().unwrap().submit_tx(tx.clone()).map_err(|e: TxError| e.to_string());
+                let r = {
+                    let mut chain = self.shared.chain.write().unwrap();
+                    chain.now_ms = now_ms();
+                    chain.submit_tx(tx.clone()).map_err(|e: TxError| e.to_string())
+                };
                 if r.is_ok() {
                     self.broadcast(NetMsg::Tx(tx));
                 }
@@ -287,7 +291,9 @@ impl Node {
                 self.handle(outs);
             }
             NetMsg::Tx(tx) => {
-                let _ = self.shared.chain.write().unwrap().submit_tx(tx);
+                let mut chain = self.shared.chain.write().unwrap();
+                chain.now_ms = now_ms();
+                let _ = chain.submit_tx(tx);
             }
             NetMsg::Status { height } => {
                 if height >= self.engine.height {

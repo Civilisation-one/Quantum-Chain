@@ -60,7 +60,10 @@ impl Chain {
         self.mempool.len()
     }
 
-    /// Admission check against current state (signature, nonce ordering, fee).
+    /// Admission: the transaction must execute successfully against the current state plus the
+    /// sender's already-queued transactions, as if it were included in the next block. A
+    /// transaction that would fail (balance, payload rules, node signatures, freshness, nonce gap)
+    /// is refused with its execution error instead of being queued and silently dropped later.
     pub fn submit_tx(&mut self, tx: SignedTx) -> Result<Hash32, TxError> {
         let hash = tx.hash();
         if self.mempool.iter().any(|t| t.hash() == hash) {
@@ -75,12 +78,24 @@ impl Chain {
         if !tx.verify_signature() {
             return Err(TxError::Signature);
         }
-        let expected = self.state.account(&tx.tx.sender()).nonce;
-        if tx.tx.nonce < expected {
-            return Err(TxError::Nonce { expected, got: tx.tx.nonce });
-        }
+        self.dry_run(&tx)?;
         self.mempool.push(tx);
         Ok(hash)
+    }
+
+    /// Execute `tx` on a scratch copy of the state, after the sender's queued transactions in
+    /// nonce order, at the next block's height and earliest possible time.
+    fn dry_run(&self, tx: &SignedTx) -> Result<(), TxError> {
+        let sender = tx.tx.sender();
+        let height = self.state.height + 1;
+        let time_ms = self.now_ms.max(self.state.last_time_ms + 1);
+        let mut queued: Vec<&SignedTx> = self.mempool.iter().filter(|t| t.tx.sender() == sender).collect();
+        queued.sort_by_key(|t| t.tx.nonce);
+        let mut scratch = self.state.clone();
+        for t in queued {
+            let _ = scratch.apply_tx(t, time_ms, height);
+        }
+        scratch.apply_tx(tx, time_ms, height)
     }
 
     fn execute(&self, base: &State, txs: &[SignedTx], time_ms: u64, height: u64) -> Result<State, TxError> {

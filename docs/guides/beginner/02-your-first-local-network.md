@@ -140,18 +140,26 @@ $Q get account/<alice-address>
 The faucet paid 5,000 plus a **fee** of 10 units. Fees on QMC are currently **burned**, so the
 total supply shrinks slightly with every transaction. Watch `burned` in `$Q get status`.
 
-## Step 7: The one rule to remember
+## Step 7: When a transaction is refused
 
-A transaction hash means **"the node accepted this into its queue."** It does **not** mean "this
-happened." Try sending more than Alice owns:
+Try sending more than Alice owns:
 
 ```sh
 $Q transfer --key alice.json --to <alice-address> --amount 999999999
 ```
 
-You still get a hash back, but nothing moves. When the next block was built, the transaction
-failed its balance check and was quietly dropped. **Always confirm by reading the state**
-(`get account/...`, `get node/...`) after a block or two.
+```
+error: {"error":"insufficient balance"}
+```
+
+Before accepting a transaction, the node **test-runs it** against the current state, including
+any of your transactions still waiting to go into a block. If it would fail, you get the reason
+straight away and nothing is queued or charged.
+
+A hash back means the transaction passed that test and is queued for the next block. It's
+normally included within a second or two. It can still fail if something changes before then
+(for example, it's a heartbeat that goes stale while waiting), so for anything important,
+**confirm by reading the state** (`get account/...`, `get node/...`).
 
 ## Step 8: Stop and clean up
 

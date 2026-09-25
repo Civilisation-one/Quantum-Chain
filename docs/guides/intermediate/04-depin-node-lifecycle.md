@@ -230,7 +230,8 @@ and enroll it as a new node. Only the operator who enrolled a node can revoke it
 
 | What you see | What's going on |
 |---|---|
-| The command printed a hash, but nothing changed | The transaction failed when the block was built and was dropped (see guide 2, step 7). Re-read the rules for that step. The usual causes: wrong key, stale timestamp, revoked node, non-validator attesting. |
+| `error: {"error":"…"}` when sending | The node test-ran the transaction and it would fail. The message says why, e.g. `attester is not a validator`, `node revoked`, `replayed or out-of-order heartbeat`, `unknown contribution` (attesting before the contribution is on-chain). Check the rules for that step. |
+| The command printed a hash, but the change hasn't appeared | It's queued. Wait a block or two. If it still doesn't appear, it failed in the moment between queueing and inclusion (usually a timestamp that went stale), so send it again. |
 | `error: http://…/node/<id>: {"error":"not found"}` | The enrollment isn't finalised yet, or the ID is wrong. Wait a block and check the `node_id` the enroll command printed. |
 | The node shows `offline` right after a heartbeat | The lease was shorter than the time between blocks, or the heartbeat was dropped. Use a lease of at least a few seconds. |
 | `invalid label` / `invalid verdict` | Check the spelling: labels are snake_case (`reproduced_result`), verdicts are `accept` / `reject`. |

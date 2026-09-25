@@ -43,7 +43,7 @@ RPC endpoints: `GET /status /block/{h} /account/{addr} /node/{id} /contribution/
 ## Validation
 
 ```sh
-cargo test --workspace          # 26 tests
+cargo test --workspace          # 29 tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 

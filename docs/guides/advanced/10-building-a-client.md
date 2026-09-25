@@ -123,8 +123,9 @@ test.
 All reads are plain `GET` requests (see [guide 5](../intermediate/05-cli-and-rpc-reference.md#rpc)).
 Some tips:
 
-- **Get the nonce right before signing.** Sending two transactions quickly from one account? Increment the nonce locally (n, n+1, …). Both can sit in the mempool and are included in order.
-- **Confirm by polling state, not by the submit response.** `POST /tx` success only means "queued".
+- **Get the nonce right before signing.** Sending several transactions quickly from one account? Increment the nonce locally (n, n+1, …); they're admitted and included in order. Nonce gaps are refused.
+- **Handle HTTP 400.** A transaction that would fail is refused immediately with the reason in `{"error": ...}`. Don't retry these unchanged.
+- **Confirm important results by reading state.** A queued transaction can still fail at inclusion if time or state moves on first (rare, and it costs no fee).
 - **Don't trust a single node for important decisions.** Either ask several nodes and compare, or use a receipt proof (`GET /receipt/{event_id}`) and verify it locally with `ReceiptProof::verify(&genesis)`. That needs only the genesis file.
 
 ## A device agent in outline

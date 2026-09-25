@@ -84,18 +84,26 @@ signatures are lowercase hex strings.
 | `GET /experiment/{id}` | An anchored ThinLine experiment record |
 | `GET /validators` | The current validator set and voting power |
 | `GET /genesis` | The genesis document |
-| `POST /tx` | Submits a signed transaction (JSON `SignedTx`). Returns `{"hash": ...}`, meaning **queued, not executed**. |
+| `POST /tx` | Submits a signed transaction (JSON `SignedTx`). Returns `{"hash": ...}` if it passed a test run and is queued, or HTTP 400 with the reason if it would fail. |
 
 Errors come back as `{"error": "..."}` with HTTP 400 (bad input or a rejected transaction), 404
 (not found) or 503 (node shutting down).
 
-### What `POST /tx` checks immediately, and what it doesn't
+### What `POST /tx` checks
 
-On submission, the node checks the chain ID, the signature and that the nonce isn't already used.
-**Everything else** (balance, payload rules, node signatures, freshness) is checked only when a
-block is built. A transaction that fails then is dropped without an error. Always confirm the
-result by reading state. [Guide 10](../advanced/10-building-a-client.md) shows how to build
-`SignedTx` JSON yourself.
+On submission, the node checks the chain ID and signature, then **test-runs the transaction** as
+if it were in the next block: against the current state, after any of the sender's transactions
+already queued. Anything that would fail (balance, fee, nonce, payload rules, node signatures,
+freshness, authorisation) is refused with HTTP 400 and the reason, e.g.
+`{"error":"insufficient balance"}`.
+
+Things to know:
+
+- **Nonces must be consecutive.** You can queue n, n+1, n+2 from one account, but a gap (n+2 with no n+1) is refused. A second transaction reusing a queued nonce is also refused; there's no replace-by-fee.
+- **Transactions that depend on another sender's pending transaction are refused** until that one is on-chain. For example, a validator can't attest a contribution that's still in the mempool.
+- **A queued transaction can still fail at inclusion** if the state or time changes first (e.g. a heartbeat going stale). This is rare, and such transactions are left out of the block and charge no fee. For anything important, confirm by reading state.
+
+[Guide 10](../advanced/10-building-a-client.md) shows how to build `SignedTx` JSON yourself.
 
 ### curl examples
 
