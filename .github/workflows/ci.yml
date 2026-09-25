@@ -1,4 +1,4 @@
-name: QMC chain validation
+name: Tessarq chain validation
 on:
   pull_request:
   push:

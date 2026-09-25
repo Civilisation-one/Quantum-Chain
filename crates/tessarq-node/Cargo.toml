@@ -1,17 +1,17 @@
 [package]
-name = "qmc-node"
-description = "Quantum Mesh Chain validator node, RPC server and CLI"
+name = "tessarq-node"
+description = "Tessarq validator node, RPC server and CLI"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [[bin]]
-name = "qmc"
+name = "tessarq"
 path = "src/main.rs"
 
 [dependencies]
-qmc-core = { path = "../qmc-core" }
+tessarq-core = { path = "../tessarq-core" }
 borsh.workspace = true
 serde.workspace = true
 serde_json.workspace = true

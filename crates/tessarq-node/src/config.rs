@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use qmc_core::consensus::Timeouts;
-use qmc_core::crypto::{Keypair, PublicKey};
-use qmc_core::genesis::Genesis;
 use serde::{Deserialize, Serialize};
+use tessarq_core::consensus::Timeouts;
+use tessarq_core::crypto::{Keypair, PublicKey};
+use tessarq_core::genesis::Genesis;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TimeoutConfig {

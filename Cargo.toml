@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/qmc-core", "crates/qmc-node"]
+members = ["crates/tessarq-core", "crates/tessarq-node"]
 
 [workspace.package]
 version = "0.2.0-dev"

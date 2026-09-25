@@ -1,4 +1,4 @@
-//! `qmc`: Quantum Mesh Chain node and CLI.
+//! `tessarq`: Tessarq node and CLI.
 
 mod config;
 mod node;
@@ -8,19 +8,19 @@ mod store;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
-use qmc_core::chain::ReceiptProof;
-use qmc_core::crypto::{Hash32, Keypair};
-use qmc_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
-use qmc_core::recogniser::FieldObservation;
-use qmc_core::state::{Account, ChainParams, NodeRecord};
-use qmc_core::thinline::{EvidenceLabel, ExperimentRecord};
-use qmc_core::types::{evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, Transaction, TxPayload, Verdict};
 use serde_json::Value;
+use tessarq_core::chain::ReceiptProof;
+use tessarq_core::crypto::{Hash32, Keypair};
+use tessarq_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
+use tessarq_core::recogniser::FieldObservation;
+use tessarq_core::state::{Account, ChainParams, NodeRecord};
+use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
+use tessarq_core::types::{evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, Transaction, TxPayload, Verdict};
 
 use config::{load_genesis, KeyFile, NodeConfig, TimeoutConfig};
 
 #[derive(Parser)]
-#[command(name = "qmc", version, about = "Quantum Mesh Chain: post-quantum BFT chain with native DePIN verification")]
+#[command(name = "tessarq", version, about = "Tessarq: post-quantum BFT chain with native DePIN verification")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -51,7 +51,7 @@ enum Cmd {
         validators: usize,
         #[arg(long)]
         dir: PathBuf,
-        #[arg(long, default_value = "qmc-local")]
+        #[arg(long, default_value = "tessarq-local")]
         chain_id: String,
         #[arg(long, default_value_t = 26650)]
         base_p2p: u16,

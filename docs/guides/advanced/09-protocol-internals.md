@@ -37,12 +37,12 @@ computed for another:
 
 | Value | Domain | Input |
 |---|---|---|
-| Address | `qmc/address/v1` | public key bytes |
-| Transaction hash | `qmc/tx-hash/v1` | borsh(`SignedTx`) |
-| Contribution `event_id` | `qmc/depin/event-id/v1` | borsh(chain ID, event) |
-| Evidence hash | `qmc/depin/evidence/v1` | raw evidence file bytes |
-| Heartbeat receipt | `qmc/depin/heartbeat-receipt/v1` | borsh(`HeartbeatPayload`) |
-| Experiment ID | `qmc/thinline/experiment/v1` | borsh(chain ID, record) |
+| Address | `tessarq/address/v1` | public key bytes |
+| Transaction hash | `tessarq/tx-hash/v1` | borsh(`SignedTx`) |
+| Contribution `event_id` | `tessarq/depin/event-id/v1` | borsh(chain ID, event) |
+| Evidence hash | `tessarq/depin/evidence/v1` | raw evidence file bytes |
+| Heartbeat receipt | `tessarq/depin/heartbeat-receipt/v1` | borsh(`HeartbeatPayload`) |
+| Experiment ID | `tessarq/thinline/experiment/v1` | borsh(chain ID, record) |
 
 ## Signing
 
@@ -51,15 +51,15 @@ string**, so signatures for one message type can't be replayed as another (`cryp
 
 | Context | Signed by | Message |
 |---|---|---|
-| `qmc/tx/v1` | tx sender | borsh(`Transaction`) |
-| `qmc/vote/v1` | validator | a prevote or precommit |
-| `qmc/proposal/v1` | proposer | a block proposal |
-| `qmc/depin/enroll/v1` | node key | borsh(`EnrollmentPayload { chain_id, operator, node_id, resource, capability }`) |
-| `qmc/depin/event/v1` | node key | borsh(chain ID, `ContributionEvent`) |
-| `qmc/depin/heartbeat/v1` | node key | borsh(`HeartbeatPayload`) |
+| `tessarq/tx/v1` | tx sender | borsh(`Transaction`) |
+| `tessarq/vote/v1` | validator | a prevote or precommit |
+| `tessarq/proposal/v1` | proposer | a block proposal |
+| `tessarq/depin/enroll/v1` | node key | borsh(`EnrollmentPayload { chain_id, operator, node_id, resource, capability }`) |
+| `tessarq/depin/event/v1` | node key | borsh(chain ID, `ContributionEvent`) |
+| `tessarq/depin/heartbeat/v1` | node key | borsh(`HeartbeatPayload`) |
 
 Every signed payload includes the **chain ID** (directly or through the transaction), so nothing
-signed for `qmc-local` is valid on any other chain.
+signed for `tessarq-local` is valid on any other chain.
 
 ## Transactions
 
@@ -122,7 +122,7 @@ The state root is a Merkle root over tagged leaves, in this fixed order (`state.
 [ each node record,  sorted by node_id ]                                            tag 2
 [ each contribution, sorted by event_id ]                                           tag 3
 [ each experiment,   sorted by id ]                                                 tag 4
-leaf = SHA3 with domain qmc/merkle/leaf over borsh((tag, key, value))
+leaf = SHA3 with domain tessarq/merkle/leaf over borsh((tag, key, value))
 ```
 
 `last_block_hash` isn't in the root, because a header can't commit to its own hash. The whole
@@ -145,7 +145,7 @@ Every replica checks a proposed block (`Chain::check_block`):
 
 ## Consensus
 
-QMC uses Tendermint (Buchman, Kwon & Milosevic 2018, Algorithm 1), implemented as a pure state
+Tessarq uses Tendermint (Buchman, Kwon & Milosevic 2018, Algorithm 1), implemented as a pure state
 machine in `consensus.rs`:
 
 ```

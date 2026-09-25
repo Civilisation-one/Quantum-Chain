@@ -9,22 +9,22 @@ import {
 } from "@openzeppelin/contracts/access/extensions/AccessControlDefaultAdminRules.sol";
 
 /**
- * @title WrappedQMC (wQMC)
- * @notice 1:1 EVM representation of native QMC locked on the Quantum Mesh Chain.
+ * @title WrappedTSRQ (wTSRQ)
+ * @notice 1:1 EVM representation of native TSRQ locked on Tessarq.
  *
- * - Minted only by the bridge role, once per QMC lock transaction (replay-protected).
- * - Redeemed by burning wQMC with a QMC destination address; the bridge then unlocks native QMC.
- * - Hard cap: 1,000,000,000 QMC (the native genesis supply), 9 decimals like native QMC.
+ * - Minted only by the bridge role, once per Tessarq lock transaction (replay-protected).
+ * - Redeemed by burning wTSRQ with a Tessarq destination address; the bridge then unlocks native TSRQ.
+ * - Hard cap: 1,000,000,000 TSRQ (the native genesis supply), 9 decimals like native TSRQ.
  *
- * Bridge security is the weakest link: QMC validators sign with ML-DSA, which the EVM cannot
+ * Bridge security is the weakest link: Tessarq validators sign with ML-DSA, which the EVM cannot
  * verify economically, so BRIDGE_ROLE must be held by a threshold committee attested by the
- * QMC validator set. See docs/CONTRACTS.md.
+ * Tessarq validator set. See docs/CONTRACTS.md.
  */
-contract WrappedQMC is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminRules {
+contract WrappedTSRQ is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminRules {
     bytes32 public constant BRIDGE_ROLE = keccak256("BRIDGE_ROLE");
     bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
 
-    /// @notice Circuit breaker: maximum wQMC the bridge may mint per window.
+    /// @notice Circuit breaker: maximum wTSRQ the bridge may mint per window.
     uint256 public constant MINT_WINDOW = 1 days;
     uint256 public mintLimitPerWindow;
     uint256 public mintedInWindow;
@@ -33,22 +33,22 @@ contract WrappedQMC is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminRu
     uint8 private constant DECIMALS = 9;
     uint256 public constant MAX_SUPPLY = 1_000_000_000 * 10 ** DECIMALS;
 
-    /// @notice QMC lock transaction hashes already minted against.
+    /// @notice Tessarq lock transaction hashes already minted against.
     mapping(bytes32 => bool) public processedLocks;
 
-    event BridgedIn(bytes32 indexed qmcLockTx, address indexed to, uint256 amount);
-    event BridgedOut(address indexed from, bytes32 indexed qmcRecipient, uint256 amount);
+    event BridgedIn(bytes32 indexed nativeLockTx, address indexed to, uint256 amount);
+    event BridgedOut(address indexed from, bytes32 indexed nativeRecipient, uint256 amount);
     event MintLimitChanged(uint256 limit);
 
-    error LockAlreadyProcessed(bytes32 qmcLockTx);
+    error LockAlreadyProcessed(bytes32 nativeLockTx);
     error CapExceeded();
     error ZeroAmount();
     error ZeroRecipient();
     error MintRateLimited();
 
     constructor(address admin, uint48 adminTransferDelay, uint256 mintLimitPerWindow_)
-        ERC20("Wrapped QMC", "wQMC")
-        ERC20Permit("Wrapped QMC")
+        ERC20("Wrapped Tessarq", "wTSRQ")
+        ERC20Permit("Wrapped Tessarq")
         AccessControlDefaultAdminRules(adminTransferDelay, admin)
     {
         mintLimitPerWindow = mintLimitPerWindow_;
@@ -59,11 +59,11 @@ contract WrappedQMC is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminRu
         return DECIMALS;
     }
 
-    /// @notice Mint wQMC against a finalised QMC lock transaction.
-    function bridgeMint(bytes32 qmcLockTx, address to, uint256 amount) external onlyRole(BRIDGE_ROLE) whenNotPaused {
+    /// @notice Mint wTSRQ against a finalised Tessarq lock transaction.
+    function bridgeMint(bytes32 nativeLockTx, address to, uint256 amount) external onlyRole(BRIDGE_ROLE) whenNotPaused {
         if (amount == 0) revert ZeroAmount();
         if (to == address(0)) revert ZeroRecipient();
-        if (processedLocks[qmcLockTx]) revert LockAlreadyProcessed(qmcLockTx);
+        if (processedLocks[nativeLockTx]) revert LockAlreadyProcessed(nativeLockTx);
         if (totalSupply() + amount > MAX_SUPPLY) revert CapExceeded();
         if (block.timestamp >= mintWindowStart + MINT_WINDOW) {
             mintWindowStart = uint64(block.timestamp);
@@ -71,9 +71,9 @@ contract WrappedQMC is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminRu
         }
         if (mintedInWindow + amount > mintLimitPerWindow) revert MintRateLimited();
         mintedInWindow += amount;
-        processedLocks[qmcLockTx] = true;
+        processedLocks[nativeLockTx] = true;
         _mint(to, amount);
-        emit BridgedIn(qmcLockTx, to, amount);
+        emit BridgedIn(nativeLockTx, to, amount);
     }
 
     /// @notice Emergency stop for bridge minting (e.g. suspected committee compromise). Redemptions stay open.
@@ -90,11 +90,11 @@ contract WrappedQMC is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminRu
         emit MintLimitChanged(limit);
     }
 
-    /// @notice Burn wQMC to redeem native QMC at `qmcRecipient` (a 32-byte QMC address).
-    function bridgeBurn(uint256 amount, bytes32 qmcRecipient) external {
+    /// @notice Burn wTSRQ to redeem native TSRQ at `nativeRecipient` (a 32-byte Tessarq address).
+    function bridgeBurn(uint256 amount, bytes32 nativeRecipient) external {
         if (amount == 0) revert ZeroAmount();
-        if (qmcRecipient == bytes32(0)) revert ZeroRecipient();
+        if (nativeRecipient == bytes32(0)) revert ZeroRecipient();
         _burn(msg.sender, amount);
-        emit BridgedOut(msg.sender, qmcRecipient, amount);
+        emit BridgedOut(msg.sender, nativeRecipient, amount);
     }
 }

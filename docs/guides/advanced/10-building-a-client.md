@@ -2,25 +2,25 @@
 
 **Level:** advanced · **Needs:** Rust, and a running network from [guide 2](../beginner/02-your-first-local-network.md)
 
-The `qmc` CLI is just one client. This guide shows how to build and sign transactions from your
+The `tessarq` CLI is just one client. This guide shows how to build and sign transactions from your
 own program, for example a device agent that sends heartbeats or a dashboard that submits
 transfers.
 
-## Option A: Rust, using `qmc-core` (recommended)
+## Option A: Rust, using `tessarq-core` (recommended)
 
-`qmc-core` holds every type, the encoding and the signing code, so a Rust client gets them exactly
+`tessarq-core` holds every type, the encoding and the signing code, so a Rust client gets them exactly
 right for free. The example below was compiled and run against a live 4-validator testnet.
 
 `Cargo.toml`:
 
 ```toml
 [package]
-name = "qmc-client"
+name = "tessarq-client"
 version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-qmc-core = { path = "../Quantum-Chain/crates/qmc-core" }   # or a git dependency
+tessarq-core = { path = "../Quantum-Chain/crates/tessarq-core" }   # or a git dependency
 serde_json = "1"
 hex = "0.4"
 ```
@@ -28,9 +28,9 @@ hex = "0.4"
 `src/main.rs`: sign a transfer offline and print the JSON body for `POST /tx`:
 
 ```rust
-//! Usage: qmc-client <key.json> <chain_id> <nonce> <to_address> <amount>
-use qmc_core::crypto::{Hash32, Keypair};
-use qmc_core::types::{Transaction, TxPayload};
+//! Usage: tessarq-client <key.json> <chain_id> <nonce> <to_address> <amount>
+use tessarq_core::crypto::{Hash32, Keypair};
+use tessarq_core::types::{Transaction, TxPayload};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -58,7 +58,7 @@ Use it:
 FAUCET=$(python3 -c "import json;print(json.load(open('testnet/faucet.json'))['address'])")
 NONCE=$(curl -s http://127.0.0.1:8650/account/$FAUCET | python3 -c "import json,sys;print(json.load(sys.stdin)['nonce'])")
 
-cargo run -q -- testnet/faucet.json qmc-local $NONCE <to-address> 25 > tx.json
+cargo run -q -- testnet/faucet.json tessarq-local $NONCE <to-address> 25 > tx.json
 curl -s -X POST -H 'content-type: application/json' --data @tx.json http://127.0.0.1:8650/tx
 # {"hash":"3e88fca9..."}
 ```
@@ -73,7 +73,7 @@ Swap the payload. Node-signed payloads need the **node** key for the inner signa
 funded key for the outer transaction:
 
 ```rust
-use qmc_core::types::{HeartbeatPayload, NodeHealth};
+use tessarq_core::types::{HeartbeatPayload, NodeHealth};
 
 let hb = HeartbeatPayload {
     chain_id: chain_id.clone(),
@@ -87,7 +87,7 @@ let payload = TxPayload::Heartbeat { node_signature: hb.sign(&node_key), heartbe
 ```
 
 The same pattern works for `ContributionEvent::sign(chain_id, &node_key)` and
-`EnrollmentPayload::sign_by_node(&node_key)`. `crates/qmc-node/src/main.rs` shows each one in
+`EnrollmentPayload::sign_by_node(&node_key)`. `crates/tessarq-node/src/main.rs` shows each one in
 context.
 
 ## Option B: another language
@@ -105,14 +105,14 @@ It's possible, but you must reproduce the encoding exactly. You need:
    [32 bytes] to
    u64le amount
    ```
-3. **The signature:** sign those bytes with context `qmc/tx/v1`.
+3. **The signature:** sign those bytes with context `tessarq/tx/v1`.
 4. **The JSON body:**
    ```json
-   {"tx": {"chain_id": "qmc-local", "sender_public_key": "<hex>", "nonce": 0, "fee": 10,
+   {"tx": {"chain_id": "tessarq-local", "sender_public_key": "<hex>", "nonce": 0, "fee": 10,
            "payload": {"type": "transfer", "to": "<hex>", "amount": 25}},
     "signature": "<hex>"}
    ```
-5. **The address:** `SHA3-256(u64le(14) ‖ "qmc/address/v1" ‖ u64le(1952) ‖ public_key)`.
+5. **The address:** `SHA3-256(u64le(14) ‖ "tessarq/address/v1" ‖ u64le(1952) ‖ public_key)`.
 
 **Test against the Rust implementation.** Generate a transaction with Option A from a fixed seed,
 check that your implementation produces identical bytes and signature, and keep it as a regression

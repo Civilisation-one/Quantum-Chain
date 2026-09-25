@@ -7,16 +7,16 @@ use serde::{Deserialize, Serialize};
 use crate::crypto::{hash, hash_parts, Hash32};
 
 pub fn leaf_hash(data: &[u8]) -> Hash32 {
-    hash(b"qmc/merkle/leaf", data)
+    hash(b"tessarq/merkle/leaf", data)
 }
 
 fn node_hash(l: &Hash32, r: &Hash32) -> Hash32 {
-    hash_parts(b"qmc/merkle/node", &[&l.0, &r.0])
+    hash_parts(b"tessarq/merkle/node", &[&l.0, &r.0])
 }
 
 pub fn root(leaves: &[Hash32]) -> Hash32 {
     if leaves.is_empty() {
-        return hash(b"qmc/merkle/empty", &[]);
+        return hash(b"tessarq/merkle/empty", &[]);
     }
     let mut level = leaves.to_vec();
     while level.len() > 1 {

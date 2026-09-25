@@ -355,7 +355,7 @@ impl State {
             TxPayload::Attest { event_id, verdict, label } => self.attest(sender, event_id, *verdict, *label, height),
             TxPayload::RecordExperiment { record } => {
                 record.validate().map_err(Rejected)?;
-                let id = crypto::hash_borsh(b"qmc/thinline/experiment/v1", &(&self.chain_id, record));
+                let id = crypto::hash_borsh(b"tessarq/thinline/experiment/v1", &(&self.chain_id, record));
                 if self.experiments.contains_key(&id) {
                     return Err(Rejected("experiment already recorded"));
                 }
@@ -388,7 +388,7 @@ impl State {
         if !crypto::verify(&node.public_key, ctx::HEARTBEAT, &borsh::to_vec(heartbeat).unwrap(), sig) {
             return Err(Rejected("heartbeat signature invalid"));
         }
-        let receipt = crypto::hash_borsh(b"qmc/depin/heartbeat-receipt/v1", heartbeat);
+        let receipt = crypto::hash_borsh(b"tessarq/depin/heartbeat-receipt/v1", heartbeat);
         let node = self.nodes.get_mut(&heartbeat.node_id).unwrap();
         node.heartbeat_sequence = heartbeat.sequence;
         node.last_heartbeat_ms = Some(heartbeat.timestamp_ms);

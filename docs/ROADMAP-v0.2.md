@@ -1,4 +1,4 @@
-# QMC v0.2.0 roadmap: public-testnet ready
+# Tessarq v0.2.0 roadmap: public-testnet ready
 
 **Goal:** people outside the core team can run validators and DePIN nodes safely, validator power comes from stake and misbehaviour is punished, and at least one resource class earns rewards from **objectively verifiable evidence** instead of trusted attestation alone.
 
@@ -56,7 +56,7 @@ F comes first because A and C change the block and state format, and every later
 
 ## C: real DePIN evidence (storage first)
 
-- **`qmc-agent`:** an operator-side daemon that holds the node key and runs resource adapters.
+- **`tessarq-agent`:** an operator-side daemon that holds the node key and runs resource adapters.
   - It watches the chain over RPC and answers challenges automatically.
   - It reports health and uptime.
 - **Storage proof of retrievability:**
@@ -72,9 +72,9 @@ F comes first because A and C change the block and state format, and every later
 
 The team has access to IBM quantum hardware; Q-CTRL (q-ctrl.com) is the reference for performance management. This track makes quantum execution a first-class DePIN resource that can be tested end to end on real QPUs.
 
-**What can honestly be proven.** On today's noisy hardware nobody can cheaply and trustlessly prove *that* a quantum device produced a result: classically verifiable circuits (Clifford, mirror, small) can also be classically simulated, and circuits that are hard to simulate can't be checked classically at scale. So QMC separates two claims and labels each with ThinLine discipline:
+**What can honestly be proven.** On today's noisy hardware nobody can cheaply and trustlessly prove *that* a quantum device produced a result: classically verifiable circuits (Clifford, mirror, small) can also be classically simulated, and circuits that are hard to simulate can't be checked classically at scale. So Tessarq separates two claims and labels each with ThinLine discipline:
 
-| Claim | How QMC checks it | Label ceiling |
+| Claim | How Tessarq checks it | Label ceiling |
 |---|---|---|
 | **The result is correct** | Deterministic on-chain verification for verifiable circuit classes (below) | `verified_implementation` |
 | **It ran on the claimed QPU** | Provider provenance: IBM job ID, backend and calibration snapshot, attested by validators with API access; stake-backed and slashable | `preliminary` until trustless proofs mature |
@@ -87,21 +87,21 @@ The team has access to IBM quantum hardware; Q-CTRL (q-ctrl.com) is the referenc
   - *Clifford circuits:* a stabilizer-tableau simulator (Aaronson–Gottesman, integer arithmetic) checks the support and expectation values of 100+ qubit results in polynomial time.
   - *Small general circuits (about ≤ 12 qubits):* fixed-point state-vector simulation and a Hellinger-fidelity threshold.
   - Anything else goes through the attested path.
-- **Q3 `qmc-agent` quantum adapter (Python sidecar).**
+- **Q3 `tessarq-agent` quantum adapter (Python sidecar).**
   - Executes jobs on IBM Quantum through Qiskit Runtime, with optional **Q-CTRL Fire Opal** error suppression. That gives measurably higher fidelity, so higher verified success rates, so more rewards.
   - Credentials come only from the operator's environment (IBM token, Q-CTRL key) and never go on-chain or in config files.
   - A local simulator backend (Aer) gives identical CI coverage without hardware.
 - **Q4 Proof-of-quantumness research experiment.** A small-scale computational-Bell-test protocol run on IBM hardware, with results anchored as ThinLine experiment records. This is where the "the hardware is quantum" claim can grow as QPUs improve.
 - **Tests:**
   - CI: the full job lifecycle on the Aer simulator.
-  - **Opt-in hardware test** (`QMC_QUANTUM_HARDWARE=1`): a mirror-circuit batch runs on a real IBM backend, with and without Fire Opal, is verified on-chain and releases rewards on a local testnet.
+  - **Opt-in hardware test** (`TESSARQ_QUANTUM_HARDWARE=1`): a mirror-circuit batch runs on a real IBM backend, with and without Fire Opal, is verified on-chain and releases rewards on a local testnet.
   - Fake-result and replayed-job-ID rejection.
 
 ## v0.2.0 release gates
 
 1. All v0.1 tests plus the new per-theme adversarial suites pass; clippy runs with `-D warnings`; CI passes on Linux and Windows.
 2. A 7-validator multi-process soak test runs for 24 h with random node kills, a governance parameter change, an upgrade-halt drill, a validator joining and leaving, and a slashed equivocator, with no fork and no stuck height.
-3. At least one testnet validator and one `qmc-agent` storage node run on a machine outside the development box. This is DePIN milestone M3 in miniature.
+3. At least one testnet validator and one `tessarq-agent` storage node run on a machine outside the development box. This is DePIN milestone M3 in miniature.
 4. Docs updated: operator guide, validator guide, threat model, and the honest "not yet done" list.
 
 ## Open inputs

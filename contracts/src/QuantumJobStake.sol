@@ -12,15 +12,15 @@ import {CivilisationOneD10} from "./CivilisationOneD10.sol";
 
 /**
  * @title QuantumJobStake
- * @notice wQMC stake that gates the quantum resource tier: an account must keep at least
- *         `minStake` (default 0.0009 wQMC) bonded to run quantum jobs.
+ * @notice wTSRQ stake that gates the quantum resource tier: an account must keep at least
+ *         `minStake` (default 0.0009 wTSRQ) bonded to run quantum jobs.
  *
- * Slashing follows QMC's "slow" design:
+ * Slashing follows Tessarq's "slow" design:
  * - at most 7% of the stake per offence (MAX_SLASH_BPS),
  * - applied as a drip over 23 epochs of 1 hour (1/23 per completed epoch),
  * - the account is jailed (ineligible) and its stake frozen for the whole drip,
  * - every slash must cite evidence already anchored in C1-DePIN-D10.
- * Slashed wQMC goes to `slashSink` (the rewards pool), never to the slasher.
+ * Slashed wTSRQ goes to `slashSink` (the rewards pool), never to the slasher.
  */
 contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
     using SafeERC20 for IERC20;
@@ -34,7 +34,7 @@ contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
     /// @notice Longer than the drip, so stake leaving the tier stays slashable for a full drip.
     uint256 public constant UNBONDING_PERIOD = 24 hours;
 
-    IERC20 public immutable wqmc;
+    IERC20 public immutable wtsrq;
     CivilisationOneD10 public immutable d10;
 
     uint256 public minStake;
@@ -77,14 +77,14 @@ contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
     error WrongEvidenceType();
     error AlreadyJailed();
 
-    constructor(IERC20 wqmc_, CivilisationOneD10 d10_, address admin, address slashSink_, uint256 minStake_)
+    constructor(IERC20 wtsrq_, CivilisationOneD10 d10_, address admin, address slashSink_, uint256 minStake_)
         AccessControlDefaultAdminRules(3 days, admin)
     {
-        if (address(wqmc_) == address(0) || address(d10_) == address(0) || slashSink_ == address(0)) {
+        if (address(wtsrq_) == address(0) || address(d10_) == address(0) || slashSink_ == address(0)) {
             revert ZeroAddress();
         }
         if (minStake_ == 0) revert ZeroAmount();
-        wqmc = wqmc_;
+        wtsrq = wtsrq_;
         d10 = d10_;
         slashSink = slashSink_;
         minStake = minStake_;
@@ -124,7 +124,7 @@ contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
         if (amount == 0) revert ZeroAmount();
         _settle(msg.sender);
         positions[msg.sender].staked += amount;
-        wqmc.safeTransferFrom(msg.sender, address(this), amount);
+        wtsrq.safeTransferFrom(msg.sender, address(this), amount);
         emit Staked(msg.sender, amount);
     }
 
@@ -148,7 +148,7 @@ contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
         if (amount == 0) revert ZeroAmount();
         if (block.timestamp < pos.unbondingReadyAt) revert NotReady();
         pos.unbonding = 0;
-        wqmc.safeTransfer(msg.sender, amount);
+        wtsrq.safeTransfer(msg.sender, amount);
         emit Withdrawn(msg.sender, amount);
     }
 
@@ -205,7 +205,7 @@ contract QuantumJobStake is AccessControlDefaultAdminRules, ReentrancyGuard {
         uint256 fromStaked = _min(due, pos.staked);
         pos.staked -= fromStaked;
         pos.unbonding -= due - fromStaked; // penalties never exceed staked + unbonding
-        wqmc.safeTransfer(slashSink, due);
+        wtsrq.safeTransfer(slashSink, due);
         emit PenaltyApplied(account, due);
     }
 

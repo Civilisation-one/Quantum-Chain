@@ -6,7 +6,7 @@ that keep a replicated state machine correct, and how to test changes to it.
 ## Codebase map
 
 ```
-crates/qmc-core/src/          consensus-critical, no I/O
+crates/tessarq-core/src/          consensus-critical, no I/O
   crypto.rs      ML-DSA keys, signing contexts, domain-separated SHA3, Hash32/Address
   types.rs       Transaction, TxPayload, DePIN payloads, Block, BlockHeader
   state.rs       ChainParams, State, apply_tx and every payload handler, state root
@@ -16,21 +16,21 @@ crates/qmc-core/src/          consensus-critical, no I/O
   genesis.rs     Genesis document → initial State and ValidatorSet
   recogniser.rs  deterministic fixed-point field classifier
   thinline.rs    evidence labels, ExperimentRecord
-crates/qmc-core/tests/
+crates/tessarq-core/tests/
   common/mod.rs        Sim: deterministic multi-validator network (delays, loss, crashes, partitions)
   consensus_sim.rs     safety and liveness under faults, and a randomized adversarial sweep
   depin_lifecycle.rs   DePIN flows plus state- and block-level adversarial tests
-crates/qmc-node/src/          I/O shell around the core
+crates/tessarq-node/src/          I/O shell around the core
   node.rs        tokio event loop: P2P framing, timers, sync, drives Engine + Chain
   rpc.rs         axum JSON RPC
   store.rs       blocks.log: append, replay with re-verification
   config.rs      NodeConfig, KeyFile
   main.rs        clap CLI
-crates/qmc-node/tests/e2e_testnet.rs   4 real processes over TCP, driven through the CLI
+crates/tessarq-node/tests/e2e_testnet.rs   4 real processes over TCP, driven through the CLI
 contracts/                    Foundry project (separate toolchain; see guide 7)
 ```
 
-**Architectural rule:** `qmc-core` never does I/O, never reads the clock and never uses
+**Architectural rule:** `tessarq-core` never does I/O, never reads the clock and never uses
 randomness in consensus paths. Time comes in as parameters (`block_time_ms`, `Chain::now_ms`).
 That's what makes the deterministic `Sim` tests possible. Keep it that way.
 
@@ -68,7 +68,7 @@ Every handler performs all checks first, then writes. Tests enforce this with th
 
 ### Rule 4: Domain-separate every signature and hash
 
-A new signed message gets its **own** context in `crypto::ctx` (`qmc/<area>/<thing>/v1`). A new
+A new signed message gets its **own** context in `crypto::ctx` (`tessarq/<area>/<thing>/v1`). A new
 hash gets its own domain string. Include the chain ID in anything a node signs.
 
 ### Rule 5: Replay protection for every node-signed message
@@ -98,8 +98,8 @@ The heartbeat feature (commit `7096c22`) is a complete, recent example of every 
 cargo fmt --all --check                                   # rustfmt.toml: max_width 160
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace                                    # everything, as CI runs it
-cargo test -p qmc-core --test depin_lifecycle heartbeat   # a filtered subset
-cargo test -p qmc-node --test e2e_testnet                 # the multi-process test alone
+cargo test -p tessarq-core --test depin_lifecycle heartbeat   # a filtered subset
+cargo test -p tessarq-node --test e2e_testnet                 # the multi-process test alone
 ```
 
 CI (`.github/workflows/ci.yml`) runs fmt, clippy and tests on **Ubuntu and Windows**, plus

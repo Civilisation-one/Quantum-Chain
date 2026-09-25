@@ -2,12 +2,12 @@
 
 **Level:** beginner · **Time:** 15–20 minutes (most of it is compiling) · **Needs:** a terminal
 
-You'll build QMC, start four validators on your own machine, create an account, and send it
+You'll build Tessarq, start four validators on your own machine, create an account, and send it
 tokens. Everything runs locally: no real money, and nothing leaves your computer.
 
 ## Step 1: Install the tools
 
-You need **Rust** (the language QMC is written in) and **git**.
+You need **Rust** (the language Tessarq is written in) and **git**.
 
 - **Rust:** install from <https://rustup.rs>, then check that it works:
   ```sh
@@ -25,14 +25,14 @@ cd Quantum-Chain
 cargo build --release
 ```
 
-The first build takes a few minutes. When it finishes, the program is at `target/release/qmc`
-(`target\release\qmc.exe` on Windows). Save the path in a variable so the commands below stay short:
+The first build takes a few minutes. When it finishes, the program is at `target/release/tessarq`
+(`target\release\tessarq.exe` on Windows). Save the path in a variable so the commands below stay short:
 
 ```sh
-Q=target/release/qmc              # bash
+Q=target/release/tessarq              # bash
 ```
 ```powershell
-$Q = "target\release\qmc.exe"     # PowerShell; then run commands as: & $Q status ...
+$Q = "target\release\tessarq.exe"     # PowerShell; then run commands as: & $Q status ...
 ```
 
 Check that it runs:
@@ -50,7 +50,7 @@ $Q testnet --validators 4 --dir testnet
 Output:
 
 ```
-testnet `qmc-local` with 4 validators written to testnet
+testnet `tessarq-local` with 4 validators written to testnet
 genesis hash b7e483ea1408fd85160ac1b7ab167042234f672235a0bb1157879be19fac7149
 faucet 0693d6b6136841d1aad33582e50452c8cd290048f8aa07daf2ebf9ac6eddc6f4
 ```
@@ -85,7 +85,7 @@ $Q get status
 
 ```json
 {
-  "chain_id": "qmc-local",
+  "chain_id": "tessarq-local",
   "height": 13,
   "peers": 6,
   "total_supply": 1004000000,
@@ -137,7 +137,7 @@ $Q get account/<alice-address>
   Every transaction you send must use the next nonce. That's what stops anyone replaying an old
   transaction.
 
-The faucet paid 5,000 plus a **fee** of 10 units. Fees on QMC are currently **burned**, so the
+The faucet paid 5,000 plus a **fee** of 10 units. Fees on Tessarq are currently **burned**, so the
 total supply shrinks slightly with every transaction. Watch `burned` in `$Q get status`.
 
 ## Step 7: When a transaction is refused
@@ -167,7 +167,7 @@ normally included within a second or two. It can still fail if something changes
 kill $(jobs -p)                                   # bash: stops the background validators
 ```
 ```powershell
-Get-Process qmc | Stop-Process                    # PowerShell
+Get-Process tessarq | Stop-Process                    # PowerShell
 ```
 
 Each validator saved its blocks under `testnet/nodeN/data/`. Start them again and they carry on

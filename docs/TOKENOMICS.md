@@ -1,4 +1,4 @@
-# QMC token economics (v0.2 spec)
+# TSRQ token economics (v0.2 spec)
 
 Status: **decided** items were set by the project owner on 2026-09-24. **Open** items are still to be decided.
 
@@ -6,21 +6,21 @@ Status: **decided** items were set by the project owner on 2026-09-24. **Open** 
 
 | | Value |
 |---|---|
-| Genesis supply | **1,000,000,000 QMC**, all created at genesis; **nothing is ever minted** |
-| Supply floor | **850,000,000 QMC**; burning can never take supply below it (at most 150M is ever burned) |
-| Base unit | Proposed: 9 decimals (1 QMC = 10⁹ units; 10¹⁸ units total fits in `u64`) |
+| Genesis supply | **1,000,000,000 TSRQ**, all created at genesis; **nothing is ever minted** |
+| Supply floor | **850,000,000 TSRQ**; burning can never take supply below it (at most 150M is ever burned) |
+| Base unit | Proposed: 9 decimals (1 TSRQ = 10⁹ units; 10¹⁸ units total fits in `u64`) |
 
 v0.1's mint-on-acceptance DePIN reward is removed. All rewards are paid from a **genesis rewards pool**.
 
 ## Genesis allocation (decided; set by the engineering team at the owner's request)
 
-| Bucket | % | QMC | Unlock |
+| Bucket | % | TSRQ | Unlock |
 |---|---|---|---|
 | Rewards pool (DePIN burn-and-release releases + validator emissions) | 40% | 400,000,000 | Never "unlocked": paid out only against verified work or the emission schedule |
 | Ecosystem and community treasury | 15% | 150,000,000 | Spent only by governance proposal |
 | Developers, 13 × 10,000,000 | 13% | 130,000,000 | 4-year linear vesting, 1-year cliff (matches the 1%-each fee share) |
 | Platform maintenance reserve | 10% | 100,000,000 | 25% at genesis, the rest linear over 3 years |
-| Liquidity and bridge (wQMC markets, bridge float) | 10% | 100,000,000 | Released as liquidity is deployed; governance-controlled |
+| Liquidity and bridge (wTSRQ markets, bridge float) | 10% | 100,000,000 | Released as liquidity is deployed; governance-controlled |
 | Validator bootstrap delegations | 5% | 50,000,000 | Delegated to early independent validators, withdrawn as organic stake grows; never transferable |
 | Early DePIN and testnet operators (including the quantum tier) | 5% | 50,000,000 | Earned during testnets; 1-year linear vesting |
 | Delegator insurance fund (seed) | 2% | 20,000,000 | Pays only on validated shortfall claims |
@@ -64,9 +64,9 @@ DePIN contribution rewards and validator emissions are paid **out of a genesis-a
 
 ## DePIN burn-and-release (decided)
 
-This is QMC's DePIN-native burn. It is separate from the fee split above, which applies to ordinary transaction fees.
+This is Tessarq's DePIN-native burn. It is separate from the fee split above, which applies to ordinary transaction fees.
 
-1. Customers pay for DePIN services (storage, compute, sensor data, quantum jobs) in QMC. **That payment is burned.**
+1. Customers pay for DePIN services (storage, compute, sensor data, quantum jobs) in TSRQ. **That payment is burned.**
 2. Each burn **releases** an equal value of rewards from the genesis pool to the operators whose **verified work** served the request, pro rata by verified units. Unverified or quarantined work releases nothing.
 3. **At the 850M floor**, service payments stop burning and are **recycled into the rewards pool**. Operator rewards then continue indefinitely, funded by real demand instead of a shrinking pool.
 4. If the pool is empty before the floor is reached, burns still reduce supply, and releases resume once recycling begins.
@@ -75,14 +75,14 @@ Supply falls only through real infrastructure usage, and rewards go only to prov
 
 ## Mining (decided)
 
-"Mining" means earning pool releases through **verified physical work** (DePIN resource classes). There is no hash-puzzle proof of work. The **quantum resource class** is a premium tier limited by **stake**: an operator must bond at least **0.0009 wQMC** (`QuantumJobStake.minStake`, adjustable by governance). That bond is slashable (within the 7% cap) for fraudulent quantum-execution claims. See `ROADMAP-v0.2.md` §Q.
+"Mining" means earning pool releases through **verified physical work** (DePIN resource classes). There is no hash-puzzle proof of work. The **quantum resource class** is a premium tier limited by **stake**: an operator must bond at least **0.0009 wTSRQ** (`QuantumJobStake.minStake`, adjustable by governance). That bond is slashable (within the 7% cap) for fraudulent quantum-execution claims. See `ROADMAP-v0.2.md` §Q.
 
 ## Slashing (decided)
 
 | | Value |
 |---|---|
 | Maximum penalty | **7%** of the offending validator's stake, for any single offence |
-| Destination | **Rewards pool**, for both native QMC and wQMC slashes (recycled into DePIN rewards; never burned, never paid to the slasher) |
+| Destination | **Rewards pool**, for both native TSRQ and wTSRQ slashes (recycled into DePIN rewards; never burned, never paid to the slasher) |
 | Application | **Dripped over 23 epochs** (1/23 of the penalty per epoch). The validator is removed from the active set immediately and its self-bond is frozen until the drip completes. |
 | Epoch length | **1 hour**, so a full penalty drip takes 23 hours; unbonding is 24 hours so exiting stake stays slashable for a full drip |
 

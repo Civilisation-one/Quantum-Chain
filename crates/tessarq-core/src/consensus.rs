@@ -76,7 +76,7 @@ impl ValidatorSet {
     }
 
     pub fn hash(&self) -> Hash32 {
-        hash_borsh(b"qmc/validator-set/v1", self)
+        hash_borsh(b"tessarq/validator-set/v1", self)
     }
 }
 

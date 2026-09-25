@@ -3,13 +3,13 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {CivilisationOneD10} from "../src/CivilisationOneD10.sol";
-import {WrappedQMC} from "../src/WrappedQMC.sol";
+import {WrappedTSRQ} from "../src/WrappedTSRQ.sol";
 import {QuantumJobStake} from "../src/QuantumJobStake.sol";
 
 contract StakeFixture is Test {
-    uint256 constant MIN = 900_000; // 0.0009 wQMC at 9 decimals
+    uint256 constant MIN = 900_000; // 0.0009 wTSRQ at 9 decimals
     CivilisationOneD10 d10;
-    WrappedQMC w;
+    WrappedTSRQ w;
     QuantumJobStake s;
     address admin = makeAddr("admin");
     address slasher = makeAddr("slasher");
@@ -19,7 +19,7 @@ contract StakeFixture is Test {
     function setUpFixture() internal {
         vm.warp(1_750_000_000);
         d10 = new CivilisationOneD10(admin);
-        w = new WrappedQMC(admin, 3 days, 1_000_000_000e9);
+        w = new WrappedTSRQ(admin, 3 days, 1_000_000_000e9);
         s = new QuantumJobStake(w, d10, admin, pool, MIN);
         vm.startPrank(admin);
         w.grantRole(w.BRIDGE_ROLE(), admin);
@@ -90,7 +90,7 @@ contract QuantumJobStakeTest is StakeFixture {
         vm.prank(op);
         s.stake(23e9);
         vm.prank(slasher);
-        s.slash(op, 700, evidence); // 7% of 23 = 1.61 wQMC
+        s.slash(op, 700, evidence); // 7% of 23 = 1.61 wTSRQ
         uint256 total = 1.61e9;
         assertTrue(s.isJailed(op));
         assertFalse(s.isEligible(op));
@@ -280,8 +280,8 @@ contract QuantumJobStakeTest is StakeFixture {
     }
 }
 
-/// Invariant: every wQMC held by the stake contract is accounted to some position, and every
-/// wQMC that ever left went to its owner or the slash sink.
+/// Invariant: every wTSRQ held by the stake contract is accounted to some position, and every
+/// wTSRQ that ever left went to its owner or the slash sink.
 contract StakeHandler is Test {
     QuantumJobStake s;
     CivilisationOneD10 d10;
@@ -322,10 +322,10 @@ contract StakeHandler is Test {
 
     function withdraw(uint256 i) external {
         address a = _actor(i);
-        uint256 before = s.wqmc().balanceOf(a);
+        uint256 before = s.wtsrq().balanceOf(a);
         vm.prank(a);
         try s.withdraw() {
-            ghostWithdrawn += s.wqmc().balanceOf(a) - before;
+            ghostWithdrawn += s.wtsrq().balanceOf(a) - before;
         } catch {}
     }
 
@@ -384,7 +384,7 @@ contract QuantumJobStakeInvariant is StakeFixture {
         }
         assertEq(w.balanceOf(address(s)), held, "contract balance == sum of positions");
         assertEq(
-            handler.ghostDeposited(), held + handler.ghostWithdrawn() + w.balanceOf(pool), "every wQMC accounted for"
+            handler.ghostDeposited(), held + handler.ghostWithdrawn() + w.balanceOf(pool), "every wTSRQ accounted for"
         );
     }
 }

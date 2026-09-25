@@ -29,7 +29,7 @@ pub struct Genesis {
 
 impl Genesis {
     pub fn hash(&self) -> Hash32 {
-        hash_borsh(b"qmc/genesis/v1", self)
+        hash_borsh(b"tessarq/genesis/v1", self)
     }
 
     pub fn validator_set(&self) -> Result<ValidatorSet, String> {

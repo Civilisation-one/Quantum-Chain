@@ -2,10 +2,10 @@
 
 **Level:** advanced · **Needs:** guides [2](../beginner/02-your-first-local-network.md) and [4](../intermediate/04-depin-node-lifecycle.md)
 
-This guide covers what `qmc testnet` does for you, how to set up a network across several
+This guide covers what `tessarq testnet` does for you, how to set up a network across several
 machines, and how to keep it healthy.
 
-> **Read first.** QMC `0.2.0-dev` has **no transport encryption, no peer authentication and no
+> **Read first.** Tessarq `0.2.0-dev` has **no transport encryption, no peer authentication and no
 > rate limiting** on P2P or RPC. Run it only on networks you trust (a private LAN, a VPN, or a
 > WireGuard mesh) and never expose ports directly to the internet. See [guide 12](../expert/12-security-and-threat-model.md).
 
@@ -35,23 +35,23 @@ machines, and how to keep it healthy.
 
 ## Setting up a multi-machine network
 
-`qmc testnet` is really a genesis-and-config generator. For real machines:
+`tessarq testnet` is really a genesis-and-config generator. For real machines:
 
 1. **Each validator generates its own key on its own machine**, so private keys never travel:
    ```sh
-   qmc keygen --out key.json        # share only the printed address and the public_key field
+   tessarq keygen --out key.json        # share only the printed address and the public_key field
    ```
-2. **One coordinator builds `genesis.json`.** The easiest way is to run `qmc testnet` once, then edit the generated `genesis.json`:
+2. **One coordinator builds `genesis.json`.** The easiest way is to run `tessarq testnet` once, then edit the generated `genesis.json`:
    - set `chain_id` to a unique name for your network
    - replace each `validators[].public_key` with the real public keys you collected, and set `power` (equal power is fine to start)
    - set `accounts` (initial balances)
    - review `params` (see [guide 5](../intermediate/05-cli-and-rpc-reference.md#default-chain-parameters))
    - leave `genesis_time_ms` as generated, or set it to any time **in the past**. The first block's timestamp must be later than it. A future value makes early blocks look like they come from the future, and validators refuse them until their clocks catch up.
-3. **Distribute `genesis.json`** and have every operator check its hash matches (`sha256sum genesis.json`, or compare `genesis_hash` from `qmc get status` once running).
+3. **Distribute `genesis.json`** and have every operator check its hash matches (`sha256sum genesis.json`, or compare `genesis_hash` from `tessarq get status` once running).
 4. **Each operator writes a `config.json`** with their real listen addresses and the other validators' P2P addresses.
 5. **Start the validators.** Blocks are produced once validators with **more than 2/3 of the power** are online and connected.
 
-Delete the throwaway keys that `qmc testnet` generated. Never use them for a real network.
+Delete the throwaway keys that `tessarq testnet` generated. Never use them for a real network.
 
 ### Sizing the validator set
 
@@ -89,7 +89,7 @@ CLI, RPC or logging are safe.
 
 | Signal | How to get it | Healthy |
 |---|---|---|
-| Height is increasing | `qmc get status` → `height` | Goes up every ~1–3 s |
+| Height is increasing | `tessarq get status` → `height` | Goes up every ~1–3 s |
 | Agreement | Compare `block/{h}` → `cert.block_hash` across nodes at the same height | Identical |
 | Peers | `status` → `peers` | Equals the number of configured peers |
 | Consensus round | `status` → `consensus` (`h=… r=…`) | `r=0` most of the time. A climbing `r` means proposals are failing: check connectivity and clocks. |

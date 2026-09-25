@@ -7,11 +7,11 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use qmc_core::chain::{Chain, FinalizedBlock};
-use qmc_core::consensus::{Engine, Message, Output, Step};
-use qmc_core::crypto::{Address, Hash32};
-use qmc_core::state::TxError;
-use qmc_core::types::SignedTx;
+use tessarq_core::chain::{Chain, FinalizedBlock};
+use tessarq_core::consensus::{Engine, Message, Output, Step};
+use tessarq_core::crypto::{Address, Hash32};
+use tessarq_core::state::TxError;
+use tessarq_core::types::SignedTx;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot};

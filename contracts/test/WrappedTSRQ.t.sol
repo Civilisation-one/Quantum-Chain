@@ -3,16 +3,16 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
-import {WrappedQMC} from "../src/WrappedQMC.sol";
+import {WrappedTSRQ} from "../src/WrappedTSRQ.sol";
 
-contract WrappedQMCTest is Test {
-    WrappedQMC w;
+contract WrappedTSRQTest is Test {
+    WrappedTSRQ w;
     address admin = makeAddr("admin");
     address bridge = makeAddr("bridge");
     address alice = makeAddr("alice");
 
     function setUp() public {
-        w = new WrappedQMC(admin, 3 days, 1_000_000_000e9);
+        w = new WrappedTSRQ(admin, 3 days, 1_000_000_000e9);
         bytes32 role = w.BRIDGE_ROLE();
         bytes32 pauser = w.PAUSER_ROLE();
         vm.startPrank(admin);
@@ -27,7 +27,7 @@ contract WrappedQMCTest is Test {
         w.setMintLimit(10e9);
         vm.startPrank(bridge);
         w.bridgeMint(keccak256("a"), alice, 6e9);
-        vm.expectRevert(WrappedQMC.MintRateLimited.selector);
+        vm.expectRevert(WrappedTSRQ.MintRateLimited.selector);
         w.bridgeMint(keccak256("b"), alice, 5e9);
         w.bridgeMint(keccak256("b"), alice, 4e9);
         vm.warp(block.timestamp + 1 days);
@@ -52,7 +52,7 @@ contract WrappedQMCTest is Test {
         vm.expectRevert();
         w.bridgeMint(keccak256("b"), alice, 1);
         vm.prank(alice);
-        w.bridgeBurn(5e9, keccak256("qmc"));
+        w.bridgeBurn(5e9, keccak256("tessarq"));
         vm.prank(bridge);
         vm.expectRevert(); // only the admin may unpause
         w.unpause();
@@ -64,26 +64,26 @@ contract WrappedQMCTest is Test {
 
     function test_zeroChecks() public {
         vm.startPrank(bridge);
-        vm.expectRevert(WrappedQMC.ZeroAmount.selector);
+        vm.expectRevert(WrappedTSRQ.ZeroAmount.selector);
         w.bridgeMint(keccak256("a"), alice, 0);
-        vm.expectRevert(WrappedQMC.ZeroRecipient.selector);
+        vm.expectRevert(WrappedTSRQ.ZeroRecipient.selector);
         w.bridgeMint(keccak256("a"), address(0), 1);
         vm.stopPrank();
         vm.prank(alice);
-        vm.expectRevert(WrappedQMC.ZeroAmount.selector);
-        w.bridgeBurn(0, keccak256("qmc"));
+        vm.expectRevert(WrappedTSRQ.ZeroAmount.selector);
+        w.bridgeBurn(0, keccak256("tessarq"));
     }
 
     function test_metadata() public view {
         assertEq(w.decimals(), 9);
-        assertEq(w.symbol(), "wQMC");
+        assertEq(w.symbol(), "wTSRQ");
         assertEq(w.MAX_SUPPLY(), 1_000_000_000e9);
     }
 
     function test_mintOncePerLock() public {
         vm.startPrank(bridge);
         w.bridgeMint(keccak256("lock-1"), alice, 5e9);
-        vm.expectRevert(abi.encodeWithSelector(WrappedQMC.LockAlreadyProcessed.selector, keccak256("lock-1")));
+        vm.expectRevert(abi.encodeWithSelector(WrappedTSRQ.LockAlreadyProcessed.selector, keccak256("lock-1")));
         w.bridgeMint(keccak256("lock-1"), alice, 5e9);
         vm.stopPrank();
         assertEq(w.balanceOf(alice), 5e9);
@@ -99,7 +99,7 @@ contract WrappedQMCTest is Test {
     function test_capCannotBeExceeded() public {
         vm.startPrank(bridge);
         w.bridgeMint(keccak256("a"), alice, w.MAX_SUPPLY());
-        vm.expectRevert(WrappedQMC.CapExceeded.selector);
+        vm.expectRevert(WrappedTSRQ.CapExceeded.selector);
         w.bridgeMint(keccak256("b"), alice, 1);
         vm.stopPrank();
     }
@@ -107,15 +107,15 @@ contract WrappedQMCTest is Test {
     function test_burnToRedeem() public {
         vm.prank(bridge);
         w.bridgeMint(keccak256("a"), alice, 10e9);
-        bytes32 qmcAddr = keccak256("qmc-address");
+        bytes32 nativeAddr = keccak256("tessarq-address");
         vm.expectEmit(true, true, false, true);
-        emit WrappedQMC.BridgedOut(alice, qmcAddr, 4e9);
+        emit WrappedTSRQ.BridgedOut(alice, nativeAddr, 4e9);
         vm.prank(alice);
-        w.bridgeBurn(4e9, qmcAddr);
+        w.bridgeBurn(4e9, nativeAddr);
         assertEq(w.balanceOf(alice), 6e9);
         assertEq(w.totalSupply(), 6e9);
         vm.prank(alice);
-        vm.expectRevert(WrappedQMC.ZeroRecipient.selector);
+        vm.expectRevert(WrappedTSRQ.ZeroRecipient.selector);
         w.bridgeBurn(1, bytes32(0));
     }
 
@@ -124,7 +124,7 @@ contract WrappedQMCTest is Test {
         b = bound(b, 1, type(uint128).max);
         vm.startPrank(bridge);
         w.bridgeMint(keccak256("a"), alice, a);
-        if (a + b > w.MAX_SUPPLY()) vm.expectRevert(WrappedQMC.CapExceeded.selector);
+        if (a + b > w.MAX_SUPPLY()) vm.expectRevert(WrappedTSRQ.CapExceeded.selector);
         w.bridgeMint(keccak256("b"), alice, b);
         vm.stopPrank();
         assertLe(w.totalSupply(), w.MAX_SUPPLY());

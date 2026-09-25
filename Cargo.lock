@@ -871,37 +871,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "qmc-core"
-version = "0.2.0-dev"
-dependencies = [
- "borsh",
- "getrandom",
- "hex",
- "ml-dsa",
- "serde",
- "serde_json",
- "sha3",
- "thiserror",
-]
-
-[[package]]
-name = "qmc-node"
-version = "0.2.0-dev"
-dependencies = [
- "axum",
- "borsh",
- "clap",
- "hex",
- "qmc-core",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1182,6 +1151,37 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
+]
+
+[[package]]
+name = "tessarq-core"
+version = "0.2.0-dev"
+dependencies = [
+ "borsh",
+ "getrandom",
+ "hex",
+ "ml-dsa",
+ "serde",
+ "serde_json",
+ "sha3",
+ "thiserror",
+]
+
+[[package]]
+name = "tessarq-node"
+version = "0.2.0-dev"
+dependencies = [
+ "axum",
+ "borsh",
+ "clap",
+ "hex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tessarq-core",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

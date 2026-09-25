@@ -1,4 +1,4 @@
-//! Real multi-process testnet: 4 `qmc run` validator processes over TCP, driven through the CLI.
+//! Real multi-process testnet: 4 `tessarq run` validator processes over TCP, driven through the CLI.
 //! Covers finality/agreement, the DePIN lifecycle, light-client receipt verification, crash
 //! tolerance and restart (log re-verification + catch-up sync).
 
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-const BIN: &str = env!("CARGO_BIN_EXE_qmc");
+const BIN: &str = env!("CARGO_BIN_EXE_tessarq");
 
 struct Net {
     dir: PathBuf,
@@ -77,7 +77,7 @@ impl Net {
 fn cli(args: &[&str], dir: &Path) -> String {
     let out = Command::new(BIN).args(args).current_dir(dir).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    assert!(out.status.success(), "qmc {args:?} failed: {}{}", stdout, String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "tessarq {args:?} failed: {}{}", stdout, String::from_utf8_lossy(&out.stderr));
     stdout
 }
 
@@ -85,7 +85,7 @@ fn cli(args: &[&str], dir: &Path) -> String {
 fn four_process_testnet_end_to_end() {
     let pid = std::process::id() as u16;
     let (p2p_base, rpc_base) = (20000 + (pid % 2000) * 4, 30000 + (pid % 2000) * 4);
-    let dir = std::env::temp_dir().join(format!("qmc-e2e-{pid}"));
+    let dir = std::env::temp_dir().join(format!("tessarq-e2e-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],

@@ -1,4 +1,4 @@
-# Quantum Mesh Chain (QMC)
+# Tessarq
 
 A standalone Layer-1 blockchain. Its native transactions carry out the
 [Civilisation.One DePIN](https://github.com/Civilisation-one/DePIN) contribution lifecycle, and it
@@ -9,7 +9,7 @@ uses post-quantum cryptography throughout.
 - **DePIN is the protocol, not an app.** Nodes enroll with both the operator and the node signing. Contributions are signed, sequence-numbered and freshness-checked, and every new one is **quarantined**. It becomes accepted only when validators with more than 2/3 of voting power attest to it. Rewards are minted only on acceptance, so evidence validity and economics stay separate, as the DePIN spec requires.
 - **ThinLine evidence discipline.** Receipts carry ThinLine evidence labels, and the chain keeps the most conservative label the accepting quorum gave. Experiment records `E = (H, M, D, C, P, R, Σ, Π)` are anchored as hash commitments. A submitter can label its own record `preliminary` at most.
 - **Deterministic on-chain assessment.** The rule layer of the `MultiLayerRecogniser` is ported to integer fixed-point math, so every validator computes the same `FieldAssessment` for sensor observations.
-- **Light-client verifiable receipts.** `qmc verify-receipt` needs only `genesis.json`. It checks the commit certificate and then the Merkle inclusion proof of the receipt in the certified state root.
+- **Light-client verifiable receipts.** `tessarq verify-receipt` needs only `genesis.json`. It checks the commit certificate and then the Merkle inclusion proof of the receipt in the certified state root.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, trust boundaries and what is and isn't claimed. **New here?** The [guides](docs/guides/README.md) go step by step from beginner to expert.
 
@@ -19,7 +19,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, trust boundarie
 
 ```sh
 cargo build --release
-Q=target/release/qmc
+Q=target/release/tessarq
 
 $Q testnet --validators 4 --dir testnet            # keys, genesis, configs
 for i in 0 1 2 3; do $Q run --config testnet/node$i/config.json & done
@@ -52,11 +52,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 | `crypto`, `merkle`, `recogniser` unit tests | ML-DSA sign/verify/tamper/context binding; Merkle proofs for every leaf of 1–39-leaf trees; determinism of the recogniser |
 | `consensus_sim` (8 tests) | Real engines on a deterministic simulated network with message delays, 10% message loss, a crashed validator, no quorum (no commit), a 2/2 partition (no commit, then heal), catch-up sync, a Byzantine equivocator (no fork, equivocation detected), and an 8-seed randomized adversarial sweep. Every run asserts one block hash per height on every replica. |
 | `depin_lifecycle` (8 tests) | Quarantine → attestation quorum → acceptance and reward; rejection by more than 1/3; receipt proof verifies and forged, under-quorum or foreign-validator-set proofs fail; replay, forgery, stale and future events, wrong key, wrong resource class, revocation, non-validator and duplicate attestations, experiment self-certification; tampered blocks and certificates rejected |
-| `e2e_testnet` | 4 real `qmc` processes over TCP: finality and agreement, the full DePIN flow via the CLI, light-client receipt check, one node killed (the others continue), restart (log re-verified, catch-up sync, identical hashes) |
+| `e2e_testnet` | 4 real `tessarq` processes over TCP: finality and agreement, the full DePIN flow via the CLI, light-client receipt check, one node killed (the others continue), restart (log re-verified, catch-up sync, identical hashes) |
 
 ## EVM contracts
 
-`contracts/` (Foundry) holds the C1 contract system: the **C1-DePIN-D10 Message Commitment Registry** (hash-chained DePIN commitments), **wQMC** (1:1 wrapped QMC, capped at 1B), and **QuantumJobStake** (a bond of at least 0.0009 wQMC for the quantum tier, with 7%-maximum slashing dripped over 23 hourly epochs). See [docs/CONTRACTS.md](docs/CONTRACTS.md).
+`contracts/` (Foundry) holds the C1 contract system: the **C1-DePIN-D10 Message Commitment Registry** (hash-chained DePIN commitments), **wTSRQ** (1:1 wrapped Tessarq, capped at 1B), and **QuantumJobStake** (a bond of at least 0.0009 wTSRQ for the quantum tier, with 7%-maximum slashing dripped over 23 hourly epochs). See [docs/CONTRACTS.md](docs/CONTRACTS.md).
 
 ```sh
 cd contracts && forge test     # 33 tests incl. fuzz + invariant; security review in docs/audits/
@@ -65,9 +65,9 @@ cd contracts && forge test     # 33 tests incl. fuzz + invariant; security revie
 ## Layout
 
 ```
-crates/qmc-core   crypto, merkle, types, state machine, consensus engine, chain, recogniser, thinline
-crates/qmc-node   `qmc` binary: p2p, RPC, block log, CLI
-contracts/        Solidity (Foundry): D10 registry, wQMC, QuantumJobStake
+crates/tessarq-core   crypto, merkle, types, state machine, consensus engine, chain, recogniser, thinline
+crates/tessarq-node   `tessarq` binary: p2p, RPC, block log, CLI
+contracts/        Solidity (Foundry): D10 registry, wTSRQ, QuantumJobStake
 docs/             architecture, roadmap, tokenomics, contracts
 docs/guides/      beginner → expert guides for users, operators and developers
 ```

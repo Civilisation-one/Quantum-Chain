@@ -4,7 +4,7 @@
 
 ## CLI
 
-One binary, `qmc`, does everything. Commands that **send a transaction** share these flags:
+One binary, `tessarq`, does everything. Commands that **send a transaction** share these flags:
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -18,10 +18,10 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 
 | Command | What it does |
 |---|---|
-| `qmc keygen --out FILE` | Creates a new ML-DSA-65 key file and prints its address |
-| `qmc testnet --dir DIR [--validators 4] [--chain-id qmc-local] [--base-p2p 26650] [--base-rpc 8650]` | Writes genesis, validator keys, configs and a faucet key for a local network |
-| `qmc run --config FILE` | Runs a node (see [guide 8](../advanced/08-running-a-validator-network.md)) |
-| `qmc get [--rpc URL] PATH` | Calls `GET` on any RPC path and pretty-prints the JSON, e.g. `qmc get block/3` |
+| `tessarq keygen --out FILE` | Creates a new ML-DSA-65 key file and prints its address |
+| `tessarq testnet --dir DIR [--validators 4] [--chain-id tessarq-local] [--base-p2p 26650] [--base-rpc 8650]` | Writes genesis, validator keys, configs and a faucet key for a local network |
+| `tessarq run --config FILE` | Runs a node (see [guide 8](../advanced/08-running-a-validator-network.md)) |
+| `tessarq get [--rpc URL] PATH` | Calls `GET` on any RPC path and pretty-prints the JSON, e.g. `tessarq get block/3` |
 
 ### Transactions
 
@@ -39,7 +39,7 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 
 | Command | What it does |
 |---|---|
-| `qmc verify-receipt [--rpc URL] --genesis FILE --event ID` | Fetches a receipt proof and checks it against the local genesis file only |
+| `tessarq verify-receipt [--rpc URL] --genesis FILE --event ID` | Fetches a receipt proof and checks it against the local genesis file only |
 
 ### Allowed values
 
@@ -115,7 +115,7 @@ curl -s -X POST -H 'content-type: application/json' --data @tx.json http://127.0
 
 ## Default chain parameters
 
-These are set in genesis by `qmc testnet`, from `ChainParams::default()`:
+These are set in genesis by `tessarq testnet`, from `ChainParams::default()`:
 
 | Parameter | Default | Meaning |
 |---|---|---|

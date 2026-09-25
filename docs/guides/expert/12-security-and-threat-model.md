@@ -1,10 +1,10 @@
 # 12. Security and threat model
 
-**Level:** expert · For auditors, reviewers and anyone deciding whether to trust QMC with something.
+**Level:** expert · For auditors, reviewers and anyone deciding whether to trust Tessarq with something.
 Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope) and the
 [contract audit](../../audits/2026-09-24-c1-contracts.md).
 
-## What QMC guarantees, and under which assumptions
+## What Tessarq guarantees, and under which assumptions
 
 | Guarantee | Holds if | Enforced by |
 |---|---|---|
@@ -15,7 +15,7 @@ Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope
 | **Integrity of history** | as above | Hash-linked headers; state root in every header; full re-verification of `blocks.log` on start-up |
 | **Receipt verifiability** | The genesis file is authentic | `ReceiptProof::verify`: certificate plus Merkle inclusion |
 
-## What QMC explicitly does **not** guarantee
+## What Tessarq explicitly does **not** guarantee
 
 - **Physical truth.** A receipt means ">2/3 of validator power reviewed this claim and gave it label X." A convincing forgery can fool validators. What limits the damage is that operators are identifiable, all evidence hashes are public, and (planned) stake can be slashed.
 - **That off-chain evidence still exists.** Only hashes are on-chain. If the operator deletes the raw file, the hash can no longer be checked against anything.
@@ -32,7 +32,7 @@ Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope
 ```
 
 - **Everything on the left is adversarial.** Every signature, sequence, freshness window and payload bound is checked on-chain, and nothing is taken on trust from a submitter.
-- **The EVM side has weaker cryptographic assumptions.** It uses classical ECDSA, isn't post-quantum, and has centralised admin keys for now. A quantum attacker or a compromised committee affects wQMC and D10 anchors, but **not** native QMC state.
+- **The EVM side has weaker cryptographic assumptions.** It uses classical ECDSA, isn't post-quantum, and has centralised admin keys for now. A quantum attacker or a compromised committee affects wTSRQ and D10 anchors, but **not** native TSRQ state.
 
 ## Known gaps (as of `0.2.0-dev`)
 
@@ -47,14 +47,14 @@ Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope
 | Upgrades | No protocol versioning | Protocol changes need a new genesis | Coordinated restarts | v0.2 track F1 |
 | Heartbeat receipts | Stored on-chain, but there's no light-client proof endpoint for them | They can't be verified independently the way contribution receipts can | Query several nodes | A proof endpoint, plus independent verification by Dev 12 |
 | Liveness | Intermittent stall in the e2e crash test (one of four processes killed) | A possible liveness bug under crash plus restart | Under investigation | Root-cause and add a `Sim` regression seed |
-| EVM bridge | The committee uses ECDSA; the deployer holds admin roles | Custody risk for wQMC | Daily mint cap, pause, one-time lock IDs; testnet only | Multisig; a ZK proof of ML-DSA certificates |
+| EVM bridge | The committee uses ECDSA; the deployer holds admin roles | Custody risk for wTSRQ | Daily mint cap, pause, one-time lock IDs; testnet only | Multisig; a ZK proof of ML-DSA certificates |
 
 ## Attack walkthroughs
 
 | Attack | Why it fails |
 |---|---|
 | Replay a transfer | The nonce was already used, so it's rejected (`bad nonce`) |
-| Replay a transaction from another QMC network | The chain ID is inside the signed bytes |
+| Replay a transaction from another Tessarq network | The chain ID is inside the signed bytes |
 | Take a signature from one message type and reuse it on another | Different FIPS 204 context strings, so verification fails |
 | Enroll someone else's device | Needs a signature from the node key over the payload, including the operator's address |
 | Submit fake work for another operator's node | Needs the node key's signature |

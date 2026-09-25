@@ -14,12 +14,12 @@ pub const PUBLIC_KEY_LEN: usize = 1952;
 pub const SIGNATURE_LEN: usize = 3309;
 
 pub mod ctx {
-    pub const TX: &[u8] = b"qmc/tx/v1";
-    pub const VOTE: &[u8] = b"qmc/vote/v1";
-    pub const PROPOSAL: &[u8] = b"qmc/proposal/v1";
-    pub const ENROLL: &[u8] = b"qmc/depin/enroll/v1";
-    pub const EVENT: &[u8] = b"qmc/depin/event/v1";
-    pub const HEARTBEAT: &[u8] = b"qmc/depin/heartbeat/v1";
+    pub const TX: &[u8] = b"tessarq/tx/v1";
+    pub const VOTE: &[u8] = b"tessarq/vote/v1";
+    pub const PROPOSAL: &[u8] = b"tessarq/proposal/v1";
+    pub const ENROLL: &[u8] = b"tessarq/depin/enroll/v1";
+    pub const EVENT: &[u8] = b"tessarq/depin/event/v1";
+    pub const HEARTBEAT: &[u8] = b"tessarq/depin/heartbeat/v1";
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, BorshSerialize, BorshDeserialize)]
@@ -119,7 +119,7 @@ pub fn hash_borsh<T: BorshSerialize>(domain: &[u8], value: &T) -> Hash32 {
 }
 
 pub fn address_of(pk: &PublicKey) -> Address {
-    hash(b"qmc/address/v1", &pk.0)
+    hash(b"tessarq/address/v1", &pk.0)
 }
 
 /// An ML-DSA-65 key pair. Only the 32-byte seed is secret material worth storing.

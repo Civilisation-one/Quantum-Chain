@@ -4,15 +4,15 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashSet};
 
-use qmc_core::chain::Chain;
-use qmc_core::consensus::{Engine, Message, Output, Proposal, Step, Timeouts, Vote};
-use qmc_core::crypto::{Hash32, Keypair};
-use qmc_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
-use qmc_core::state::ChainParams;
-use qmc_core::types::SignedTx;
+use tessarq_core::chain::Chain;
+use tessarq_core::consensus::{Engine, Message, Output, Proposal, Step, Timeouts, Vote};
+use tessarq_core::crypto::{Hash32, Keypair};
+use tessarq_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
+use tessarq_core::state::ChainParams;
+use tessarq_core::types::SignedTx;
 
 pub const GENESIS_TIME: u64 = 1_750_000_000_000;
-pub const CHAIN_ID: &str = "qmc-sim";
+pub const CHAIN_ID: &str = "tessarq-sim";
 
 pub fn validator_key(i: usize) -> Keypair {
     Keypair::from_seed([i as u8 + 1; 32])

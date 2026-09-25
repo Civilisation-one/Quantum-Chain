@@ -4,7 +4,7 @@
 
 In this guide, Alice (an operator) enrolls a sensor, keeps it alive with heartbeats, submits
 some work, gets it accepted by the validators, verifies the receipt and finally retires the
-sensor. This is the core of what QMC is for.
+sensor. This is the core of what Tessarq is for.
 
 ```
  enroll ──► pending ──heartbeat──► active ◄──heartbeat──┐

@@ -1,14 +1,14 @@
-# QMC Architecture v0.1
+# Tessarq Architecture v0.1
 
 ## 1. What "quantum" means here, precisely
 
-QMC is **quantum-resistant**. It does not run on quantum hardware, and it does not claim quantum computation.
+Tessarq is **quantum-resistant**. It does not run on quantum hardware, and it does not claim quantum computation.
 
 | Layer | Primitive | Why |
 |---|---|---|
 | Signatures | ML-DSA-65 (FIPS 204), deterministic variant, RustCrypto `ml-dsa` | Lattice-based. It is not broken by Shor's algorithm, unlike Ed25519 or ECDSA. |
 | Hashing | SHA3-256, domain-separated and length-prefixed | Grover's algorithm reduces it to about 128-bit security, which is still adequate. |
-| Addresses | `SHA3("qmc/address/v1" ‖ pk)` | No public-key recovery is needed. |
+| Addresses | `SHA3("tessarq/address/v1" ‖ pk)` | No public-key recovery is needed. |
 
 Cost: public keys are 1952 B and signatures are 3309 B, so a 4-validator commit certificate is about 13 KB.
 
@@ -18,12 +18,12 @@ The upstream ThinLine and HMCP repositories were not reachable when this was wri
 
 ## 2. Mapping to Civilisation.One DePIN
 
-| DePIN requirement (`ARCHITECTURE.md` / `NODE_MVP.md`) | QMC implementation |
+| DePIN requirement (`ARCHITECTURE.md` / `NODE_MVP.md`) | Tessarq implementation |
 |---|---|
-| Role-separated identity; operator and node both sign enrollment | `EnrollNode` tx: the operator is the tx signer; `node_signature` is over `EnrollmentPayload` in context `qmc/depin/enroll/v1`; operator key ≠ node key |
+| Role-separated identity; operator and node both sign enrollment | `EnrollNode` tx: the operator is the tx signer; `node_signature` is over `EnrollmentPayload` in context `tessarq/depin/enroll/v1`; operator key ≠ node key |
 | Operator-signed revocation | `RevokeNode`: only the enrolling operator can revoke; revocation is final |
-| Authenticated heartbeats, bounded leases, status transitions | `Heartbeat`: node-signed `HeartbeatPayload` in context `qmc/depin/heartbeat/v1`, bound to the chain ID, sequence strictly +1, timestamp fresh and never backwards, lease within `min_lease_ms..=max_lease_ms`. Status is `pending` (no heartbeat) → `active` / `degraded` (reported health) → `offline` (lease expired) or `revoked` (final), evaluated at finalised block time. Each accepted heartbeat stores a receipt hash on the node record. |
-| Signed event with sequence, time window, unit, evidence hash, policy version | `ContributionEvent` signed in context `qmc/depin/event/v1` and bound to the chain ID |
+| Authenticated heartbeats, bounded leases, status transitions | `Heartbeat`: node-signed `HeartbeatPayload` in context `tessarq/depin/heartbeat/v1`, bound to the chain ID, sequence strictly +1, timestamp fresh and never backwards, lease within `min_lease_ms..=max_lease_ms`. Status is `pending` (no heartbeat) → `active` / `degraded` (reported health) → `offline` (lease expired) or `revoked` (final), evaluated at finalised block time. Each accepted heartbeat stores a receipt hash on the node record. |
+| Signed event with sequence, time window, unit, evidence hash, policy version | `ContributionEvent` signed in context `tessarq/depin/event/v1` and bound to the chain ID |
 | Freshness (≤ 5 min old, ≤ 30 s in the future) | Checked against the **block timestamp**, which is deterministic for every replica |
 | Replay protection (sequence + unique ID), rejected events still consume their sequence | Per-node `last_sequence` is strictly increasing; `event_id = H(chain_id, event)` is unique |
 | Resource-class authorization | Event resource must equal the enrolled resource |
@@ -37,7 +37,7 @@ The upstream ThinLine and HMCP repositories were not reachable when this was wri
 
 ## 3. Transactions
 
-`Transaction { chain_id, sender_public_key, nonce, fee, payload }`, signed in context `qmc/tx/v1`.
+`Transaction { chain_id, sender_public_key, nonce, fee, payload }`, signed in context `tessarq/tx/v1`.
 
 | Payload | Who | Effect |
 |---|---|---|
@@ -53,7 +53,7 @@ Fees are burned. Execution is atomic per transaction: every handler validates ev
 
 ## 4. Consensus
 
-The engine is `qmc_core::consensus::Engine`, a pure state machine that follows Tendermint (Buchman, Kwon & Milosevic 2018, Algorithm 1):
+The engine is `tessarq_core::consensus::Engine`, a pure state machine that follows Tendermint (Buchman, Kwon & Milosevic 2018, Algorithm 1):
 
 - Rounds of propose → prevote → precommit, with lock and valid-value rules and `pol_round` re-proposals.
 - A stake-weighted round-robin proposer.
@@ -76,9 +76,9 @@ This ports `MultiLayerRecogniser._classify` to i128 fixed-point arithmetic at a 
 
 ## 7. Singularity MCP plugin: its actual role
 
-The Singularity plugin is a **read-only client for existing public chains** (EVM, Solana, Bitcoin, Cosmos, including Sepolia and Base Sepolia). It holds no keys and can't sign or broadcast. It can't connect to QMC or validate it: QMC's validity comes only from its own validator certificates and the tests above.
+The Singularity plugin is a **read-only client for existing public chains** (EVM, Solana, Bitcoin, Cosmos, including Sepolia and Base Sepolia). It holds no keys and can't sign or broadcast. It can't connect to Tessarq or validate it: Tessarq's validity comes only from its own validator certificates and the tests above.
 
-Where it fits: once QMC periodically **anchors checkpoint hashes** (height, block hash, state root) to a public chain, Singularity's `transaction`, `read_contract` and `chain_liveness` tools can independently confirm that an anchor exists and is final on that chain. That anchoring is future work (§8). As the DePIN docs say, an on-chain digest can't validate a false claim.
+Where it fits: once Tessarq periodically **anchors checkpoint hashes** (height, block hash, state root) to a public chain, Singularity's `transaction`, `read_contract` and `chain_liveness` tools can independently confirm that an anchor exists and is final on that chain. That anchoring is future work (§8). As the DePIN docs say, an on-chain digest can't validate a false claim.
 
 ## 8. Not yet done (honest scope)
 

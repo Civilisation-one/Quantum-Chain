@@ -6,7 +6,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use qmc_core::chain::{Chain, FinalizedBlock};
+use tessarq_core::chain::{Chain, FinalizedBlock};
 
 pub struct BlockStore {
     path: PathBuf,

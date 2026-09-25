@@ -1,6 +1,6 @@
 [package]
-name = "qmc-core"
-description = "Quantum Mesh Chain core: post-quantum crypto, DePIN state machine, BFT consensus"
+name = "tessarq-core"
+description = "Tessarq core: post-quantum crypto, DePIN state machine, BFT consensus"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

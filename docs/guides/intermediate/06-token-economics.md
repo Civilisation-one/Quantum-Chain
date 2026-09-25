@@ -2,24 +2,24 @@
 
 **Level:** intermediate · **Time:** 15 minutes · **Canonical spec:** [TOKENOMICS.md](../../TOKENOMICS.md)
 
-This guide explains the reasoning behind the QMC token design. Read it with one caveat in mind:
+This guide explains the reasoning behind the TSRQ token design. Read it with one caveat in mind:
 **most of this is a decided v0.2 spec that isn't built yet.** The table below shows what's what.
 
 ## Implemented today vs specified for v0.2
 
 | Topic | In the code today (`0.2.0-dev`) | v0.2 spec (decided, not built) |
 |---|---|---|
-| Supply | Set by genesis; the local testnet uses about 1.004B test units | **1,000,000,000 QMC**, fixed at genesis, never minted |
+| Supply | Set by genesis; the local testnet uses about 1.004B test units | **1,000,000,000 TSRQ**, fixed at genesis, never minted |
 | DePIN rewards | **Minted** when a contribution is accepted | Paid from a **genesis rewards pool** through burn-and-release |
 | Fees | **100% burned** | Split: 30% platform, 13% developers, 57% burn/validator pool |
-| Floor | None | Burning stops at **850,000,000 QMC** |
+| Floor | None | Burning stops at **850,000,000 TSRQ** |
 | Staking and slashing | None; the validator set is fixed in genesis | Bonded stake, 7% maximum slash dripped over 23 hours |
-| Units | Plain integers | 9 decimals proposed: 1 QMC = 10⁹ units |
+| Units | Plain integers | 9 decimals proposed: 1 TSRQ = 10⁹ units |
 
 ## Supply: fixed and only ever shrinking
 
-All 1B QMC are created at genesis, and nothing can ever create more. Supply can only go **down**,
-through burning, and never below the **850M floor**. So at most 150M QMC can ever be burned.
+All 1B TSRQ are created at genesis, and nothing can ever create more. Supply can only go **down**,
+through burning, and never below the **850M floor**. So at most 150M TSRQ can ever be burned.
 
 Where the 1B goes:
 
@@ -29,7 +29,7 @@ Where the 1B goes:
 | Ecosystem treasury | 15% | Spent only by governance proposal |
 | Developers (13 × 1%) | 13% | 4-year vesting with a 1-year cliff |
 | Platform reserve | 10% | 25% at genesis, the rest over 3 years |
-| Liquidity and bridge | 10% | wQMC markets and bridge float |
+| Liquidity and bridge | 10% | wTSRQ markets and bridge float |
 | Validator bootstrap | 5% | Delegated to early independent validators so the network starts decentralised |
 | Early operators | 5% | Earned during testnets |
 | Insurance fund | 2% | Covers delegators if a slashing shortfall is ever validated |
@@ -73,17 +73,17 @@ to validators.
 
 This is separate from ordinary fees. It's how customers pay for real infrastructure:
 
-1. A customer pays in QMC for a DePIN service: storage, compute, sensor data or a quantum job. **That payment is burned.**
+1. A customer pays in TSRQ for a DePIN service: storage, compute, sensor data or a quantum job. **That payment is burned.**
 2. The same value is **released from the rewards pool** to the operators whose *verified* work served the request, split pro rata by verified units. Quarantined or rejected work gets nothing.
 3. **At the 850M floor**, payments stop being burned and are **recycled into the pool** instead, so operator rewards can continue indefinitely, funded by real demand.
 
 Supply falls only when real infrastructure is used, and rewards go only to proven work.
 
-## "Mining" on QMC
+## "Mining" on Tessarq
 
 There's no hash-puzzle proof of work. "Mining" means **earning pool releases by doing verified
 physical work**. The **quantum** resource class is a premium tier: an operator must bond at least
-**0.0009 wQMC** in the `QuantumJobStake` contract (see [guide 7](07-evm-contracts-on-sepolia.md)).
+**0.0009 wTSRQ** in the `QuantumJobStake` contract (see [guide 7](07-evm-contracts-on-sepolia.md)).
 
 ## Slashing and protecting delegators (planned)
 
