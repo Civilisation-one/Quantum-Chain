@@ -2,8 +2,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tessarq_core::consensus::Timeouts;
-use tessarq_core::crypto::{Keypair, PublicKey};
+use tessarq_core::crypto::{Address, Keypair, PublicKey};
 use tessarq_core::genesis::Genesis;
+
+use crate::handshake::PeerPolicy;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TimeoutConfig {
@@ -43,9 +45,16 @@ pub struct NodeConfig {
     pub data_dir: PathBuf,
     pub p2p_listen: String,
     pub rpc_listen: String,
+    /// `host:port`, or `node_id@host:port` to require that the peer proves that identity.
     pub peers: Vec<String>,
     #[serde(default)]
     pub timeouts: TimeoutConfig,
+    /// Who may connect: `validators_only` (default) or `open`.
+    #[serde(default)]
+    pub peer_policy: PeerPolicy,
+    /// Non-validator identities admitted under `validators_only` (e.g. your RPC full nodes).
+    #[serde(default)]
+    pub trusted_peers: Vec<Address>,
 }
 
 impl NodeConfig {

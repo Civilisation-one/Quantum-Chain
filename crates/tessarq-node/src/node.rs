@@ -1,6 +1,6 @@
 //! Validator runtime: TCP peer mesh, consensus event loop, gossip, catch-up sync, persistence.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use borsh::{BorshDeserialize, BorshSerialize};
 use tessarq_core::chain::{Chain, FinalizedBlock};
 use tessarq_core::consensus::{Engine, Message, Output, Step};
-use tessarq_core::crypto::{Address, Hash32};
+use tessarq_core::crypto::{random_bytes, Address, Hash32, Keypair, PublicKey, Signature};
 use tessarq_core::state::TxError;
 use tessarq_core::types::SignedTx;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -18,19 +18,44 @@ use tokio::sync::{mpsc, oneshot};
 use tracing::{debug, info, warn};
 
 use crate::config::{load_genesis, KeyFile, NodeConfig};
+use crate::handshake::{self, PeerAddr, PeerPolicy, P2P_VERSION};
 use crate::store::BlockStore;
 
 const MAX_FRAME: usize = 32 * 1024 * 1024;
 const SYNC_BATCH: u64 = 50;
+/// Sync replies stop adding blocks past this size, so a batch always fits in one frame.
+const SYNC_MAX_BYTES: usize = 8 * 1024 * 1024;
+/// A peer must complete the handshake within this time.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Per-connection budget per second; a peer that exceeds it is disconnected.
+const MAX_MSGS_PER_SEC: u64 = 20_000;
+const MAX_BYTES_PER_SEC: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
 pub enum NetMsg {
-    Hello { chain_id: String, genesis_hash: Hash32, node: String },
+    Hello {
+        chain_id: String,
+        genesis_hash: Hash32,
+        node: String,
+        p2p_version: u32,
+        nonce: [u8; 32],
+        public_key: Option<PublicKey>,
+    },
     Consensus(Message),
     Tx(SignedTx),
-    Status { height: u64 },
-    SyncRequest { from: u64 },
-    SyncResponse { blocks: Vec<FinalizedBlock> },
+    Status {
+        height: u64,
+    },
+    SyncRequest {
+        from: u64,
+    },
+    SyncResponse {
+        blocks: Vec<FinalizedBlock>,
+    },
+    /// Handshake proof: our signature over both sessions' nonces (see `handshake`).
+    Auth {
+        signature: Option<Signature>,
+    },
 }
 
 pub fn now_ms() -> u64 {
@@ -56,14 +81,73 @@ pub enum Event {
     StatusTick,
 }
 
-async fn read_frame(s: &mut (impl AsyncReadExt + Unpin)) -> std::io::Result<NetMsg> {
+async fn read_frame(s: &mut (impl AsyncReadExt + Unpin)) -> std::io::Result<(NetMsg, usize)> {
     let len = s.read_u32_le().await? as usize;
     if len > MAX_FRAME {
         return Err(std::io::Error::other("frame too large"));
     }
     let mut buf = vec![0u8; len];
     s.read_exact(&mut buf).await?;
-    borsh::from_slice(&buf).map_err(std::io::Error::other)
+    borsh::from_slice(&buf).map(|m| (m, len)).map_err(std::io::Error::other)
+}
+
+async fn read_handshake_frame(s: &mut (impl AsyncReadExt + Unpin)) -> Result<NetMsg, String> {
+    match tokio::time::timeout(HANDSHAKE_TIMEOUT, read_frame(s)).await {
+        Ok(Ok((m, _))) => Ok(m),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(_) => Err("handshake timed out".into()),
+    }
+}
+
+/// What every connection needs to run the handshake and apply the peer policy.
+pub struct ConnCtx {
+    pub chain_id: String,
+    pub genesis_hash: Hash32,
+    pub name: String,
+    pub key: Option<Keypair>,
+    pub policy: PeerPolicy,
+    /// Validators plus configured trusted peers.
+    pub allowed: BTreeSet<Address>,
+}
+
+/// Exchange hellos and signed nonces; return the peer's name and proven identity if admitted.
+async fn handshake(
+    rd: &mut (impl AsyncReadExt + Unpin),
+    wr: &mut (impl AsyncWriteExt + Unpin),
+    c: &ConnCtx,
+    expected: Option<Address>,
+) -> Result<(String, Option<Address>), String> {
+    let nonce: [u8; 32] = random_bytes();
+    let hello = NetMsg::Hello {
+        chain_id: c.chain_id.clone(),
+        genesis_hash: c.genesis_hash,
+        node: c.name.clone(),
+        p2p_version: P2P_VERSION,
+        nonce,
+        public_key: c.key.as_ref().map(|k| k.public().clone()),
+    };
+    write_frame(wr, &hello).await.map_err(|e| e.to_string())?;
+    let NetMsg::Hello { chain_id, genesis_hash, node, p2p_version, nonce: peer_nonce, public_key } = read_handshake_frame(rd).await? else {
+        return Err("expected hello".into());
+    };
+    if chain_id != c.chain_id || genesis_hash != c.genesis_hash {
+        return Err(format!("peer {node} is on a different chain or genesis"));
+    }
+    if p2p_version != P2P_VERSION {
+        return Err(format!("peer {node} speaks P2P version {p2p_version}, we speak {P2P_VERSION}"));
+    }
+    let signature = c.key.as_ref().map(|k| handshake::sign(k, &c.chain_id, &c.genesis_hash, &nonce, &peer_nonce));
+    write_frame(wr, &NetMsg::Auth { signature }).await.map_err(|e| e.to_string())?;
+    let NetMsg::Auth { signature: peer_sig } = read_handshake_frame(rd).await? else {
+        return Err(format!("peer {node}: expected auth"));
+    };
+    let peer = match (public_key, peer_sig) {
+        (Some(pk), Some(sig)) if handshake::verify(&pk, &sig, &c.chain_id, &c.genesis_hash, &peer_nonce, &nonce) => Some(handshake::identity(&pk)),
+        (Some(_), Some(_)) => return Err(format!("peer {node}: handshake signature invalid")),
+        _ => None,
+    };
+    handshake::admit(c.policy, &c.allowed, peer, expected).map_err(|e| format!("peer {node}: {e}"))?;
+    Ok((node, peer))
 }
 
 async fn write_frame(s: &mut (impl AsyncWriteExt + Unpin), msg: &NetMsg) -> std::io::Result<()> {
@@ -75,21 +159,18 @@ async fn write_frame(s: &mut (impl AsyncWriteExt + Unpin), msg: &NetMsg) -> std:
 
 static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
 
-/// Handshake, then pump frames both ways until either side fails.
-async fn run_conn(stream: TcpStream, hello: NetMsg, events: mpsc::UnboundedSender<Event>) {
+/// Authenticate, then pump frames both ways until either side fails or the peer exceeds its
+/// rate budget.
+async fn run_conn(stream: TcpStream, ctx: Arc<ConnCtx>, expected: Option<Address>, events: mpsc::UnboundedSender<Event>) {
     let _ = stream.set_nodelay(true);
+    let remote = stream.peer_addr().map(|a| a.to_string()).unwrap_or_default();
     let (mut rd, mut wr) = stream.into_split();
-    if write_frame(&mut wr, &hello).await.is_err() {
-        return;
-    }
-    let NetMsg::Hello { chain_id, genesis_hash, .. } = &hello else { unreachable!() };
-    match read_frame(&mut rd).await {
-        Ok(NetMsg::Hello { chain_id: c, genesis_hash: g, node }) if &c == chain_id && &g == genesis_hash => debug!(peer = %node, "handshake ok"),
-        Ok(NetMsg::Hello { node, .. }) => {
-            warn!(peer = %node, "peer is on a different chain or genesis; disconnecting");
+    match handshake(&mut rd, &mut wr, &ctx, expected).await {
+        Ok((node, id)) => debug!(peer = %node, id = ?id, "handshake ok"),
+        Err(e) => {
+            warn!(%remote, "rejected peer: {e}");
             return;
         }
-        _ => return,
     }
     let conn = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
     let (tx, mut rx) = mpsc::unbounded_channel::<NetMsg>();
@@ -103,7 +184,17 @@ async fn run_conn(stream: TcpStream, hello: NetMsg, events: mpsc::UnboundedSende
             }
         }
     });
-    while let Ok(msg) = read_frame(&mut rd).await {
+    let (mut window, mut msgs, mut bytes) = (Instant::now(), 0u64, 0u64);
+    while let Ok((msg, len)) = read_frame(&mut rd).await {
+        if window.elapsed() >= Duration::from_secs(1) {
+            (window, msgs, bytes) = (Instant::now(), 0, 0);
+        }
+        msgs += 1;
+        bytes += len as u64;
+        if msgs > MAX_MSGS_PER_SEC || bytes > MAX_BYTES_PER_SEC {
+            warn!(%remote, msgs, bytes, "peer exceeded its rate budget; disconnecting");
+            break;
+        }
         if events.send(Event::Net { conn, msg }).is_err() {
             break;
         }
@@ -143,7 +234,12 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
         if chain.validator_set().get(&a).is_none() {
             warn!("key {a} is not in the validator set; running as a non-voting node");
         }
+    } else {
+        warn!("no key_file: this node can't authenticate, so peers with the validators_only policy will refuse it");
     }
+    let peers: Vec<PeerAddr> = cfg.peers.iter().map(|p| PeerAddr::parse(p)).collect::<Result<_, _>>()?;
+    let mut allowed: BTreeSet<Address> = chain.validator_set().validators.iter().map(|v| v.address).collect();
+    allowed.extend(cfg.trusted_peers.iter().copied());
 
     let (events_tx, mut events_rx) = mpsc::unbounded_channel();
     let engine = Engine::new(genesis.chain_id.clone(), key, chain.validator_set().clone(), (&cfg.timeouts).into(), chain.height() + 1, chain.last_commit());
@@ -155,23 +251,30 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
         events: events_tx.clone(),
     });
 
-    let hello = NetMsg::Hello { chain_id: genesis.chain_id.clone(), genesis_hash: genesis.hash(), node: cfg.name.clone() };
+    let conn_ctx = Arc::new(ConnCtx {
+        chain_id: genesis.chain_id.clone(),
+        genesis_hash: genesis.hash(),
+        name: cfg.name.clone(),
+        key: cfg.key_file.as_ref().map(|p| KeyFile::load(&base.join(p))).transpose()?,
+        policy: cfg.peer_policy,
+        allowed,
+    });
     let listener = TcpListener::bind(&cfg.p2p_listen).await.map_err(|e| format!("p2p bind {}: {e}", cfg.p2p_listen))?;
     info!(addr = %cfg.p2p_listen, "p2p listening");
     {
-        let (hello, ev) = (hello.clone(), events_tx.clone());
+        let (ctx, ev) = (conn_ctx.clone(), events_tx.clone());
         tokio::spawn(async move {
             while let Ok((s, _)) = listener.accept().await {
-                tokio::spawn(run_conn(s, hello.clone(), ev.clone()));
+                tokio::spawn(run_conn(s, ctx.clone(), None, ev.clone()));
             }
         });
     }
-    for peer in cfg.peers.clone() {
-        let (hello, ev) = (hello.clone(), events_tx.clone());
+    for peer in peers {
+        let (ctx, ev) = (conn_ctx.clone(), events_tx.clone());
         tokio::spawn(async move {
             loop {
-                if let Ok(s) = TcpStream::connect(&peer).await {
-                    run_conn(s, hello.clone(), ev.clone()).await;
+                if let Ok(s) = TcpStream::connect(&peer.addr).await {
+                    run_conn(s, ctx.clone(), peer.node_id, ev.clone()).await;
                 }
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
@@ -298,7 +401,7 @@ impl Node {
 
     fn on_net(&mut self, conn: u64, msg: NetMsg) {
         match msg {
-            NetMsg::Hello { .. } => {}
+            NetMsg::Hello { .. } | NetMsg::Auth { .. } => {} // only valid during the handshake
             NetMsg::Consensus(m) => {
                 let outs = self.with_chain(|e, c| e.on_message(m, c));
                 self.handle(outs);
@@ -316,7 +419,15 @@ impl Node {
             NetMsg::SyncRequest { from } => {
                 let chain = self.shared.chain.read().unwrap();
                 let to = chain.height().min(from.saturating_add(SYNC_BATCH - 1));
-                let blocks: Vec<FinalizedBlock> = (from.max(1)..=to).filter_map(|h| chain.block(h).cloned()).collect();
+                let (mut blocks, mut size) = (Vec::new(), 0);
+                for h in from.max(1)..=to {
+                    let Some(fb) = chain.block(h) else { break };
+                    size += borsh::object_length(fb).unwrap_or(0);
+                    if !blocks.is_empty() && size > SYNC_MAX_BYTES {
+                        break; // the rest follows in the next request
+                    }
+                    blocks.push(fb.clone());
+                }
                 drop(chain);
                 if let Some(tx) = self.conns.get(&conn) {
                     let _ = tx.send(NetMsg::SyncResponse { blocks });
@@ -338,8 +449,8 @@ impl Node {
                         }
                     }
                 }
-                if got as u64 == SYNC_BATCH {
-                    self.request_sync(Some(conn));
+                if got > 0 {
+                    self.request_sync(Some(conn)); // until a reply comes back empty
                 }
             }
         }

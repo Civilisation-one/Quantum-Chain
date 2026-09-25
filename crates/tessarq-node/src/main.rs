@@ -1,6 +1,7 @@
 //! `tessarq`: Tessarq node and CLI.
 
 mod config;
+mod handshake;
 mod node;
 mod rpc;
 mod store;
@@ -296,8 +297,10 @@ fn testnet(
             data_dir: "data".into(),
             p2p_listen: p2p(i),
             rpc_listen: format!("127.0.0.1:{}", base_rpc as usize + i),
-            peers: (0..n).filter(|j| *j != i).map(p2p).collect(),
+            peers: (0..n).filter(|j| *j != i).map(|j| format!("{}@{}", keys[j].address(), p2p(j))).collect(),
             timeouts: TimeoutConfig { propose_ms: 2000, prevote_ms: 500, precommit_ms: 500, round_delta_ms: 500, commit_ms: 500 },
+            peer_policy: Default::default(),
+            trusted_peers: Vec::new(),
         };
         std::fs::write(nd.join("config.json"), serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
     }

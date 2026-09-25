@@ -1,10 +1,14 @@
 //! JSON RPC over HTTP.
 
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
-use axum::extract::{Path, State};
+use axum::extract::{ConnectInfo, Path, Request, State};
 use axum::http::StatusCode;
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -128,7 +132,53 @@ async fn submit(State(s): S, Json(tx): Json<SignedTx>) -> Response {
     }
 }
 
+/// Token bucket per client IP.
+struct Limiter {
+    per_sec: f64,
+    burst: f64,
+    buckets: Mutex<HashMap<IpAddr, (f64, Instant)>>,
+}
+
+impl Limiter {
+    fn new(per_sec: f64, burst: f64) -> Limiter {
+        Limiter { per_sec, burst, buckets: Mutex::new(HashMap::new()) }
+    }
+
+    fn allow(&self, ip: IpAddr) -> bool {
+        let mut b = self.buckets.lock().unwrap();
+        if b.len() > 10_000 {
+            let burst = self.burst;
+            b.retain(|_, (tokens, _)| *tokens < burst); // forget idle clients
+        }
+        let now = Instant::now();
+        let (tokens, last) = b.entry(ip).or_insert((self.burst, now));
+        *tokens = (*tokens + now.duration_since(*last).as_secs_f64() * self.per_sec).min(self.burst);
+        *last = now;
+        if *tokens >= 1.0 {
+            *tokens -= 1.0;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+struct Limits {
+    reads: Limiter,
+    writes: Limiter,
+}
+
+async fn rate_limit(State(l): State<Arc<Limits>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
+    let limiter = if req.method() == axum::http::Method::POST { &l.writes } else { &l.reads };
+    if !limiter.allow(peer.ip()) {
+        return err(StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded; slow down");
+    }
+    next.run(req).await
+}
+
 pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
+    // Per client IP: 20 submissions/s (burst 100) and 200 reads/s (burst 400).
+    let limits = Arc::new(Limits { reads: Limiter::new(200.0, 400.0), writes: Limiter::new(20.0, 100.0) });
     let app = Router::new()
         .route("/status", get(status))
         .route("/block/{height}", get(block))
@@ -140,11 +190,26 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
         .route("/validators", get(validators))
         .route("/genesis", get(genesis))
         .route("/tx", post(submit))
-        .with_state(shared);
+        .with_state(shared)
+        .layer(middleware::from_fn_with_state(limits, rate_limit));
     let listener = tokio::net::TcpListener::bind(&addr).await.map_err(|e| format!("rpc bind {addr}: {e}"))?;
     tracing::info!(%addr, "rpc listening");
     tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
+        let _ = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await;
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_bucket_limits_bursts_per_ip() {
+        let l = Limiter::new(1.0, 3.0);
+        let (a, b): (IpAddr, IpAddr) = ("10.0.0.1".parse().unwrap(), "10.0.0.2".parse().unwrap());
+        assert!((0..3).all(|_| l.allow(a)), "burst allowed");
+        assert!(!l.allow(a), "then limited");
+        assert!(l.allow(b), "other clients unaffected");
+    }
 }

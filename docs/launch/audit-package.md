@@ -62,7 +62,7 @@ Prior internal review: `docs/audits/2026-09-24-c1-contracts.md`.
 ## Known limitations (out of scope, or report only)
 
 - The `ml-dsa` crate (0.1.1) is **unaudited** by its authors. We'd like advice on replacing it with an audited implementation.
-- P2P has no encryption or peer authentication yet. A validator-identity handshake is in progress; hybrid post-quantum transport is planned.
+- P2P peers authenticate with an ML-DSA handshake and validators admit only known identities, but the stream isn't encrypted after the handshake; hybrid post-quantum transport is planned. Please review the handshake (`crates/tessarq-node/src/handshake.rs`).
 - No staking or slashing yet: the Mainnet Beta runs a fixed, identified validator set.
 - Validator key seeds are stored in plaintext files; a keystore or remote signer is planned.
 

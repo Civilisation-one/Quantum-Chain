@@ -57,6 +57,7 @@ string**, so signatures for one message type can't be replayed as another (`cryp
 | `tessarq/depin/enroll/v1` | node key | borsh(`EnrollmentPayload { chain_id, operator, node_id, resource, capability }`) |
 | `tessarq/depin/event/v1` | node key | borsh(chain ID, `ContributionEvent`) |
 | `tessarq/depin/heartbeat/v1` | node key | borsh(`HeartbeatPayload`) |
+| `tessarq/p2p/handshake/v1` | any node | borsh(chain ID, genesis hash, own nonce, peer's nonce, own public key) |
 
 Every signed payload includes the **chain ID** (directly or through the transaction), so nothing
 signed for `tessarq-local` is valid on any other chain.

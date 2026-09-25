@@ -376,6 +376,19 @@ fn mempool_refuses_transactions_that_would_fail() {
     assert_eq!(block.txs.len(), 2, "everything admitted is includable");
 }
 
+#[test]
+fn one_sender_cannot_crowd_the_mempool() {
+    use tessarq_core::chain::MAX_PENDING_PER_SENDER;
+    let mut c = Chain::new(genesis(4), validator_key(0).address()).unwrap();
+    c.now_ms = T;
+    let pay = |nonce| tx(&user_key(0), nonce, TxPayload::Transfer { to: user_key(1).address(), amount: 1 });
+    for n in 0..MAX_PENDING_PER_SENDER as u64 {
+        c.submit_tx(pay(n)).unwrap();
+    }
+    assert_eq!(c.submit_tx(pay(MAX_PENDING_PER_SENDER as u64)), Err(TxError::Rejected("too many pending transactions from this sender")));
+    c.submit_tx(tx(&user_key(1), 0, TxPayload::Transfer { to: user_key(0).address(), amount: 1 })).expect("other senders unaffected");
+}
+
 // ------------------------------------------------------------------ block-level adversarial
 
 #[test]

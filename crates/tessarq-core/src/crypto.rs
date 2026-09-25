@@ -20,6 +20,7 @@ pub mod ctx {
     pub const ENROLL: &[u8] = b"tessarq/depin/enroll/v1";
     pub const EVENT: &[u8] = b"tessarq/depin/event/v1";
     pub const HEARTBEAT: &[u8] = b"tessarq/depin/heartbeat/v1";
+    pub const P2P_HANDSHAKE: &[u8] = b"tessarq/p2p/handshake/v1";
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, BorshSerialize, BorshDeserialize)]
@@ -116,6 +117,13 @@ pub fn hash(domain: &[u8], data: &[u8]) -> Hash32 {
 /// Hash of a value's canonical borsh encoding.
 pub fn hash_borsh<T: BorshSerialize>(domain: &[u8], value: &T) -> Hash32 {
     hash(domain, &borsh::to_vec(value).expect("borsh encoding into Vec cannot fail"))
+}
+
+/// Bytes from the operating system's secure random source.
+pub fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut b = [0u8; N];
+    getrandom::fill(&mut b).expect("operating system RNG unavailable");
+    b
 }
 
 pub fn address_of(pk: &PublicKey) -> Address {

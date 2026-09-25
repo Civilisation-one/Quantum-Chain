@@ -14,6 +14,8 @@ use crate::state::{contribution_key, contribution_leaf, state_root_from, Contrib
 use crate::types::{commit_hash, tx_root, Block, BlockHeader, SignedTx};
 
 pub const MAX_MEMPOOL: usize = 10_000;
+/// One account can't crowd out everyone else.
+pub const MAX_PENDING_PER_SENDER: usize = 64;
 
 /// Highest protocol version this build implements. Raise it in the release that implements a
 /// new version's rules; the chain switches only when a validator quorum schedules the upgrade.
@@ -114,6 +116,10 @@ impl Chain {
         if self.mempool.len() >= MAX_MEMPOOL {
             return Err(TxError::Rejected("mempool full"));
         }
+        let sender = tx.tx.sender();
+        if self.mempool.iter().filter(|p| p.sender == sender).count() >= MAX_PENDING_PER_SENDER {
+            return Err(TxError::Rejected("too many pending transactions from this sender"));
+        }
         if tx.tx.chain_id != self.state.chain_id {
             return Err(TxError::ChainId);
         }
@@ -122,7 +128,7 @@ impl Chain {
         }
         let (height, time_ms) = self.next_block_slot();
         self.pending_state().apply_tx(&tx, time_ms, height)?; // atomic: unchanged on Err
-        self.mempool.push(Pooled { hash, sender: tx.tx.sender(), tx });
+        self.mempool.push(Pooled { hash, sender, tx });
         Ok(hash)
     }
 

@@ -151,7 +151,7 @@ Built by Claude, **in this order** (each depends on or de-risks the next), revie
 | 1 | **T1 Upgrades** ✅ done (see below) | `protocol_version` in the header; height-scheduled activation; clean halt on an unknown version | Review; run the upgrade drill on two machines | Multi-process drill: an old binary halts at the upgrade height; the new one continues |
 | 2 | **T3 State performance** (phases A and B ✅; snapshots remain) | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | Review the differential-test results | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
 | 3 | **T2 Tokenomics** ✅ (placeholder recipients) | Genesis allocations and vesting locks; fee split 30/13/57 with quadratic burn; 850M floor; DePIN rewards paid from the pool; `Σ balances + pools = supply` invariant | Final allocation addresses; confirm the fee table | Invariant tests on every block of a randomised sweep; the fee table from TOKENOMICS.md reproduced exactly |
-| 4 | **T4 Network hardening** | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Review the handshake design | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
+| 4 | **T4 Network hardening** (first slice ✅) | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Review the handshake design | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
 | 5 | **T5 Bandwidth** | Compact block propagation (proposals carry tx hashes; peers fill them from their mempools), or ship with 100 tx/block | — | Proposer upload per block below 10% of its full size on a warm mempool |
 | 6 | **T6 DePIN first slice** | Developer 8's 8.01–8.10: node classes, public audit projection, heartbeat receipt proofs, `tessarq-agent` heartbeat loop with restart recovery | Confirm the node classes (centre / country / member / observer); run one physical node | See [team/developer-8.md](team/developer-8.md) |
 | 7 | **T7 Key custody** | Encrypted validator keystore or remote-signer protocol; operator key kept off the device | Choose keystore vs remote signer; hold the keys | No plaintext seeds on validator hosts |
@@ -181,6 +181,13 @@ pools and reserves; fees split per block (30/13/57, quadratic burn to the 850M f
 3%); DePIN rewards from the pool. Tested by a reproduction of the TOKENOMICS.md table and
 randomized supply-conservation checks, and verified live. Still open: final recipient addresses,
 validator emissions, burn-and-release, fee market.
+
+**T4 status (2026-09-25): first slice done.** Authenticated handshake (ML-DSA over fresh
+nonces, context `tessarq/p2p/handshake/v1`), `validators_only` peer policy with `trusted_peers`,
+`node_id@host:port` identity pinning, handshake deadline, per-connection rate budget, per-IP RPC
+rate limits, a 64-per-sender mempool cap, and byte-bounded sync replies (fixes batches that could
+exceed the frame limit). Tested by unit tests and a 6-process admission test. Remaining: misbehaviour
+scoring and bans, fee-priority eviction; transport encryption is track B.
 
 #### Sprint 2: public testnet (weeks 6–10)
 

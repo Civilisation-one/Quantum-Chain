@@ -33,7 +33,7 @@ The upstream ThinLine and HMCP repositories were not reachable when this was wri
 | Economics separate from evidence | `reward_per_unit` is a genesis parameter (can be 0); paid from the rewards pool only after acceptance (never minted); capped per event |
 | "Receipt ≠ proof of physical delivery" | Kept. A receipt proves that validators with more than 2/3 of voting power attested, and with which label. It doesn't prove the physical claim itself. |
 | SQLite single-verifier replay state (MVP limitation 2) | Replaced by BFT-replicated state: every validator re-executes every block |
-| No networking, TLS, rate limiting (MVP limitation 7) | Networking exists (§5). TLS, peer authentication and rate limiting are still open (§8). |
+| No networking, TLS, rate limiting (MVP limitation 7) | Networking with authenticated peers and rate limits exists (§5). Transport encryption is still open (§8). |
 
 ## 3. Transactions
 
@@ -81,8 +81,9 @@ Block validity is checked by every replica. The header must extend the parent, t
 
 ## 5. Node
 
-- **P2P:** TCP with length-prefixed borsh frames. A `Hello` handshake checks the chain ID and genesis hash. The node dials every configured peer and reconnects when a connection drops.
-- **Sync:** `Status` heartbeats trigger batched `SyncRequest`s of 50 blocks; the engine verifies each block's certificate before applying it.
+- **P2P:** TCP with length-prefixed borsh frames. **Authenticated handshake:** both sides exchange a fresh random nonce and public key, check chain ID, genesis hash and P2P version, then each signs `(chain_id, genesis_hash, own nonce, peer nonce, own key)` under `tessarq/p2p/handshake/v1`. Signing the peer's fresh nonce proves live key possession, so recorded handshakes can't be replayed. The default `validators_only` policy admits only validators and configured `trusted_peers`; peers written `node_id@host:port` must prove that identity. Each connection is limited to 20,000 messages and 64 MiB per second, and must finish the handshake within 10 s. The node dials every configured peer and reconnects when a connection drops.
+- **Abuse limits:** the RPC rate-limits per client IP (HTTP 429); the mempool caps each sender at 64 pending transactions.
+- **Sync:** `Status` heartbeats trigger batched `SyncRequest`s of up to 50 blocks and 8 MiB per reply (so a batch always fits in one frame); the node keeps requesting until a reply is empty. The engine verifies each block's certificate before applying it.
 - **Persistence:** `blocks.log` is append-only and fsynced. At startup **every block is re-verified** (certificate plus re-execution), and a torn trailing record is truncated.
 - **RPC:** JSON over HTTP (see README).
 
@@ -99,7 +100,7 @@ Where it fits: once Tessarq periodically **anchors checkpoint hashes** (height, 
 ## 8. Not yet done (honest scope)
 
 - **Static validator set.** It comes from genesis; there is no staking, slashing or validator rotation yet. Equivocation evidence is detected but not yet punished.
-- **P2P security.** No transport encryption or peer authentication (peers are checked only for chain ID and genesis), no rate limiting, no DoS hardening. Don't expose nodes to untrusted networks.
+- **P2P security.** Peers are authenticated and rate-limited, but the stream is not encrypted or integrity-protected after the handshake (hybrid post-quantum transport is track B). Consensus messages are individually signed, so this exposes privacy and availability, not safety. Run validators on a private network.
 - **State and sync scale.** State is kept in memory (the state root is maintained incrementally in a sparse Merkle tree), and there are no state snapshots yet. Sync replays full history.
 - **Unaudited cryptography.** The `ml-dsa` crate is unaudited, per its own README. Key files store the 32-byte seed in plaintext; use an HSM or KMS in production.
 - **No physical-node pilot yet.** DePIN M1/M3 still require an independently operated physical node to complete the lifecycle. Class-specific evidence evaluators (compute, storage and network proofs) are still to be designed.

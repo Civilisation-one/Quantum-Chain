@@ -43,7 +43,7 @@ RPC endpoints: `GET /status /block/{h} /account/{addr} /node/{id} /contribution/
 ## Validation
 
 ```sh
-cargo test --workspace          # 50 tests
+cargo test --workspace          # 56 tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
@@ -55,7 +55,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 | `economics` (4 tests + 5 unit tests) | Genesis must allocate exactly 1B TSRQ; the per-block fee split reproduces the TOKENOMICS.md table and sums exactly; only certificate signers share validator fees; vesting blocks spending until it unlocks; keyless protocol accounts; the randomized test also checks supply conservation and that supply never rises or crosses the floor |
 | `depin_lifecycle` (11 tests) | Quarantine → attestation quorum → acceptance and reward; rejection by more than 1/3; receipt proof verifies and forged, under-quorum or foreign-validator-set proofs fail; replay, forgery, stale and future events, wrong key, wrong resource class, revocation, non-validator and duplicate attestations, experiment self-certification; tampered blocks and certificates rejected |
 | `upgrades` (5 tests) | Validator-quorum upgrade scheduling and cancellation; activation at the exact height; header version enforcement; simulated networks where an old binary halts at the boundary, and where too few validators upgrade and the chain halts rather than forks |
-| `e2e_testnet` (2 tests) | 4 real `tessarq` processes over TCP: finality and agreement, the full DePIN flow via the CLI, light-client receipt check, one node killed (the others continue), restart (log re-verified, catch-up sync, identical hashes). Upgrade drill: an on-chain scheduled upgrade, the old binary exits cleanly at the boundary and rejoins after "upgrading" |
+| `tessarq-node` unit tests (4) | Handshake signatures bind both nonces, chain, genesis, key and context; peer policy and identity pinning; per-IP rate limiter |
+| `e2e_testnet` (3 tests) | 4 real `tessarq` processes over TCP: finality and agreement, the full DePIN flow via the CLI, light-client receipt check, one node killed (the others continue), restart (log re-verified, catch-up sync, identical hashes). Upgrade drill: an on-chain scheduled upgrade, the old binary exits cleanly at the boundary and rejoins after "upgrading". Peer admission: a trusted full node syncs, a stranger with a valid key gets no blocks, a wrongly pinned peer is refused |
 
 ## EVM contracts
 

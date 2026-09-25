@@ -88,7 +88,8 @@ signatures are lowercase hex strings.
 | `POST /tx` | Submits a signed transaction (JSON `SignedTx`). Returns `{"hash": ...}` if it passed a test run and is queued, or HTTP 400 with the reason if it would fail. |
 
 Errors come back as `{"error": "..."}` with HTTP 400 (bad input or a rejected transaction), 404
-(not found) or 503 (node shutting down).
+(not found), 429 (rate limit: per client IP, 20 submissions/s and 200 reads/s, with bursts) or 503
+(node shutting down).
 
 ### What `POST /tx` checks
 

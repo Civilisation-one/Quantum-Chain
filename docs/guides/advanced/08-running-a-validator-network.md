@@ -5,9 +5,10 @@
 This guide covers what `tessarq testnet` does for you, how to set up a network across several
 machines, and how to keep it healthy.
 
-> **Read first.** Tessarq `0.2.0-dev` has **no transport encryption, no peer authentication and no
-> rate limiting** on P2P or RPC. Run it only on networks you trust (a private LAN, a VPN, or a
-> WireGuard mesh) and never expose ports directly to the internet. See [guide 12](../expert/12-security-and-threat-model.md).
+> **Read first.** Peers **authenticate** (every node proves its ML-DSA identity, and validators
+> admit only validators and trusted peers) and there are rate limits, but the P2P stream is **not
+> encrypted** after the handshake. Run validators on a private network (a VPN or a WireGuard mesh)
+> and never expose ports directly to the internet. See [guide 12](../expert/12-security-and-threat-model.md).
 
 ## The node config
 
@@ -19,17 +20,21 @@ machines, and how to keep it healthy.
   "data_dir": "data",
   "p2p_listen": "127.0.0.1:26650",
   "rpc_listen": "127.0.0.1:8650",
-  "peers": ["127.0.0.1:26651", "127.0.0.1:26652", "127.0.0.1:26653"],
-  "timeouts": { "propose_ms": 2000, "prevote_ms": 500, "precommit_ms": 500, "round_delta_ms": 500, "commit_ms": 500 }
+  "peers": ["8f3c…a1@127.0.0.1:26651", "2b90…77@127.0.0.1:26652", "d41e…0c@127.0.0.1:26653"],
+  "timeouts": { "propose_ms": 2000, "prevote_ms": 500, "precommit_ms": 500, "round_delta_ms": 500, "commit_ms": 500 },
+  "peer_policy": "validators_only",
+  "trusted_peers": []
 }
 ```
 
 | Field | Notes |
 |---|---|
-| `key_file` | The validator's key. **Leave it out to run a non-voting full node** that verifies everything but doesn't vote. |
+| `key_file` | The node's identity key. A key in the validator set makes it a validator; any other key makes it a non-voting full node that verifies everything. Without a key the node can't authenticate, and validators will refuse it. |
 | `genesis_file` | Must be byte-identical on every node. The P2P handshake rejects peers with a different genesis hash or chain ID. |
 | `data_dir` | Holds `blocks.log`. Relative paths resolve against the config file's folder. |
-| `p2p_listen` / `peers` | The node listens on one address and dials every peer, reconnecting if a connection drops. Listing each peer on every node (a full mesh) is simplest. |
+| `p2p_listen` / `peers` | The node listens on one address and dials every peer, reconnecting if a connection drops. Write peers as `node_id@host:port`: the connection is refused unless the peer proves that identity (a plain `host:port` skips the pin). Listing each peer on every node (a full mesh) is simplest. |
+| `peer_policy` | `validators_only` (default): accept only peers that authenticate as a validator or a `trusted_peers` entry. `open`: accept anyone; only for public full nodes, never validators. |
+| `trusted_peers` | Addresses of non-validator nodes you run (e.g. RPC full nodes) that validators should admit. |
 | `rpc_listen` | Keep this on `127.0.0.1` unless something in front of it (a reverse proxy with auth) protects it. |
 | `timeouts` | Consensus step timeouts. Optional; if omitted, the defaults are 3000 / 1000 / 1000 / 500 / 1000 ms. |
 
@@ -48,7 +53,7 @@ machines, and how to keep it healthy.
    - review `params` (see [guide 5](../intermediate/05-cli-and-rpc-reference.md#default-chain-parameters))
    - leave `genesis_time_ms` as generated, or set it to any time **in the past**. The first block's timestamp must be later than it. A future value makes early blocks look like they come from the future, and validators refuse them until their clocks catch up.
 3. **Distribute `genesis.json`** and have every operator check its hash matches (`sha256sum genesis.json`, or compare `genesis_hash` from `tessarq get status` once running).
-4. **Each operator writes a `config.json`** with their real listen addresses and the other validators' P2P addresses.
+4. **Each operator writes a `config.json`** with their real listen addresses and the other validators' peers as `node_id@host:port` (the node IDs are the validator addresses in genesis).
 5. **Start the validators.** Blocks are produced once validators with **more than 2/3 of the power** are online and connected.
 
 Delete the throwaway keys that `tessarq testnet` generated. Never use them for a real network.
@@ -96,6 +101,14 @@ upgrade**:
 If fewer than 2/3 of validators run the new release at the activation height, the chain **halts
 at the boundary** until enough have upgraded: it never forks. Watch `scheduled_upgrade` and
 `supported_protocol_version` on every validator in the days before an upgrade.
+
+## Public RPC nodes
+
+Keep validators' RPC on `127.0.0.1`. To serve the public, run separate **full nodes**: give each
+its own key (`tessarq keygen`), add its address to every validator's `trusted_peers`, and point
+its `peers` at the validators. The RPC limits each client IP to 20 transaction submissions/s
+(burst 100) and 200 reads/s (burst 400), answering HTTP 429 beyond that. Put a reverse proxy in
+front for TLS.
 
 ## Monitoring
 

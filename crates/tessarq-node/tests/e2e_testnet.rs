@@ -286,3 +286,62 @@ fn upgrade_drill_old_binary_halts_new_binary_continues() {
     drop(net);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Peer authentication: validators admit only validators and their configured trusted peers.
+/// A trusted full node syncs; a stranger with a valid key and the right genesis gets nothing; a
+/// peer pinned to the wrong identity is refused.
+#[test]
+fn only_authenticated_validators_and_trusted_peers_are_admitted() {
+    let pid = std::process::id() as u16;
+    // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
+    let (p2p_base, rpc_base) = (44000 + (pid % 400) * 6, 18000 + (pid % 330) * 6);
+    let dir = std::env::temp_dir().join(format!("tessarq-peers-{pid}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    cli(
+        &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
+        Path::new("."),
+    );
+    let read = |p: &Path| -> Value { serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap() };
+    let addr_of = |p: &Path| read(p)["address"].as_str().unwrap().to_string();
+    let validators: Vec<String> = (0..4).map(|i| addr_of(&dir.join(format!("node{i}/key.json")))).collect();
+
+    // Two extra identities: a full node the validators trust, and a stranger.
+    for (i, name) in [(4, "trusted"), (5, "stranger")] {
+        let nd = dir.join(format!("node{i}"));
+        std::fs::create_dir_all(&nd).unwrap();
+        cli(&["keygen", "--out", nd.join("key.json").to_str().unwrap()], &dir);
+        let mut peers: Vec<String> = (0..4).map(|j| format!("{}@127.0.0.1:{}", validators[j], p2p_base as usize + j)).collect();
+        if name == "trusted" {
+            // Pin validator 0's address to validator 1's identity: that connection must be refused.
+            peers[0] = format!("{}@127.0.0.1:{}", validators[1], p2p_base);
+        }
+        let cfg = serde_json::json!({
+            "name": name, "key_file": "key.json", "genesis_file": "../genesis.json", "data_dir": "data",
+            "p2p_listen": format!("127.0.0.1:{}", p2p_base as usize + i), "rpc_listen": format!("127.0.0.1:{}", rpc_base as usize + i),
+            "peers": peers,
+        });
+        std::fs::write(nd.join("config.json"), serde_json::to_string_pretty(&cfg).unwrap()).unwrap();
+    }
+    let trusted = addr_of(&dir.join("node4/key.json"));
+    for i in 0..4 {
+        let p = dir.join(format!("node{i}/config.json"));
+        let mut cfg = read(&p);
+        cfg["trusted_peers"] = serde_json::json!([trusted]);
+        std::fs::write(&p, serde_json::to_string_pretty(&cfg).unwrap()).unwrap();
+    }
+
+    let mut net = Net { dir: dir.clone(), rpc_base, procs: (0..6).map(|_| None).collect() };
+    for i in 0..6 {
+        net.start(i);
+    }
+    net.wait("validators past height 5", 90, || (0..4).all(|i| net.height(i) >= 5));
+    net.wait("trusted full node syncs", 60, || net.height(4) >= 5);
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(net.height(5), 0, "the stranger must not receive a single block");
+
+    let log = |i: usize| std::fs::read_to_string(net.log_path(i)).unwrap_or_default();
+    assert!((0..4).any(|i| log(i).contains("is not a validator or trusted peer")), "validators must log the refusal");
+    assert!(log(4).contains(&format!("expected {}", validators[1])), "the wrong pin must be refused: {}", log(4));
+    drop(net);
+    let _ = std::fs::remove_dir_all(&dir);
+}
