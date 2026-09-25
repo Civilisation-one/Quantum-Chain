@@ -3,7 +3,10 @@
 //! re-execution on every replica.
 
 mod common;
-use common::Sim;
+use common::{genesis, user_key, validator_key, Sim, CHAIN_ID};
+
+use tessarq_core::chain::Chain;
+use tessarq_core::consensus::Proposal;
 
 #[test]
 fn four_validators_finalize_and_agree() {
@@ -34,6 +37,46 @@ fn tolerates_one_crashed_validator() {
     assert!(sim.run_until(300_000, |s| s.min_height(false) >= 8), "3 of 4 must keep finalising");
     sim.assert_no_fork();
     assert_eq!(sim.nodes[2].chain.height(), 0);
+}
+
+/// Regression: proposer slots used to be contiguous per validator and advance by one per round,
+/// so a crashed validator stayed "proposer" for up to `power` consecutive rounds, and the number of
+/// wasted rounds grew by one every height. With one of four equal validators down, a round should
+/// fail about a quarter of the time, not for a whole run of rounds.
+#[test]
+fn a_crashed_validator_costs_few_rounds() {
+    let mut sim = Sim::new(4, 5);
+    sim.offline.insert(3);
+    sim.start();
+    assert!(sim.run_until(1_200_000, |s| s.min_height(false) >= 40), "3 of 4 must keep finalising");
+    sim.assert_no_fork();
+    let rounds: Vec<u32> = (1..=40).map(|h| sim.nodes[0].chain.block(h).unwrap().cert.round).collect();
+    let (max, total) = (*rounds.iter().max().unwrap(), rounds.iter().sum::<u32>());
+    // Expected wasted rounds ≈ 40 × (1/4)/(3/4) ≈ 13; a run of ≥4 dead proposers is rare.
+    assert!(max <= 4 && total <= 30, "commit rounds per height: {rounds:?}");
+}
+
+/// Regression: Tendermint re-proposes the earlier round's *valid* block unchanged, so a
+/// re-proposal's header names the validator who built it, not the current proposer. Rejecting
+/// that made every locked validator's re-proposal invalid and stalled heights under a Byzantine
+/// proposer (randomized sweep, seed 2).
+#[test]
+fn re_proposals_may_carry_another_validators_block() {
+    let g = genesis(4);
+    let vset = g.validator_set().unwrap();
+    let height = 1;
+    let (builder, round) = (0..4).flat_map(|b| (1..50u32).map(move |r| (b, r))).find(|&(b, r)| vset.proposer(height, r) != validator_key(b).address()).unwrap();
+    let proposer_idx = (0..4).find(|&i| validator_key(i).address() == vset.proposer(height, round)).unwrap();
+    let mut chain = Chain::new(g.clone(), validator_key(builder).address()).unwrap();
+    let block = chain.build(height, None);
+    let key = validator_key(proposer_idx);
+
+    assert!(Proposal::new(&key, CHAIN_ID, height, round, Some(0), block.clone()).verify(CHAIN_ID, &vset), "valid-block re-proposal");
+    assert!(!Proposal::new(&key, CHAIN_ID, height, round, None, block.clone()).verify(CHAIN_ID, &vset), "a fresh block must be the proposer's own");
+    let mut outsider = Chain::new(g, user_key(0).address()).unwrap();
+    let foreign = outsider.build(height, None);
+    assert!(!Proposal::new(&key, CHAIN_ID, height, round, Some(0), foreign).verify(CHAIN_ID, &vset), "builder must be a validator");
+    assert!(!Proposal::new(&validator_key(builder), CHAIN_ID, height, round, Some(0), block).verify(CHAIN_ID, &vset), "signer must be the round's proposer");
 }
 
 #[test]

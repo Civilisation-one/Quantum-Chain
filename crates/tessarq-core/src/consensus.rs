@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use crate::crypto::{self, address_of, ctx, hash_borsh, Address, Hash32, Keypair, PublicKey, Signature};
+use crate::crypto::{self, address_of, ctx, hash_borsh, hash_parts, Address, Hash32, Keypair, PublicKey, Signature};
 use crate::types::Block;
 
 // ---------------------------------------------------------------- validator set
@@ -62,10 +62,14 @@ impl ValidatorSet {
         self.get(addr).map_or(0, |v| v.power)
     }
 
-    /// Stake-weighted deterministic round robin.
+    /// Stake-weighted proposer, drawn independently for every (height, round) from a hash.
+    /// A crashed validator therefore fails a round with probability equal to its power share.
+    /// (Contiguous slots that advanced by one per round made a crashed validator the proposer
+    /// for up to `power` consecutive rounds, stalling the chain; see `consensus_sim`.)
     pub fn proposer(&self, height: u64, round: u32) -> Address {
         let total = self.total_power();
-        let mut slot = (height.wrapping_mul(7919).wrapping_add(round as u64)) % total;
+        let draw = hash_parts(b"tessarq/proposer/v1", &[&height.to_le_bytes(), &round.to_le_bytes()]);
+        let mut slot = u64::from_le_bytes(draw.0[..8].try_into().unwrap()) % total;
         for v in &self.validators {
             if slot < v.power {
                 return v.address;
@@ -143,7 +147,17 @@ impl Proposal {
         let proposer = vset.proposer(self.height, self.round);
         let Some(v) = vset.get(&proposer) else { return false };
         let h = &self.block.header;
-        if h.height != self.height || h.proposer != proposer || h.chain_id != chain_id {
+        if h.height != self.height || h.chain_id != chain_id {
+            return false;
+        }
+        // A fresh block must be built by this round's proposer. A re-proposal (`pol_round`) carries
+        // the earlier round's valid block unchanged, so its header names whoever built it then;
+        // it can only win prevotes with a >2/3 polka at `pol_round`, which the engine checks.
+        let builder_ok = match self.pol_round {
+            None => h.proposer == proposer,
+            Some(_) => vset.get(&h.proposer).is_some(),
+        };
+        if !builder_ok {
             return false;
         }
         if self.pol_round.is_some_and(|vr| vr >= self.round) {
