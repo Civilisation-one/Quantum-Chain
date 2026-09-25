@@ -208,7 +208,7 @@ status Accepted, label Some(ReproducedResult), reward 200, attestations 3
 ```
 
 This checks that more than 2/3 of the *genesis* validators signed the block, and that the
-contribution record is included in that block's state root (a Merkle proof). Change one byte of
+contribution record is included in that block's state root (a sparse-Merkle inclusion proof). Change one byte of
 the record and verification fails.
 
 Remember what it proves: that the validators **reviewed and accepted** the claim, not that the

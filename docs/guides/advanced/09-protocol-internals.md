@@ -107,8 +107,8 @@ covers anything that became invalid after admission, e.g. a heartbeat that went 
 transactions pay no fee.
 
 Cost: one state copy per block for building and one for the pending state, instead of one per
-transaction. The full state-root recomputation (O(state) per block) is the remaining scaling item
-(launch track T3, phase B).
+transaction. The state root is maintained incrementally (next section), so nothing per block is
+O(state) except that copy.
 
 ## State and the state root
 
@@ -118,20 +118,31 @@ State { chain_id, height, last_block_hash, last_time_ms, params, validators,
         protocol_version, scheduled_upgrade, upgrade_signals }
 ```
 
-The state root is a Merkle root over tagged leaves, in this fixed order (`state.rs::leaves`):
+The state root combines a small **metadata leaf** with the root of a **sparse Merkle tree**
+(`smt.rs`) holding every entry of the four maps:
 
 ```
-[ meta(chain_id, height, last_time_ms, params, validators, total_supply, burned,
-        protocol_version, scheduled_upgrade, upgrade_signals) ]                         tag 0
-[ each account,      sorted by address ]                                            tag 1
-[ each node record,  sorted by node_id ]                                            tag 2
-[ each contribution, sorted by event_id ]                                           tag 3
-[ each experiment,   sorted by id ]                                                 tag 4
-leaf = SHA3 with domain tessarq/merkle/leaf over borsh((tag, key, value))
+state_root = SHA3("tessarq/state-root/v1", meta_leaf, tree_root)
+
+meta_leaf  = leaf(tag 0, "meta", (chain_id, height, last_time_ms, params, validators,
+                                   total_supply, burned, protocol_version,
+                                   scheduled_upgrade, upgrade_signals))
+
+tree entry for (tag, key, value), tag 1 account · 2 node · 3 contribution · 4 experiment:
+   position = SHA3("tessarq/state-key/v1", tag, key)                  256-bit path
+   value    = leaf(tag, key, value) = SHA3("tessarq/merkle/leaf", borsh((tag, key, value)))
+   leaf node   = SHA3("tessarq/smt/leaf/v1", position, value)
+   branch node = SHA3("tessarq/smt/node/v1", left, right)            empty subtree = 0x00…00
 ```
 
-`last_block_hash` isn't in the root, because a header can't commit to its own hash. The whole
-root is recomputed every block: simple and obviously correct, but O(state) per block.
+The tree is **canonical**: a subtree with one entry is that entry's leaf node (no chain of
+single-child branches above it), so the root depends only on the contents, never on the order of
+updates. The maps record which keys each transaction writes, and `apply_tx` rehashes just those
+paths (~log2(n) hashes each), so `state_root()` costs O(1). Tree nodes are shared (`Arc`), so
+copying the state doesn't copy the tree. A randomized test rebuilds the tree from scratch
+throughout thousands of mixed transactions and requires identical roots.
+
+`last_block_hash` isn't in the root, because a header can't commit to its own hash.
 
 ## Protocol upgrades
 
@@ -195,7 +206,10 @@ per extra round.
 1. The header's chain ID and validator-set hash match the genesis.
 2. `cert` certifies exactly this header (same height and hash).
 3. `cert` holds valid precommit signatures from distinct genesis validators with more than 2/3 of the power.
-4. `record` is included in `header.state_root` (a Merkle proof with tag 3 and key `event_id`).
+4. `record` is included in `header.state_root`: starting from the record's leaf at position
+   `SHA3("tessarq/state-key/v1", 3, event_id)`, fold `proof.siblings` bottom-up (bit *d* of the
+   position says left or right at depth *d*) to get the tree root, then combine it with
+   `proof.meta_leaf` to reproduce the state root.
 
 The proof is built against the **latest** finalised block, so the record's state (for example
 `accepted`) is the current one. Because the validator set is fixed, genesis alone is enough to

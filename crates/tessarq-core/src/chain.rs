@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::consensus::{BlockApp, CommitCertificate, ValidatorSet};
 use crate::crypto::{Address, Hash32};
 use crate::genesis::Genesis;
-use crate::merkle::{self, MerkleProof};
-use crate::state::{contribution_leaf, ContributionRecord, State, TxError};
+use crate::smt;
+use crate::state::{contribution_key, contribution_leaf, state_root_from, ContributionRecord, State, StateProof, TxError};
 use crate::types::{commit_hash, tx_root, Block, BlockHeader, SignedTx};
 
 pub const MAX_MEMPOOL: usize = 10_000;
@@ -296,7 +296,7 @@ pub struct ReceiptProof {
     pub header: BlockHeader,
     pub cert: CommitCertificate,
     pub record: ContributionRecord,
-    pub proof: MerkleProof,
+    pub proof: StateProof,
 }
 
 impl ReceiptProof {
@@ -312,7 +312,8 @@ impl ReceiptProof {
             return Err("certificate does not certify this header".into());
         }
         self.cert.verify(&genesis.chain_id, &vset).map_err(|e| e.to_string())?;
-        if !merkle::verify(&self.header.state_root, &contribution_leaf(&self.record), &self.proof) {
+        let tree_root = smt::root_from_proof(&contribution_key(&self.record.event_id), &contribution_leaf(&self.record), &self.proof.siblings);
+        if state_root_from(&self.proof.meta_leaf, &tree_root) != self.header.state_root {
             return Err("record is not included in the certified state root".into());
         }
         Ok(())

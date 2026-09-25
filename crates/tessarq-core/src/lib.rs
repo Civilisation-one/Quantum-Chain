@@ -10,6 +10,7 @@ pub mod crypto;
 pub mod genesis;
 pub mod merkle;
 pub mod recogniser;
+pub mod smt;
 pub mod state;
 pub mod thinline;
 pub mod types;

@@ -5,7 +5,7 @@
 //! minted only after a >2/3-power validator quorum accepts a contribution, and the reward
 //! schedule is a genesis parameter that may be zero.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
@@ -13,8 +13,9 @@ use serde::{Deserialize, Serialize};
 use crate::consensus::ValidatorSet;
 use crate::crypto::{self, address_of, ctx, Address, Hash32, PublicKey};
 use crate::genesis::Genesis;
-use crate::merkle::{self, MerkleProof};
+use crate::merkle;
 use crate::recogniser::{self, FieldAssessment};
+use crate::smt::Smt;
 use crate::thinline::{EvidenceLabel, ExperimentRecord};
 use crate::types::{ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, SignedTx, TxPayload, UpgradePlan, Verdict};
 
@@ -181,7 +182,69 @@ pub enum TxError {
 
 use TxError::Rejected;
 
+/// A state map that records which keys were written, so only those leaves are rehashed into the
+/// state tree. Reads go through `Deref`; every write must use the methods below.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tracked<V> {
+    map: BTreeMap<Hash32, V>,
+    dirty: BTreeSet<Hash32>,
+}
+
+impl<V> Default for Tracked<V> {
+    fn default() -> Self {
+        Tracked { map: BTreeMap::new(), dirty: BTreeSet::new() }
+    }
+}
+
+impl<V> std::ops::Deref for Tracked<V> {
+    type Target = BTreeMap<Hash32, V>;
+    fn deref(&self) -> &Self::Target {
+        &self.map
+    }
+}
+
+impl<V> Tracked<V> {
+    pub fn get_mut(&mut self, k: &Hash32) -> Option<&mut V> {
+        let v = self.map.get_mut(k)?;
+        self.dirty.insert(*k);
+        Some(v)
+    }
+
+    pub fn insert(&mut self, k: Hash32, v: V) -> Option<V> {
+        self.dirty.insert(k);
+        self.map.insert(k, v)
+    }
+
+    pub fn entry_or_default(&mut self, k: Hash32) -> &mut V
+    where
+        V: Default,
+    {
+        self.dirty.insert(k);
+        self.map.entry(k).or_default()
+    }
+}
+
+/// Everything a light client needs, besides the header, to recompute a state root from one leaf.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct StateProof {
+    /// Hash of the chain-wide metadata leaf (height, time, params, validators, supply, upgrades).
+    pub meta_leaf: Hash32,
+    /// Sibling hashes from the state tree's root down to the leaf.
+    pub siblings: Vec<Hash32>,
+}
+
+/// State root = H(meta leaf, root of the sparse Merkle tree over accounts, nodes, contributions
+/// and experiments).
+pub fn state_root_from(meta_leaf: &Hash32, tree_root: &Hash32) -> Hash32 {
+    crypto::hash_parts(b"tessarq/state-root/v1", &[&meta_leaf.0, &tree_root.0])
+}
+
+/// Position of a state entry in the tree.
+pub fn tree_key(tag: u8, key: &Hash32) -> Hash32 {
+    crypto::hash_parts(b"tessarq/state-key/v1", &[&[tag], &key.0])
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct State {
     pub chain_id: String,
     pub height: u64,
@@ -189,10 +252,10 @@ pub struct State {
     pub last_time_ms: u64,
     pub params: ChainParams,
     pub validators: ValidatorSet,
-    pub accounts: BTreeMap<Address, Account>,
-    pub nodes: BTreeMap<Address, NodeRecord>,
-    pub contributions: BTreeMap<Hash32, ContributionRecord>,
-    pub experiments: BTreeMap<Hash32, ExperimentEntry>,
+    pub accounts: Tracked<Account>,
+    pub nodes: Tracked<NodeRecord>,
+    pub contributions: Tracked<ContributionRecord>,
+    pub experiments: Tracked<ExperimentEntry>,
     pub total_supply: u64,
     pub burned: u64,
     /// Protocol version in force for the current block.
@@ -201,6 +264,8 @@ pub struct State {
     pub scheduled_upgrade: Option<UpgradePlan>,
     /// Each validator's current upgrade signal: `Some(plan)` to schedule, `None` to cancel.
     pub upgrade_signals: BTreeMap<Address, Option<UpgradePlan>>,
+    /// Authenticated index of the four entry maps, kept in step after every transaction.
+    tree: Smt,
 }
 
 const TAG_META: u8 = 0;
@@ -217,15 +282,21 @@ pub fn contribution_leaf(record: &ContributionRecord) -> Hash32 {
     state_leaf(TAG_CONTRIBUTION, &record.event_id.0, record)
 }
 
+/// Tree position of a contribution record.
+pub fn contribution_key(event_id: &Hash32) -> Hash32 {
+    tree_key(TAG_CONTRIBUTION, event_id)
+}
+
 impl State {
     pub fn from_genesis(g: &Genesis) -> Result<State, String> {
         let validators = g.validator_set()?;
-        let mut accounts = BTreeMap::new();
+        let mut accounts = Tracked::default();
         let mut total_supply = 0u64;
         for a in &g.accounts {
             total_supply = total_supply.checked_add(a.balance).ok_or("genesis supply overflow")?;
-            accounts.entry(a.address).or_insert_with(Account::default).balance += a.balance;
+            accounts.map.entry(a.address).or_insert_with(Account::default).balance += a.balance;
         }
+        let tree = Smt::from_entries(accounts.iter().map(|(k, v)| (tree_key(TAG_ACCOUNT, k), state_leaf(TAG_ACCOUNT, &k.0, v))).collect());
         Ok(State {
             chain_id: g.chain_id.clone(),
             height: 0,
@@ -234,14 +305,15 @@ impl State {
             params: g.params.clone(),
             validators,
             accounts,
-            nodes: BTreeMap::new(),
-            contributions: BTreeMap::new(),
-            experiments: BTreeMap::new(),
+            nodes: Tracked::default(),
+            contributions: Tracked::default(),
+            experiments: Tracked::default(),
             total_supply,
             burned: 0,
             protocol_version: GENESIS_PROTOCOL_VERSION,
             scheduled_upgrade: None,
             upgrade_signals: BTreeMap::new(),
+            tree,
         })
     }
 
@@ -271,29 +343,52 @@ impl State {
         Ok(())
     }
 
-    fn leaves(&self) -> Vec<Hash32> {
+    fn meta_leaf(&self) -> Hash32 {
         // last_block_hash is excluded: a header cannot commit to its own hash.
         let meta = (
             (&self.chain_id, self.height, self.last_time_ms, &self.params, &self.validators, self.total_supply, self.burned),
             (self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals),
         );
-        let mut leaves = vec![state_leaf(TAG_META, b"meta", &meta)];
-        leaves.extend(self.accounts.iter().map(|(k, v)| state_leaf(TAG_ACCOUNT, &k.0, v)));
-        leaves.extend(self.nodes.iter().map(|(k, v)| state_leaf(TAG_NODE, &k.0, v)));
-        leaves.extend(self.contributions.values().map(contribution_leaf));
-        leaves.extend(self.experiments.iter().map(|(k, v)| state_leaf(TAG_EXPERIMENT, &k.0, v)));
-        leaves
+        state_leaf(TAG_META, b"meta", &meta)
     }
 
+    /// Rehash the entries written since the last flush into the state tree.
+    fn flush(&mut self) {
+        fn sync<V: BorshSerialize>(tree: &mut Smt, tag: u8, m: &mut Tracked<V>) {
+            for k in std::mem::take(&mut m.dirty) {
+                tree.set(&tree_key(tag, &k), m.map.get(&k).map(|v| state_leaf(tag, &k.0, v)));
+            }
+        }
+        sync(&mut self.tree, TAG_ACCOUNT, &mut self.accounts);
+        sync(&mut self.tree, TAG_NODE, &mut self.nodes);
+        sync(&mut self.tree, TAG_CONTRIBUTION, &mut self.contributions);
+        sync(&mut self.tree, TAG_EXPERIMENT, &mut self.experiments);
+    }
+
+    /// O(1): the tree is kept current after every transaction; only the small metadata leaf is
+    /// hashed here.
     pub fn state_root(&self) -> Hash32 {
-        merkle::root(&self.leaves())
+        debug_assert!(
+            self.accounts.dirty.is_empty() && self.nodes.dirty.is_empty() && self.contributions.dirty.is_empty() && self.experiments.dirty.is_empty(),
+            "state tree not flushed"
+        );
+        state_root_from(&self.meta_leaf(), &self.tree.root())
     }
 
-    pub fn prove_contribution(&self, event_id: &Hash32) -> Option<(ContributionRecord, MerkleProof)> {
+    pub fn prove_contribution(&self, event_id: &Hash32) -> Option<(ContributionRecord, StateProof)> {
         let record = self.contributions.get(event_id)?;
-        let index = 1 + self.accounts.len() + self.nodes.len() + self.contributions.range(..*event_id).count();
-        let proof = merkle::prove(&self.leaves(), index)?;
-        Some((record.clone(), proof))
+        let (_, siblings) = self.tree.prove(&tree_key(TAG_CONTRIBUTION, event_id))?;
+        Some((record.clone(), StateProof { meta_leaf: self.meta_leaf(), siblings }))
+    }
+
+    /// Recompute the root from the maps alone (test and audit use): must equal `state_root`.
+    pub fn state_root_from_scratch(&self) -> Hash32 {
+        let mut entries = Vec::new();
+        entries.extend(self.accounts.iter().map(|(k, v)| (tree_key(TAG_ACCOUNT, k), state_leaf(TAG_ACCOUNT, &k.0, v))));
+        entries.extend(self.nodes.iter().map(|(k, v)| (tree_key(TAG_NODE, k), state_leaf(TAG_NODE, &k.0, v))));
+        entries.extend(self.contributions.iter().map(|(k, v)| (tree_key(TAG_CONTRIBUTION, k), state_leaf(TAG_CONTRIBUTION, &k.0, v))));
+        entries.extend(self.experiments.iter().map(|(k, v)| (tree_key(TAG_EXPERIMENT, k), state_leaf(TAG_EXPERIMENT, &k.0, v))));
+        state_root_from(&self.meta_leaf(), &Smt::from_entries(entries).root())
     }
 
     pub fn account(&self, a: &Address) -> Account {
@@ -305,6 +400,13 @@ impl State {
     /// on copies, so every handler must finish all checks before its first write (tested by
     /// `tests/atomicity.rs`).
     pub fn apply_tx(&mut self, stx: &SignedTx, block_time_ms: u64, height: u64) -> Result<(), TxError> {
+        let r = self.apply_tx_unflushed(stx, block_time_ms, height);
+        // Also on Err: a handler may have touched (not changed) an entry before rejecting.
+        self.flush();
+        r
+    }
+
+    fn apply_tx_unflushed(&mut self, stx: &SignedTx, block_time_ms: u64, height: u64) -> Result<(), TxError> {
         let tx = &stx.tx;
         if tx.chain_id != self.chain_id {
             return Err(TxError::ChainId);
@@ -327,7 +429,7 @@ impl State {
         // before its first mutation, so an Err leaves state untouched.
         let spendable = acct.balance - tx.fee;
         self.apply_payload(sender, spendable, &tx.payload, block_time_ms, height)?;
-        let a = self.accounts.entry(sender).or_default();
+        let a = self.accounts.entry_or_default(sender);
         a.balance -= tx.fee;
         a.nonce += 1;
         self.burned += tx.fee;
@@ -347,8 +449,8 @@ impl State {
                 if *to != sender {
                     // Compute the credit before debiting anyone: apply_tx must never fail mid-write.
                     let credited = self.account(to).balance.checked_add(*amount).ok_or(Rejected("balance overflow"))?;
-                    self.accounts.entry(sender).or_default().balance -= amount;
-                    self.accounts.entry(*to).or_default().balance = credited;
+                    self.accounts.entry_or_default(sender).balance -= amount;
+                    self.accounts.entry_or_default(*to).balance = credited;
                 }
                 Ok(())
             }
@@ -567,7 +669,7 @@ impl State {
             rec.finalized_height = Some(height);
             rec.final_label = rec.attestations.iter().filter(|a| a.verdict == Verdict::Accept).map(|a| a.label).min_by_key(|l| l.strength());
             rec.reward = reward;
-            let op = self.accounts.entry(operator).or_default();
+            let op = self.accounts.entry_or_default(operator);
             op.balance = op.balance.saturating_add(reward);
             self.total_supply = self.total_supply.saturating_add(reward);
         } else if reject >= self.validators.weak_quorum() {

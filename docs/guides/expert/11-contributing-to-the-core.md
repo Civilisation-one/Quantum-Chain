@@ -12,7 +12,8 @@ crates/tessarq-core/src/          consensus-critical, no I/O
   state.rs       ChainParams, State, apply_tx and every payload handler, state root
   chain.rs       Chain: mempool, block build/validate/apply, receipt proofs (BlockApp impl)
   consensus.rs   Tendermint engine: pure state machine driven by messages and timeouts
-  merkle.rs      Merkle tree, proofs
+  smt.rs         sparse Merkle tree behind the state root (canonical, persistent, proofs)
+  merkle.rs      binary Merkle tree over transaction hashes (tx_root)
   genesis.rs     Genesis document → initial State and ValidatorSet
   recogniser.rs  deterministic fixed-point field classifier
   thinline.rs    evidence labels, ExperimentRecord

@@ -9,7 +9,7 @@ uses post-quantum cryptography throughout.
 - **DePIN is the protocol, not an app.** Nodes enroll with both the operator and the node signing. Contributions are signed, sequence-numbered and freshness-checked, and every new one is **quarantined**. It becomes accepted only when validators with more than 2/3 of voting power attest to it. Rewards are minted only on acceptance, so evidence validity and economics stay separate, as the DePIN spec requires.
 - **ThinLine evidence discipline.** Receipts carry ThinLine evidence labels, and the chain keeps the most conservative label the accepting quorum gave. Experiment records `E = (H, M, D, C, P, R, Σ, Π)` are anchored as hash commitments. A submitter can label its own record `preliminary` at most.
 - **Deterministic on-chain assessment.** The rule layer of the `MultiLayerRecogniser` is ported to integer fixed-point math, so every validator computes the same `FieldAssessment` for sensor observations.
-- **Light-client verifiable receipts.** `tessarq verify-receipt` needs only `genesis.json`. It checks the commit certificate and then the Merkle inclusion proof of the receipt in the certified state root.
+- **Light-client verifiable receipts.** `tessarq verify-receipt` needs only `genesis.json`. It checks the commit certificate and then the sparse-Merkle inclusion proof of the receipt in the certified state root.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, trust boundaries and what is and isn't claimed. **New here?** The [guides](docs/guides/README.md) go step by step from beginner to expert.
 
@@ -43,13 +43,13 @@ RPC endpoints: `GET /status /block/{h} /account/{addr} /node/{id} /contribution/
 ## Validation
 
 ```sh
-cargo test --workspace          # 38 tests
+cargo test --workspace          # 41 tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 | Suite | What it proves |
 |---|---|
-| `crypto`, `merkle`, `recogniser` unit tests | ML-DSA sign/verify/tamper/context binding; Merkle proofs for every leaf of 1–39-leaf trees; determinism of the recogniser |
+| `crypto`, `merkle`, `smt`, `recogniser` unit tests | ML-DSA sign/verify/tamper/context binding; Merkle proofs for every leaf of 1–39-leaf trees; sparse Merkle tree history independence over 3,000 random inserts/updates/deletes, proof verification and tamper rejection; determinism of the recogniser |
 | `consensus_sim` (10 tests) | Real engines on a deterministic simulated network with message delays, 10% message loss, a crashed validator, no quorum (no commit), a 2/2 partition (no commit, then heal), catch-up sync, a Byzantine equivocator (no fork, equivocation detected), and an 8-seed randomized adversarial sweep. Every run asserts one block hash per height on every replica.. Regressions: a crashed validator costs few rounds (proposer drawn per round), and re-proposals of another validator's valid block are accepted. |
 | `atomicity` | Randomized property test: thousands of valid and invalid transactions of every type; every rejected one must leave the state bit-identical (block building and admission rely on this) |
 | `depin_lifecycle` (11 tests) | Quarantine → attestation quorum → acceptance and reward; rejection by more than 1/3; receipt proof verifies and forged, under-quorum or foreign-validator-set proofs fail; replay, forgery, stale and future events, wrong key, wrong resource class, revocation, non-validator and duplicate attestations, experiment self-certification; tampered blocks and certificates rejected |
@@ -67,7 +67,7 @@ cd contracts && forge test     # 33 tests incl. fuzz + invariant; security revie
 ## Layout
 
 ```
-crates/tessarq-core   crypto, merkle, types, state machine, consensus engine, chain, recogniser, thinline
+crates/tessarq-core   crypto, merkle, sparse Merkle state tree, types, state machine, consensus engine, chain, recogniser, thinline
 crates/tessarq-node   `tessarq` binary: p2p, RPC, block log, CLI
 contracts/        Solidity (Foundry): D10 registry, wTSRQ, QuantumJobStake
 docs/             architecture, roadmap, tokenomics, contracts

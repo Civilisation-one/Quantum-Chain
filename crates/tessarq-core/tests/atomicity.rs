@@ -1,6 +1,7 @@
 //! Property test for the invariant block building and mempool admission rely on: `apply_tx` is
 //! atomic. A randomized mix of valid and invalid transactions of every type is applied in place,
-//! and every rejected one must leave the state bit-identical.
+//! and every rejected one must leave the state bit-identical. The incrementally maintained state
+//! tree is also checked against a from-scratch rebuild throughout.
 
 mod common;
 use common::*;
@@ -191,7 +192,12 @@ fn every_rejected_transaction_leaves_state_untouched() {
             let tx = g.tx(&s, now);
             let before = s.clone();
             match s.apply_tx(&tx, now, height) {
-                Ok(()) => ok += 1,
+                Ok(()) => {
+                    ok += 1;
+                    if ok % 25 == 0 {
+                        assert_eq!(s.state_root(), s.state_root_from_scratch(), "seed {seed} step {i}: incremental state tree diverged");
+                    }
+                }
                 Err(e) => {
                     assert_eq!(s, before, "seed {seed} step {i}: rejected tx ({e}) modified state: {:?}", tx.tx.payload);
                     rejected += 1;
@@ -202,6 +208,7 @@ fn every_rejected_transaction_leaves_state_untouched() {
                 }
             }
         }
+        assert_eq!(s.state_root(), s.state_root_from_scratch(), "seed {seed}: incremental state tree diverged");
         enrolled += s.nodes.len();
         beats += s.nodes.values().filter(|n| n.heartbeat_sequence > 0).count();
         contributions += s.contributions.len();

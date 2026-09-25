@@ -147,7 +147,7 @@ Built by Claude, **in this order** (each depends on or de-risks the next), revie
 | Order | Track | Deliverable | Owner's part | Done when |
 |---|---|---|---|---|
 | 1 | **T1 Upgrades** ✅ done (see below) | `protocol_version` in the header; height-scheduled activation; clean halt on an unknown version | Review; run the upgrade drill on two machines | Multi-process drill: an old binary halts at the upgrade height; the new one continues |
-| 2 | **T3 State performance** (phase A ✅) | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | Review the differential-test results | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
+| 2 | **T3 State performance** (phases A and B ✅; snapshots remain) | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | Review the differential-test results | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
 | 3 | **T2 Tokenomics** | Genesis allocations and vesting locks; fee split 30/13/57 with quadratic burn; 850M floor; DePIN rewards paid from the pool; `Σ balances + pools = supply` invariant | Final allocation addresses; confirm the fee table | Invariant tests on every block of a randomised sweep; the fee table from TOKENOMICS.md reproduced exactly |
 | 4 | **T4 Network hardening** | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Review the handshake design | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
 | 5 | **T5 Bandwidth** | Compact block propagation (proposals carry tx hashes; peers fill them from their mempools), or ship with 100 tx/block | — | Proposer upload per block below 10% of its full size on a warm mempool |
@@ -165,10 +165,13 @@ instead of forking. Covered by `tests/upgrades.rs` (5 tests) and a 4-process dri
 
 **T3 status (2026-09-25): phase A done.** Block building and admission apply transactions in place
 (atomicity enforced by a randomized property test) instead of copying the state per trial:
-500-tx block build 2.2 s → 208 ms at 100k accounts, 22.5 s → 1.2 s at 1M. **Phase B next:** the
-remaining cost at 1M accounts is recomputing the whole state root each block (~1.1 s). It needs an
-incremental (sparse Merkle) state tree, which also changes the receipt-proof format for light
-clients. After that comes the on-disk snapshot, so restarts don't replay full history.
+500-tx block build 2.2 s → 208 ms at 100k accounts, 22.5 s → 1.2 s at 1M.
+**Phase B done:** the state root is now a canonical sparse Merkle tree updated per written key
+(state root 1.1 s → 37 µs at 1M accounts), and receipt proofs are sparse-Merkle paths. At 1M
+accounts a 500-tx block builds in 211 ms and validates in 203 ms, essentially the < 200 ms target.
+What's left is ~95 ms of post-quantum signature checks and ~68 ms for one state copy; both have
+known fixes (parallel signature verification; persistent maps). **Remaining in T3:** on-disk state
+snapshots, so restarts don't replay full history.
 
 #### Sprint 2: public testnet (weeks 6–10)
 
