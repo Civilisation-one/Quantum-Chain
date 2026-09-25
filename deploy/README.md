@@ -13,6 +13,7 @@ steps separate: they're the rehearsal for Mainnet Beta, where operators are diff
 | `tessarq.service` | Hardened systemd unit; won't restart after an upgrade halt (exit status 3) |
 | `config.example.json` | Node config template |
 | `wg0.conf.example` | WireGuard mesh template |
+| [`digitalocean.md`](digitalocean.md) | Running Testnet-0 on DigitalOcean droplets from Windows PowerShell: droplets, firewall, build, costs |
 | [`gcp.md`](gcp.md) | Running Testnet-0 on the Google Cloud free trial: VM creation, build, costs |
 
 ## 0. Servers
