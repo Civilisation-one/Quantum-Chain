@@ -25,13 +25,13 @@ in `docs/guides/expert/12-security-and-threat-model.md`.
 | Component | Files | Lines (approx., excl. blanks and comments) | Focus |
 |---|---|---|---|
 | Consensus engine | `crates/tessarq-core/src/consensus.rs` | 550 | Safety and liveness under <1/3 Byzantine power; locking, valid-value re-proposal, round skip, equivocation handling, proposer selection |
-| State machine | `state.rs`, `chain.rs`, `types.rs`, `genesis.rs` | 1,130 | Transaction validation and atomicity, replay protection, DePIN rules, block validity, mempool admission |
+| State machine | `state.rs`, `chain.rs`, `types.rs`, `genesis.rs` | 1,250 | Transaction validation and atomicity, replay protection, DePIN rules, block validity, mempool admission |
 | Economics | `economics.rs` | 200 (incl. tests) | Supply conservation, the fee split and burn floor, vesting, keyless protocol accounts |
 | State tree and proofs | `smt.rs`, `merkle.rs`, `ReceiptProof` in `chain.rs` | 280 (incl. tests) | Canonical form, proof soundness, domain separation |
 | Cryptography usage | `crypto.rs` | 180 | ML-DSA usage and context binding, hashing, key handling |
-| Node | `crates/tessarq-node/src/*.rs` | 960 (plus ~300 for compact proposals and snapshots) | P2P framing and handshake, compact proposals and transaction fetches (`compact.rs`), sync, persistence, state snapshots and replay, RPC exposure, the upgrade halt |
+| Node | `crates/tessarq-node/src/*.rs` | 1,960 (incl. `compact.rs` unit tests) | P2P framing and handshake, compact proposals and transaction fetches (`compact.rs`), sync, persistence, state snapshots and replay, RPC exposure, the upgrade halt |
 
-About **3,500 lines** in total. Tests (about 1,500 lines) are in `crates/*/tests/`.
+About **4,600 lines** in total (counted 2026-09-25). Tests (about 1,800 lines) are in `crates/*/tests/`, plus unit tests inside some modules.
 
 ### Part 2: EVM contracts (Solidity), Ethereum Sepolia today
 
