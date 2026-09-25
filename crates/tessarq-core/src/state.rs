@@ -301,6 +301,9 @@ impl State {
     }
 
     /// Validate and apply one transaction atomically: on `Err` the state is unchanged.
+    /// Block building and mempool admission rely on this to apply transactions in place instead of
+    /// on copies, so every handler must finish all checks before its first write (tested by
+    /// `tests/atomicity.rs`).
     pub fn apply_tx(&mut self, stx: &SignedTx, block_time_ms: u64, height: u64) -> Result<(), TxError> {
         let tx = &stx.tx;
         if tx.chain_id != self.chain_id {
@@ -342,9 +345,10 @@ impl State {
                     return Err(TxError::Balance);
                 }
                 if *to != sender {
+                    // Compute the credit before debiting anyone: apply_tx must never fail mid-write.
+                    let credited = self.account(to).balance.checked_add(*amount).ok_or(Rejected("balance overflow"))?;
                     self.accounts.entry(sender).or_default().balance -= amount;
-                    let dest = self.accounts.entry(*to).or_default();
-                    dest.balance = dest.balance.checked_add(*amount).ok_or(Rejected("balance overflow"))?;
+                    self.accounts.entry(*to).or_default().balance = credited;
                 }
                 Ok(())
             }

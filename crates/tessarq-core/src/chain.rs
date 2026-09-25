@@ -38,7 +38,11 @@ pub struct Chain {
     pub genesis: Genesis,
     pub state: State,
     pub blocks: Vec<FinalizedBlock>,
+    /// Queued transactions in admission order; each applies cleanly on top of the ones before it.
     mempool: Vec<Pooled>,
+    /// `state` plus every queued transaction, at the next block's height: admission applies a new
+    /// transaction to it in place. Rebuilt lazily (one copy per block) after a block is applied.
+    pending: Option<State>,
     /// Local wall clock (ms). Drivers set this before each engine call.
     pub now_ms: u64,
     /// The proposer address this chain builds blocks for (our validator key).
@@ -57,6 +61,7 @@ impl Chain {
             state,
             blocks: Vec::new(),
             mempool: Vec::new(),
+            pending: None,
             now_ms,
             proposer,
             max_protocol_version: PROTOCOL_VERSION,
@@ -97,10 +102,10 @@ impl Chain {
         self.mempool.len()
     }
 
-    /// Admission: the transaction must execute successfully against the current state plus the
-    /// sender's already-queued transactions, as if it were included in the next block. A
-    /// transaction that would fail (balance, payload rules, node signatures, freshness, nonce gap)
-    /// is refused with its execution error instead of being queued and silently dropped later.
+    /// Admission: the transaction must execute successfully on top of the current state and every
+    /// queued transaction, as if it were included in the next block. A transaction that would fail
+    /// (balance, payload rules, node signatures, freshness, nonce gap) is refused with its
+    /// execution error instead of being queued and silently dropped later.
     pub fn submit_tx(&mut self, tx: SignedTx) -> Result<Hash32, TxError> {
         let hash = tx.hash();
         if self.mempool.iter().any(|p| p.hash == hash) {
@@ -115,25 +120,29 @@ impl Chain {
         if !tx.verify_signature() {
             return Err(TxError::Signature);
         }
-        let sender = tx.tx.sender();
-        self.dry_run(sender, &tx)?;
-        self.mempool.push(Pooled { hash, sender, tx });
+        let (height, time_ms) = self.next_block_slot();
+        self.pending_state().apply_tx(&tx, time_ms, height)?; // atomic: unchanged on Err
+        self.mempool.push(Pooled { hash, sender: tx.tx.sender(), tx });
         Ok(hash)
     }
 
-    /// Execute `tx` on a scratch copy of the state, after the sender's queued transactions in
-    /// nonce order, at the next block's height and earliest possible time.
-    fn dry_run(&self, sender: Address, tx: &SignedTx) -> Result<(), TxError> {
-        let height = self.state.height + 1;
-        let time_ms = self.now_ms.max(self.state.last_time_ms + 1);
-        let mut queued: Vec<&SignedTx> = self.mempool.iter().filter(|p| p.sender == sender).map(|p| &p.tx).collect();
-        queued.sort_by_key(|t| t.tx.nonce);
-        let mut scratch = self.state.clone();
-        scratch.begin_block(height);
-        for t in queued {
-            let _ = scratch.apply_tx(t, time_ms, height);
+    /// Height and earliest timestamp of the block the mempool is feeding.
+    fn next_block_slot(&self) -> (u64, u64) {
+        (self.state.height + 1, self.now_ms.max(self.state.last_time_ms + 1))
+    }
+
+    /// The pending state, rebuilt after a block: queued transactions are replayed in admission
+    /// order and any that no longer apply (stale, superseded, or behind one that failed) are
+    /// evicted, so the mempool always matches what the pending state contains.
+    fn pending_state(&mut self) -> &mut State {
+        if self.pending.is_none() {
+            let (height, time_ms) = self.next_block_slot();
+            let mut pending = self.state.clone();
+            pending.begin_block(height);
+            self.mempool.retain(|p| pending.apply_tx(&p.tx, time_ms, height).is_ok());
+            self.pending = Some(pending);
         }
-        scratch.apply_tx(tx, time_ms, height)
+        self.pending.as_mut().unwrap()
     }
 
     fn execute(&self, base: &State, txs: &[SignedTx], time_ms: u64, height: u64) -> Result<State, TxError> {
@@ -210,6 +219,7 @@ impl Chain {
         let included: std::collections::HashSet<Hash32> = fb.block.txs.iter().map(|t| t.hash()).collect();
         let state = &self.state;
         self.mempool.retain(|p| !included.contains(&p.hash) && p.tx.tx.nonce >= state.account(&p.sender).nonce);
+        self.pending = None;
         self.validated.clear();
         self.blocks.push(fb);
         Ok(())
@@ -217,18 +227,17 @@ impl Chain {
 
     pub fn build(&mut self, height: u64, last_commit: Option<CommitCertificate>) -> Block {
         let time_ms = self.now_ms.max(self.state.last_time_ms + 1);
-        let mut pending: Vec<&Pooled> = self.mempool.iter().collect();
-        pending.sort_by_key(|p| (p.sender, p.tx.tx.nonce));
         let mut state = self.state.clone();
         state.begin_block(height);
         let mut txs = Vec::new();
-        for p in pending {
+        // Admission order keeps each sender's nonces in sequence and dependencies (e.g. an
+        // attestation after its contribution) in place. apply_tx is atomic, so a transaction that
+        // fails here is skipped without copying the state for every trial.
+        for p in &self.mempool {
             if txs.len() >= self.state.params.max_txs_per_block as usize {
                 break;
             }
-            let mut trial = state.clone();
-            if trial.apply_tx(&p.tx, time_ms, height).is_ok() {
-                state = trial;
+            if state.apply_tx(&p.tx, time_ms, height).is_ok() {
                 txs.push(p.tx.clone());
             }
         }
