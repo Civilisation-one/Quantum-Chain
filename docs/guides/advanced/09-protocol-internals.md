@@ -1,0 +1,186 @@
+# 9. Protocol internals
+
+**Level:** advanced · For readers who want to know exactly what's signed, hashed and agreed.
+The code is the final word; file references are given throughout.
+
+## Encoding: borsh everywhere that matters
+
+Everything that is **signed or hashed** is encoded with [borsh](https://borsh.io), which gives
+exactly one byte string for each value. JSON is used only at the RPC edge.
+
+| Type | Borsh encoding |
+|---|---|
+| `u8` / `u64` | 1 byte / 8 bytes little-endian |
+| `String` | `u32` LE length, then UTF-8 bytes |
+| `Hash32` / `Address` | 32 raw bytes (fixed size, no length prefix) |
+| `PublicKey` / `Signature` / `Bytes` | `u32` LE length, then bytes (1952 B keys, 3309 B signatures) |
+| `Option<T>` | `0` for none, or `1` followed by `T` |
+| `Vec<T>` | `u32` LE count, then each item |
+| `BTreeMap<K, V>` | `u32` LE count, then key/value pairs in sorted key order |
+| `enum` | 1-byte **variant index** (declaration order), then that variant's fields |
+| `struct` | Fields in declaration order, nothing in between |
+
+**Consequence:** the **declaration order** of enum variants and struct fields is part of the
+protocol. Reordering them, or inserting a variant in the middle, changes signatures and hashes for
+existing data. See [guide 11](../expert/11-contributing-to-the-core.md#rule-2-append-never-reorder).
+
+## Hashing
+
+`crypto::hash_parts(domain, parts)` is SHA3-256 over length-prefixed input:
+
+```
+SHA3-256( u64le(len(domain)) ‖ domain ‖ for each part: u64le(len(part)) ‖ part )
+```
+
+Every hash has a **domain** string, so a hash computed for one purpose can never collide with one
+computed for another:
+
+| Value | Domain | Input |
+|---|---|---|
+| Address | `qmc/address/v1` | public key bytes |
+| Transaction hash | `qmc/tx-hash/v1` | borsh(`SignedTx`) |
+| Contribution `event_id` | `qmc/depin/event-id/v1` | borsh(chain ID, event) |
+| Evidence hash | `qmc/depin/evidence/v1` | raw evidence file bytes |
+| Heartbeat receipt | `qmc/depin/heartbeat-receipt/v1` | borsh(`HeartbeatPayload`) |
+| Experiment ID | `qmc/thinline/experiment/v1` | borsh(chain ID, record) |
+
+## Signing
+
+ML-DSA-65 (FIPS 204), deterministic variant. Each signature includes a **FIPS 204 context
+string**, so signatures for one message type can't be replayed as another (`crypto.rs::ctx`):
+
+| Context | Signed by | Message |
+|---|---|---|
+| `qmc/tx/v1` | tx sender | borsh(`Transaction`) |
+| `qmc/vote/v1` | validator | a prevote or precommit |
+| `qmc/proposal/v1` | proposer | a block proposal |
+| `qmc/depin/enroll/v1` | node key | borsh(`EnrollmentPayload { chain_id, operator, node_id, resource, capability }`) |
+| `qmc/depin/event/v1` | node key | borsh(chain ID, `ContributionEvent`) |
+| `qmc/depin/heartbeat/v1` | node key | borsh(`HeartbeatPayload`) |
+
+Every signed payload includes the **chain ID** (directly or through the transaction), so nothing
+signed for `qmc-local` is valid on any other chain.
+
+## Transactions
+
+```rust
+Transaction { chain_id: String, sender_public_key: PublicKey, nonce: u64, fee: u64, payload: TxPayload }
+SignedTx    { tx: Transaction, signature: Signature }
+```
+
+`TxPayload` variants and their **borsh tags**:
+
+| Tag | Variant | Sender |
+|---|---|---|
+| 0 | `Transfer { to, amount }` | any |
+| 1 | `EnrollNode { node_public_key, resource, capability, node_signature }` | operator |
+| 2 | `RevokeNode { node_id }` | operator |
+| 3 | `SubmitContribution { event, node_signature }` | relayer |
+| 4 | `Attest { event_id, verdict, label }` | validator |
+| 5 | `RecordExperiment { record }` | any |
+| 6 | `Heartbeat { heartbeat, node_signature }` | relayer |
+
+In JSON, the payload is internally tagged: `{"type": "transfer", "to": "…", "amount": 25}`.
+
+### How a transaction is executed (`State::apply_tx`)
+
+1. The chain ID matches, `fee ≥ min_fee`, `nonce == account.nonce`, `balance ≥ fee`, and the signature is valid.
+2. Payload-specific validation, against `balance − fee`.
+3. **Only if everything passed:** apply the payload, deduct the fee, `nonce += 1`, and burn the fee.
+
+Every handler validates *everything* before its first write. A failed transaction therefore
+leaves state **exactly** unchanged, and the test suite asserts this for every rejection path.
+
+### Mempool vs block
+
+`Chain::submit_tx` checks only the chain ID, the signature and `nonce ≥ current`. When building a
+block, the proposer tries each pending transaction (sorted by sender, then nonce) on a copy of the
+state and **includes only the ones that succeed**. Failed transactions never reach a block and pay
+no fee. They sit in the mempool until their nonce is used, then they're pruned.
+
+## State and the state root
+
+```rust
+State { chain_id, height, last_block_hash, last_time_ms, params, validators,
+        accounts, nodes, contributions, experiments, total_supply, burned }
+```
+
+The state root is a Merkle root over tagged leaves, in this fixed order (`state.rs::leaves`):
+
+```
+[ meta(chain_id, height, last_time_ms, params, validators, total_supply, burned) ]  tag 0
+[ each account,      sorted by address ]                                            tag 1
+[ each node record,  sorted by node_id ]                                            tag 2
+[ each contribution, sorted by event_id ]                                           tag 3
+[ each experiment,   sorted by id ]                                                 tag 4
+leaf = SHA3 with domain qmc/merkle/leaf over borsh((tag, key, value))
+```
+
+`last_block_hash` isn't in the root, because a header can't commit to its own hash. The whole
+root is recomputed every block: simple and obviously correct, but O(state) per block.
+
+## Blocks and validity
+
+A header holds `chain_id, height, time_ms, prev_hash, proposer, tx_root, state_root,
+last_commit_hash, validator_set_hash`. Each block also carries the **commit certificate of its
+parent** (`last_commit`).
+
+Every replica checks a proposed block (`Chain::check_block`):
+
+- It extends our tip: `height = ours + 1` and `prev_hash` is our last block.
+- `time_ms` is strictly greater than the parent's, and at most `max_clock_drift_ms` ahead of our clock.
+- The validator set hash matches and the proposer is a validator.
+- It has at most `max_txs_per_block` transactions, and `tx_root` is correct.
+- `last_commit` is a valid quorum certificate for exactly the parent block.
+- **Every transaction re-executes successfully**, and the resulting `state_root` matches.
+
+## Consensus
+
+QMC uses Tendermint (Buchman, Kwon & Milosevic 2018, Algorithm 1), implemented as a pure state
+machine in `consensus.rs`:
+
+```
+ height h, round r:
+   PROPOSE    proposer (stake-weighted round robin) broadcasts a block
+   PREVOTE    each validator prevotes the block if valid and compatible with its lock, else nil
+   PRECOMMIT  on >2/3 prevotes for a block: lock it and precommit it
+   COMMIT     on >2/3 precommits for a block: it's final → CommitCertificate
+   (timeouts move to the next step or round; round r+1 has a new proposer)
+```
+
+- **Safety:** two conflicting blocks can't both reach >2/3 precommits unless more than 1/3 of the power signs twice.
+- **Liveness:** once the network settles (messages delivered within the timeouts), an honest proposer's block commits. Gossip rebroadcasts the current height's messages, so dropped packets are recovered.
+- **Equivocation:** conflicting votes from one validator are kept (up to 4 per slot), counted per value, and reported as evidence. Nothing punishes it yet, because slashing is v0.2 work.
+
+`Timeouts::default()`: propose 3000, prevote 1000, precommit 1000, commit 1000 ms, plus 500 ms
+per extra round.
+
+## Receipt proofs
+
+`ReceiptProof { header, cert, record, proof }` (`chain.rs`). `verify(genesis)` checks:
+
+1. The header's chain ID and validator-set hash match the genesis.
+2. `cert` certifies exactly this header (same height and hash).
+3. `cert` holds valid precommit signatures from distinct genesis validators with more than 2/3 of the power.
+4. `record` is included in `header.state_root` (a Merkle proof with tag 3 and key `event_id`).
+
+The proof is built against the **latest** finalised block, so the record's state (for example
+`accepted`) is the current one. Because the validator set is fixed, genesis alone is enough to
+trust the certificate. Once validator rotation exists, light clients will need to follow set
+changes.
+
+## DePIN status is derived, not stored
+
+`NodeRecord` stores facts: `revoked`, `lease_expires_at_ms` and `health`. `status_at(t)` works out
+the status from them:
+
+```
+revoked                       → revoked
+no heartbeat yet              → pending
+t > lease_expires_at_ms       → offline
+health == degraded            → degraded
+otherwise                     → active
+```
+
+The RPC evaluates this at the last finalised block time, so the result is deterministic across
+honest nodes. Going offline needs no transaction: it happens as block time passes the expiry.

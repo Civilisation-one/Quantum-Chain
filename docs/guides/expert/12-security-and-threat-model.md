@@ -1,0 +1,83 @@
+# 12. Security and threat model
+
+**Level:** expert · For auditors, reviewers and anyone deciding whether to trust QMC with something.
+Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope) and the
+[contract audit](../../audits/2026-09-24-c1-contracts.md).
+
+## What QMC guarantees, and under which assumptions
+
+| Guarantee | Holds if | Enforced by |
+|---|---|---|
+| **Safety:** no two conflicting blocks are ever final | Less than 1/3 of voting power is Byzantine | Tendermint locking; >2/3 commit certificates; tested with partitions and an equivocator |
+| **Liveness:** blocks keep being produced | More than 2/3 of the power is online, connected, and has clocks within `max_clock_drift_ms` | Timeouts, round changes, gossip rebroadcast, certified sync |
+| **Authenticity:** only a key holder can act as that account or node | ML-DSA-65 is unbroken and keys aren't leaked | Per-message context strings; chain ID in every signed payload |
+| **Replay resistance** | as above | Account nonces; node sequences (contributions and heartbeats); unique event IDs; heartbeat timestamps can't go backwards |
+| **Integrity of history** | as above | Hash-linked headers; state root in every header; full re-verification of `blocks.log` on start-up |
+| **Receipt verifiability** | The genesis file is authentic | `ReceiptProof::verify`: certificate plus Merkle inclusion |
+
+## What QMC explicitly does **not** guarantee
+
+- **Physical truth.** A receipt means ">2/3 of validator power reviewed this claim and gave it label X." A convincing forgery can fool validators. What limits the damage is that operators are identifiable, all evidence hashes are public, and (planned) stake can be slashed.
+- **That off-chain evidence still exists.** Only hashes are on-chain. If the operator deletes the raw file, the hash can no longer be checked against anything.
+- **Validator honesty on attestations.** The attestation quorum is the same trust assumption as consensus: >2/3 honest. Validators who collude can accept fake work. There's no penalty yet.
+
+## Trust boundaries
+
+```
+ ┌── untrusted ──────────────┐   ┌── trusted at >2/3 power ─┐   ┌── trusted separately ─────────┐
+ │ devices, operators,       │   │ validator set            │   │ EVM bridge committee (ECDSA)  │
+ │ relayers, RPC clients,    │──►│ (consensus + attestation)│──►│ D10 anchor relayer            │
+ │ P2P peers, the network    │   │                          │   │ contract admins (deployer)    │
+ └───────────────────────────┘   └──────────────────────────┘   └───────────────────────────────┘
+```
+
+- **Everything on the left is adversarial.** Every signature, sequence, freshness window and payload bound is checked on-chain, and nothing is taken on trust from a submitter.
+- **The EVM side has weaker cryptographic assumptions.** It uses classical ECDSA, isn't post-quantum, and has centralised admin keys for now. A quantum attacker or a compromised committee affects wQMC and D10 anchors, but **not** native QMC state.
+
+## Known gaps (as of `0.2.0-dev`)
+
+| Area | Gap | Impact | Mitigation now | Plan |
+|---|---|---|---|---|
+| P2P transport | No encryption and no peer authentication (only a chain-ID and genesis-hash check) | Eavesdropping and message injection. Safety still holds, because every vote and block is verified, but liveness and DoS are exposed. | Private network or VPN only | v0.2 track B: post-quantum encrypted P2P |
+| DoS | No rate limiting on RPC or P2P; the mempool holds up to 10,000 txs; P2P frames are capped only at a generous 32 MiB | Resource exhaustion | Don't expose ports; RPC on localhost only | Hardening |
+| Mempool spam | Transactions are checked only for signature, chain and nonce on submission, so failing ones cost nothing | A funded account can fill the mempool with transactions that will fail | Mempool cap | Stronger admission checks and per-sender limits |
+| Validator set | Fixed in genesis; no staking, slashing or rotation | Detected equivocation isn't punished; a compromised validator key means a new genesis | Pick validators carefully | v0.2 track A |
+| Keys | The seed is stored in plain text in `key.json`; the `ml-dsa` crate is unaudited | Key theft if a host is compromised; implementation bugs | File permissions; separate hosts | HSM or KMS; audited ML-DSA |
+| State scale | Everything in memory; the full root is recomputed each block; no snapshots | Start-up and sync time grow with history | none | State storage and snapshots |
+| Upgrades | No protocol versioning | Protocol changes need a new genesis | Coordinated restarts | v0.2 track F1 |
+| Heartbeat receipts | Stored on-chain, but there's no light-client proof endpoint for them | They can't be verified independently the way contribution receipts can | Query several nodes | A proof endpoint, plus independent verification by Dev 12 |
+| Liveness | Intermittent stall in the e2e crash test (one of four processes killed) | A possible liveness bug under crash plus restart | Under investigation | Root-cause and add a `Sim` regression seed |
+| EVM bridge | The committee uses ECDSA; the deployer holds admin roles | Custody risk for wQMC | Daily mint cap, pause, one-time lock IDs; testnet only | Multisig; a ZK proof of ML-DSA certificates |
+
+## Attack walkthroughs
+
+| Attack | Why it fails |
+|---|---|
+| Replay a transfer | The nonce was already used, so it's rejected (`bad nonce`) |
+| Replay a transaction from another QMC network | The chain ID is inside the signed bytes |
+| Take a signature from one message type and reuse it on another | Different FIPS 204 context strings, so verification fails |
+| Enroll someone else's device | Needs a signature from the node key over the payload, including the operator's address |
+| Submit fake work for another operator's node | Needs the node key's signature |
+| Replay or reorder heartbeats to fake liveness | The sequence must be exactly +1, the timestamp must be fresh and not earlier than the last |
+| Fake a receipt | Needs >2/3 genesis validator signatures over a header whose state root includes the altered record |
+| One lying validator accepts garbage | It's one vote. Acceptance needs >2/3 of the power, and the final label is the most conservative among the accepting votes. |
+| Double-sign to fork the chain | Needs >1/3 of the power double-signing. A lone equivocator is detected and can't fork (tested). |
+| Tamper with a validator's `blocks.log` | Re-verification at start-up fails, and the node refuses to start |
+| Tamper with an anchored document | `verifyPayload` on D10 returns false |
+
+## Reviewing a change for security
+
+Ask of every change:
+
+1. **Determinism:** could two honest replicas compute different results? (floats, map order, clock, env)
+2. **Encoding:** does it reorder anything signed or hashed? Are new enum variants appended?
+3. **Atomicity:** can an `Err` path leave partial writes?
+4. **Authorisation:** who can send it, and is that checked *on-chain*, not only in the CLI?
+5. **Replay:** can the same message be applied twice, on another chain, or out of order?
+6. **Bounds:** are sizes, durations and amounts bounded by `ChainParams`? Can arithmetic overflow?
+7. **Tests:** is there a test for every rejection rule, and one proving state is unchanged on rejection?
+
+## Reporting a vulnerability
+
+Report privately to the project maintainers, not in a public issue. Include the affected commit,
+a reproduction (a failing test is ideal) and the impact on the guarantees table above.

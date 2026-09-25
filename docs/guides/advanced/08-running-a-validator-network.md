@@ -1,0 +1,114 @@
+# 8. Running a validator network
+
+**Level:** advanced · **Needs:** guides [2](../beginner/02-your-first-local-network.md) and [4](../intermediate/04-depin-node-lifecycle.md)
+
+This guide covers what `qmc testnet` does for you, how to set up a network across several
+machines, and how to keep it healthy.
+
+> **Read first.** QMC `0.2.0-dev` has **no transport encryption, no peer authentication and no
+> rate limiting** on P2P or RPC. Run it only on networks you trust (a private LAN, a VPN, or a
+> WireGuard mesh) and never expose ports directly to the internet. See [guide 12](../expert/12-security-and-threat-model.md).
+
+## The node config
+
+```json
+{
+  "name": "node0",
+  "key_file": "key.json",
+  "genesis_file": "../genesis.json",
+  "data_dir": "data",
+  "p2p_listen": "127.0.0.1:26650",
+  "rpc_listen": "127.0.0.1:8650",
+  "peers": ["127.0.0.1:26651", "127.0.0.1:26652", "127.0.0.1:26653"],
+  "timeouts": { "propose_ms": 2000, "prevote_ms": 500, "precommit_ms": 500, "round_delta_ms": 500, "commit_ms": 500 }
+}
+```
+
+| Field | Notes |
+|---|---|
+| `key_file` | The validator's key. **Leave it out to run a non-voting full node** that verifies everything but doesn't vote. |
+| `genesis_file` | Must be byte-identical on every node. The P2P handshake rejects peers with a different genesis hash or chain ID. |
+| `data_dir` | Holds `blocks.log`. Relative paths resolve against the config file's folder. |
+| `p2p_listen` / `peers` | The node listens on one address and dials every peer, reconnecting if a connection drops. Listing each peer on every node (a full mesh) is simplest. |
+| `rpc_listen` | Keep this on `127.0.0.1` unless something in front of it (a reverse proxy with auth) protects it. |
+| `timeouts` | Consensus step timeouts. Optional; if omitted, the defaults are 3000 / 1000 / 1000 / 500 / 1000 ms. |
+
+## Setting up a multi-machine network
+
+`qmc testnet` is really a genesis-and-config generator. For real machines:
+
+1. **Each validator generates its own key on its own machine**, so private keys never travel:
+   ```sh
+   qmc keygen --out key.json        # share only the printed address and the public_key field
+   ```
+2. **One coordinator builds `genesis.json`.** The easiest way is to run `qmc testnet` once, then edit the generated `genesis.json`:
+   - set `chain_id` to a unique name for your network
+   - replace each `validators[].public_key` with the real public keys you collected, and set `power` (equal power is fine to start)
+   - set `accounts` (initial balances)
+   - review `params` (see [guide 5](../intermediate/05-cli-and-rpc-reference.md#default-chain-parameters))
+   - leave `genesis_time_ms` as generated, or set it to any time **in the past**. The first block's timestamp must be later than it. A future value makes early blocks look like they come from the future, and validators refuse them until their clocks catch up.
+3. **Distribute `genesis.json`** and have every operator check its hash matches (`sha256sum genesis.json`, or compare `genesis_hash` from `qmc get status` once running).
+4. **Each operator writes a `config.json`** with their real listen addresses and the other validators' P2P addresses.
+5. **Start the validators.** Blocks are produced once validators with **more than 2/3 of the power** are online and connected.
+
+Delete the throwaway keys that `qmc testnet` generated. Never use them for a real network.
+
+### Sizing the validator set
+
+With `n` equal-power validators, the network tolerates `f` faulty ones where `n ≥ 3f + 1`:
+
+| Validators | Crashes tolerated while still producing blocks | Byzantine (lying) tolerated |
+|---|---|---|
+| 1 | 0 | 0 |
+| 4 | 1 | 1 |
+| 7 | 2 | 2 |
+| 10 | 3 | 3 |
+
+**The validator set is fixed in genesis today.** Adding or removing validators means a new
+genesis, and so a new chain. Staking and validator rotation are v0.2 work.
+
+## Persistence, restarts and recovery
+
+- Every finalised block and its certificate is appended to `data_dir/blocks.log` and fsynced.
+- **On start-up, the node re-verifies every stored block**: it checks each certificate and re-executes each transaction. Tampering with the log or a mismatched binary is caught before the node rejoins.
+- A half-written last record (from a crash or power cut) is truncated automatically.
+- A node that was down catches up with **certified sync**: it asks peers for blocks in batches of 50 and verifies each certificate before applying.
+- State is kept in memory and rebuilt from the log. Start-up time therefore grows with chain length; there are no snapshots yet.
+
+**Backups:** `blocks.log` is self-verifying, so a copy from any healthy validator can seed a new
+node. Back up **key files separately and securely**. Losing a validator key means losing its vote
+until a new genesis.
+
+**Upgrading the binary:** any change to what's in blocks or how transactions execute (new
+transaction types, new state fields, changed rules) changes state roots. An old `blocks.log` then
+**fails re-verification** on the new binary. Until versioned protocol upgrades land (roadmap item
+F1), such upgrades need a coordinated restart with a new genesis. Upgrades that change only the
+CLI, RPC or logging are safe.
+
+## Monitoring
+
+| Signal | How to get it | Healthy |
+|---|---|---|
+| Height is increasing | `qmc get status` → `height` | Goes up every ~1–3 s |
+| Agreement | Compare `block/{h}` → `cert.block_hash` across nodes at the same height | Identical |
+| Peers | `status` → `peers` | Equals the number of configured peers |
+| Consensus round | `status` → `consensus` (`h=… r=…`) | `r=0` most of the time. A climbing `r` means proposals are failing: check connectivity and clocks. |
+| Mempool | `status` → `mempool` | Near 0 when idle |
+| Logs | stderr. Set verbosity with `RUST_LOG=info` (or `debug`). | `finalised height=…` lines |
+
+**Clocks matter.** Blocks whose timestamp runs more than `max_clock_drift_ms` (10 s) ahead of a
+validator's clock are refused. Run NTP (or chrony) on every validator.
+
+## Key security
+
+- A `key.json` stores the 32-byte ML-DSA seed **in plain text**. Restrict it (`chmod 600 key.json`) and keep it off shared drives.
+- Use a separate machine or user account per validator.
+- For anything beyond testing, plan for an HSM or KMS. The current format is a known limitation.
+- DePIN operators should keep the **operator key** (which controls enroll and revoke) off the device. Only the **node key** needs to live on the hardware.
+
+## Tuning timeouts
+
+Lower timeouts give faster blocks on a fast LAN. Higher ones give stability over slow or lossy
+links. Rule of thumb: `propose_ms` should comfortably exceed the time it takes to build a block
+and send it to every peer. Post-quantum signatures are large (a 4-validator commit certificate is
+~13 KB), so budget for bandwidth. All validators should use similar timeouts.
