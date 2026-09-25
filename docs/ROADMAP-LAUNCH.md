@@ -91,6 +91,8 @@ We build everything the chain needs ourselves. The split follows what each of us
 | Legal-question list and technical facts for counsel | Legal review of the token |
 | `tessarq-agent` software and a hardware bring-up guide | Deploy at least one physical DePIN device |
 
+**Outreach materials (ready to send):** [audit package](launch/audit-package.md) · [validator onboarding](launch/validator-onboarding.md) · [questions for legal counsel](launch/legal-questions.md).
+
 **What two people can't do alone, whatever the effort:**
 - **An audit of our own code is not an external audit.** My reviews and the test suites are strong internal controls, but mainnet trust needs an independent auditor.
 - **A network run only by us is centralised.** The testnet can run on our own servers in several regions. The Mainnet Beta needs independent validator operators.
