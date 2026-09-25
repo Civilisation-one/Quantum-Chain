@@ -113,7 +113,7 @@ around week 26 (2027-03-29)**.
 | State performance: no full state clone per trial transaction; persistent state snapshots ✅ | State sync from peers' snapshots; block-log pruning |
 | Liveness fix for the crash-and-restart stall ✅ | Hybrid post-quantum encrypted P2P (B); Beta uses an authenticated validator mesh over WireGuard |
 | Authenticated validator P2P identity; RPC rate limits; public RPC on separate full nodes | Storage proofs (C), quantum jobs (Q) |
-| Bandwidth: compact block propagation, or a launch cap of 100 tx/block | A rich explorer and SDKs (launch with a minimal read-only explorer) |
+| Bandwidth: compact block propagation ✅, or a launch cap of 100 tx/block | A rich explorer and SDKs (launch with a minimal read-only explorer) |
 | DePIN first slice 8.01–8.10 (Developer 8) | DePIN P1/P2 (topology, bounded jobs) |
 | Validator key custody (encrypted keystore or remote signer) | HSM integration for every validator |
 | D10 checkpoint anchoring of Tessarq headers to Ethereum | Trust-minimised (ZK) bridge |
@@ -152,7 +152,7 @@ Built by Claude, **in this order** (each depends on or de-risks the next), revie
 | 2 | **T3 State performance** ✅ (phases A, B and snapshots) | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | Review the differential-test results | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
 | 3 | **T2 Tokenomics** ✅ (placeholder recipients) | Genesis allocations and vesting locks; fee split 30/13/57 with quadratic burn; 850M floor; DePIN rewards paid from the pool; `Σ balances + pools = supply` invariant | Final allocation addresses; confirm the fee table | Invariant tests on every block of a randomised sweep; the fee table from TOKENOMICS.md reproduced exactly |
 | 4 | **T4 Network hardening** (first slice ✅) | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Review the handshake design | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
-| 5 | **T5 Bandwidth** | Compact block propagation (proposals carry tx hashes; peers fill them from their mempools), or ship with 100 tx/block | — | Proposer upload per block below 10% of its full size on a warm mempool |
+| 5 | **T5 Bandwidth** ✅ | Compact block propagation (proposals carry tx hashes; peers fill them from their mempools), or ship with 100 tx/block | — | Proposer upload per block below 10% of its full size on a warm mempool |
 | 6 | **T6 DePIN first slice** | Developer 8's 8.01–8.10: node classes, public audit projection, heartbeat receipt proofs, `tessarq-agent` heartbeat loop with restart recovery | Confirm the node classes (centre / country / member / observer); run one physical node | See [team/developer-8.md](team/developer-8.md) |
 | 7 | **T7 Key custody** (encrypted keystore ✅) | Encrypted validator keystore or remote-signer protocol; operator key kept off the device | Choose keystore vs remote signer; hold the keys | No plaintext seeds on validator hosts |
 | 8 | **T8 Anchoring** | Relayer that anchors `(height, block hash, state root)` into D10 every N blocks | Fund the anchor relayer's Sepolia account | Any Beta block can be checked against an Ethereum anchor |
@@ -195,6 +195,17 @@ nonces, context `tessarq/p2p/handshake/v1`), `validators_only` peer policy with 
 rate limits, a 64-per-sender mempool cap, and byte-bounded sync replies (fixes batches that could
 exceed the frame limit). Tested by unit tests and a 6-process admission test. Remaining: misbehaviour
 scoring and bans, fee-priority eviction; transport encryption is track B.
+
+**T5 status (2026-09-25): done.** Proposals travel compact: header, parent commit, signature
+and transaction hashes. Peers verify the signature and that the hashes match the header's
+`tx_root` before fetching anything, rebuild the block from their mempools and recently seen
+blocks, and fetch only what's missing (`GetTxs`/`Txs`). The engine is unchanged and still
+validates every rebuilt block in full. P2P version 2. A 500-transfer proposal is ~2% of its full
+~2.6 MB; this also shrinks the once-a-second proposal regossip. Tested by unit tests (size,
+verification before fetch, local rebuild, partial and wrong fetch answers, re-proposals of known
+blocks, bounds) and in `e2e_testnet` (every node rebuilds proposals from its mempool; three
+transfer bursts save more than their size per peer). Transactions themselves are still gossiped
+once per peer (~5.3 KB each), and the parent commit is still sent in full with every proposal.
 
 **Item 3 status (2026-09-25): Testnet-0 tooling done.** Encrypted validator keys (Argon2id +
 XChaCha20-Poly1305, `keygen --encrypt`, `key-encrypt`, `key_password_file`); `tessarq genesis`

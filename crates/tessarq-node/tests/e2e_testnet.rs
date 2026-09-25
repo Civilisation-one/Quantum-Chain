@@ -256,6 +256,33 @@ fn four_process_testnet_end_to_end() {
     let verified = cli(&["verify-receipt", "--rpc", &net.rpc(2), "--genesis", &format!("{d}/genesis.json"), "--event", &event], &dir);
     assert!(verified.contains("receipt VALID"), "{verified}");
 
+    // Compact proposals (T5): proposals carry transaction hashes, and peers rebuild blocks from
+    // their mempools. Three bursts of 5 transfers (~5.3 KB each) must save at least their size
+    // for each of the 3 peers a proposal goes to, and every node must rebuild proposals.
+    let propagation = |i: usize| net.get(i, "status").unwrap()["propagation"].clone();
+    let saved = || -> u64 {
+        (0..4)
+            .map(|i| {
+                let p = propagation(i);
+                p["full_bytes_equivalent"].as_u64().unwrap() - p["compact_bytes_sent"].as_u64().unwrap()
+            })
+            .sum()
+    };
+    let saved_before = saved();
+    let senders: Vec<String> = std::iter::once(format!("{d}/faucet.json")).chain((0..4).map(|i| format!("{d}/node{i}/key.json"))).collect();
+    for _ in 0..3 {
+        for (j, key) in senders.iter().enumerate() {
+            cli(&["transfer", "--rpc", &net.rpc(j % 4), "--key", key, "--to", &node_id, "--amount", "1"], &dir);
+        }
+        net.wait("burst finalised on every node", 30, || (0..4).all(|i| net.get(i, "status").is_some_and(|s| s["mempool"] == 0)));
+    }
+    let saved_now = saved();
+    assert!(saved_now - saved_before >= 15 * 5_000 * 3, "compact proposals saved only {} bytes", saved_now - saved_before);
+    for i in 0..4 {
+        let p = propagation(i);
+        assert!(p["rebuilt_locally"].as_u64().unwrap() + p["rebuilt_after_fetch"].as_u64().unwrap() > 0, "node{i} rebuilt no proposals: {p}");
+    }
+
     // Crash tolerance: 3 of 4 keep finalising.
     net.stop(3);
     let before = net.height(0);

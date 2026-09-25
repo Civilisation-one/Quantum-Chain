@@ -125,6 +125,7 @@ front for TLS.
 | Peers | `status` → `peers` | Equals the number of configured peers |
 | Consensus round | `status` → `consensus` (`h=… r=…`) | `r=0` most of the time. A climbing `r` means proposals are failing: check connectivity and clocks. |
 | Mempool | `status` → `mempool` | Near 0 when idle |
+| Proposal propagation | `status` → `propagation` | `compact_bytes_sent` well below `full_bytes_equivalent` under load; `rebuilt_after_fetch` and `txs_fetched` small next to `rebuilt_locally` (many fetches mean transactions aren't reaching this node before proposals do: check peers) |
 | Logs | stderr. Set verbosity with `RUST_LOG=info` (or `debug`). | `finalised height=…` lines |
 
 **Clocks matter.** Blocks whose timestamp runs more than `max_clock_drift_ms` (10 s) ahead of a
@@ -143,5 +144,7 @@ validator's clock are refused. Run NTP (or chrony) on every validator.
 
 Lower timeouts give faster blocks on a fast LAN. Higher ones give stability over slow or lossy
 links. Rule of thumb: `propose_ms` should comfortably exceed the time it takes to build a block
-and send it to every peer. Post-quantum signatures are large (a 4-validator commit certificate is
-~13 KB), so budget for bandwidth. All validators should use similar timeouts.
+and send it to every peer. Proposals travel compact (transaction hashes only; peers rebuild them
+from their mempools), but transactions (~5.3 KB each) are still gossiped once to every peer, and
+post-quantum signatures are large (a 4-validator commit certificate is ~13 KB), so budget for
+bandwidth. All validators should use similar timeouts.

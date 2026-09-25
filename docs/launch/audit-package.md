@@ -29,7 +29,7 @@ in `docs/guides/expert/12-security-and-threat-model.md`.
 | Economics | `economics.rs` | 200 (incl. tests) | Supply conservation, the fee split and burn floor, vesting, keyless protocol accounts |
 | State tree and proofs | `smt.rs`, `merkle.rs`, `ReceiptProof` in `chain.rs` | 280 (incl. tests) | Canonical form, proof soundness, domain separation |
 | Cryptography usage | `crypto.rs` | 180 | ML-DSA usage and context binding, hashing, key handling |
-| Node | `crates/tessarq-node/src/*.rs` | 960 | P2P framing and handshake, sync, persistence and replay, RPC exposure, the upgrade halt |
+| Node | `crates/tessarq-node/src/*.rs` | 960 (plus ~300 for compact proposals and snapshots) | P2P framing and handshake, compact proposals and transaction fetches (`compact.rs`), sync, persistence, state snapshots and replay, RPC exposure, the upgrade halt |
 
 About **3,500 lines** in total. Tests (about 1,500 lines) are in `crates/*/tests/`.
 

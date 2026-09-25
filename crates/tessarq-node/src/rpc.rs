@@ -61,6 +61,13 @@ async fn status(State(s): S) -> Json<Value> {
         "nodes": c.state.nodes.len(),
         "contributions": c.state.contributions.len(),
         "consensus": *s.consensus.lock().unwrap(),
+        "propagation": {
+            "compact_bytes_sent": s.propagation.compact_bytes_sent.load(Ordering::Relaxed),
+            "full_bytes_equivalent": s.propagation.full_bytes_equivalent.load(Ordering::Relaxed),
+            "rebuilt_locally": s.propagation.rebuilt_locally.load(Ordering::Relaxed),
+            "rebuilt_after_fetch": s.propagation.rebuilt_after_fetch.load(Ordering::Relaxed),
+            "txs_fetched": s.propagation.txs_fetched.load(Ordering::Relaxed),
+        },
     }))
 }
 

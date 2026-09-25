@@ -1,5 +1,6 @@
 //! `tessarq`: Tessarq node and CLI.
 
+mod compact;
 mod config;
 mod handshake;
 mod node;

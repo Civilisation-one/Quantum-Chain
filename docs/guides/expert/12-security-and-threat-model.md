@@ -65,6 +65,8 @@ Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope
 | Double-sign to fork the chain | Needs >1/3 of the power double-signing. A lone equivocator is detected and can't fork (tested). |
 | Tamper with a validator's `blocks.log` | Hash links break (snapshot restore) or re-verification fails (full replay), and the node refuses to start |
 | Corrupt or swap a validator's `state.snap` | Its checksum, or its match against the certified state root, fails; the node ignores it and re-verifies the whole log |
+| Send a compact proposal whose transaction hashes don't match its header, to make peers fetch or build the wrong block | The hashes must produce the header's `tx_root`, and the scheduled proposer's signature covers the header; peers check both before fetching anything, and the engine re-validates the rebuilt block |
+| Flood a node with compact proposals to exhaust memory | Only the current height and the next two are considered, invalid ones are dropped before any state is kept, and at most 32 are rebuilt at once |
 | Tamper with an anchored document | `verifyPayload` on D10 returns false |
 
 ## Reviewing a change for security

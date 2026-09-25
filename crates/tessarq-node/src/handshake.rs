@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use tessarq_core::crypto::{self, address_of, ctx, Address, Hash32, Keypair, PublicKey, Signature};
 
 /// Wire version of the P2P protocol; peers on a different version are refused.
-pub const P2P_VERSION: u32 = 1;
+/// 2: proposals travel as compact proposals (transaction hashes), with transaction fetches.
+pub const P2P_VERSION: u32 = 2;
 
 fn transcript(chain_id: &str, genesis_hash: &Hash32, signer_nonce: &[u8; 32], peer_nonce: &[u8; 32], signer: &PublicKey) -> Vec<u8> {
     borsh::to_vec(&(chain_id, genesis_hash, signer_nonce, peer_nonce, signer)).unwrap()

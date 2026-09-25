@@ -147,6 +147,13 @@ impl Chain {
         self.mempool.len()
     }
 
+    /// The queued transactions with these hashes, in the same order (`None` where not queued).
+    /// Peers use it to rebuild a compact block proposal from their own mempool.
+    pub fn mempool_txs(&self, hashes: &[Hash32]) -> Vec<Option<SignedTx>> {
+        let index: HashMap<&Hash32, &SignedTx> = self.mempool.iter().map(|p| (&p.hash, &p.tx)).collect();
+        hashes.iter().map(|h| index.get(h).map(|tx| (*tx).clone())).collect()
+    }
+
     /// Admission: the transaction must execute successfully on top of the current state and every
     /// queued transaction, as if it were included in the next block. A transaction that would fail
     /// (balance, payload rules, node signatures, freshness, nonce gap) is refused with its

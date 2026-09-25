@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use tessarq_core::chain::{Chain, FinalizedBlock};
-use tessarq_core::consensus::{Engine, Message, Output, Step};
+use tessarq_core::consensus::{Engine, Message, Output, Proposal, Step};
 use tessarq_core::crypto::{random_bytes, Address, Hash32, Keypair, PublicKey, Signature};
 use tessarq_core::state::TxError;
 use tessarq_core::types::SignedTx;
@@ -17,6 +17,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot};
 use tracing::{debug, info, warn};
 
+use crate::compact::{CompactProposal, Reassembler, Received, MAX_FETCH};
 use crate::config::{load_genesis, KeyFile, NodeConfig};
 use crate::handshake::{self, PeerAddr, PeerPolicy, P2P_VERSION};
 use crate::store::{self, BlockStore};
@@ -58,6 +59,29 @@ pub enum NetMsg {
     Auth {
         signature: Option<Signature>,
     },
+    /// A block proposal with transaction hashes instead of transactions (see `compact`).
+    CompactProposal(CompactProposal),
+    /// Ask the sender of a compact proposal for the transactions we don't have.
+    GetTxs {
+        hashes: Vec<Hash32>,
+    },
+    Txs {
+        txs: Vec<SignedTx>,
+    },
+}
+
+/// Proposal propagation counters, reported by `/status`.
+#[derive(Default)]
+pub struct Propagation {
+    /// Bytes of compact proposals sent (summed over peers)...
+    pub compact_bytes_sent: AtomicU64,
+    /// ...and what the same sends would have cost as full proposals.
+    pub full_bytes_equivalent: AtomicU64,
+    /// Proposals rebuilt entirely from the local mempool or known blocks.
+    pub rebuilt_locally: AtomicU64,
+    /// Proposals that needed a transaction fetch, and the transactions fetched.
+    pub rebuilt_after_fetch: AtomicU64,
+    pub txs_fetched: AtomicU64,
 }
 
 pub fn now_ms() -> u64 {
@@ -71,6 +95,7 @@ pub struct Shared {
     pub peers: AtomicU64,
     pub validator: Option<Address>,
     pub events: mpsc::UnboundedSender<Event>,
+    pub propagation: Propagation,
 }
 
 pub enum Event {
@@ -212,6 +237,7 @@ pub struct Node {
     snapshot_interval: u64,
     /// Set while a snapshot is being written in the background.
     snapshotting: Arc<AtomicBool>,
+    compact: Reassembler,
     conns: HashMap<u64, mpsc::UnboundedSender<NetMsg>>,
     events: mpsc::UnboundedSender<Event>,
     sync_in_flight: Option<Instant>,
@@ -272,6 +298,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
         peers: AtomicU64::new(0),
         validator: me,
         events: events_tx.clone(),
+        propagation: Propagation::default(),
     });
 
     let conn_ctx = Arc::new(ConnCtx {
@@ -323,6 +350,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
         store,
         snapshot_interval: cfg.snapshot_interval_blocks,
         snapshotting: Arc::new(AtomicBool::new(false)),
+        compact: Reassembler::default(),
         conns: HashMap::new(),
         events: events_tx,
         sync_in_flight: None,
@@ -354,10 +382,35 @@ impl Node {
         }
     }
 
+    fn send(&self, conn: u64, msg: NetMsg) {
+        if let Some(tx) = self.conns.get(&conn) {
+            let _ = tx.send(msg);
+        }
+    }
+
+    /// Consensus messages go out as-is, except proposals: those go out compact.
+    fn broadcast_consensus(&mut self, m: Message) {
+        let Message::Proposal(p) = m else {
+            return self.broadcast(NetMsg::Consensus(m));
+        };
+        self.compact.remember(&p.block);
+        let compact = CompactProposal::of(&p);
+        let peers = self.conns.len() as u64;
+        let stats = &self.shared.propagation;
+        stats.compact_bytes_sent.fetch_add(peers * borsh::object_length(&compact).unwrap_or(0) as u64, Ordering::Relaxed);
+        stats.full_bytes_equivalent.fetch_add(peers * borsh::object_length(&p).unwrap_or(0) as u64, Ordering::Relaxed);
+        self.broadcast(NetMsg::CompactProposal(compact));
+    }
+
+    fn deliver_proposal(&mut self, p: Proposal) {
+        let outs = self.with_chain(|e, c| e.on_message(Message::Proposal(p), c));
+        self.handle(outs);
+    }
+
     fn handle(&mut self, outs: Vec<Output>) {
         for o in outs {
             match o {
-                Output::Broadcast(m) => self.broadcast(NetMsg::Consensus(m)),
+                Output::Broadcast(m) => self.broadcast_consensus(m),
                 Output::ScheduleTimeout { height, round, step, after_ms } => {
                     let tx = self.events.clone();
                     tokio::spawn(async move {
@@ -371,6 +424,7 @@ impl Node {
                         panic!("cannot persist finalised block {height}: {e}");
                     }
                     info!(height, hash = %block_hash, txs = fb.block.txs.len(), round = fb.cert.round, "finalised");
+                    self.compact.prune(height);
                     if self.snapshot_interval > 0 && height % self.snapshot_interval == 0 {
                         self.snapshot(height);
                     }
@@ -441,7 +495,7 @@ impl Node {
             Event::Gossip => {
                 for o in self.engine.rebroadcast() {
                     if let Output::Broadcast(m) = o {
-                        self.broadcast(NetMsg::Consensus(m));
+                        self.broadcast_consensus(m);
                     }
                 }
             }
@@ -472,6 +526,49 @@ impl Node {
                 let mut chain = self.shared.chain.write().unwrap();
                 chain.now_ms = now_ms();
                 let _ = chain.submit_tx(tx);
+            }
+            NetMsg::CompactProposal(c) => {
+                // Only the current height and the next few (which the engine buffers).
+                if c.height < self.engine.height || c.height > self.engine.height + 2 {
+                    return;
+                }
+                let received = {
+                    let chain = self.shared.chain.read().unwrap();
+                    if !c.verify(&chain.state.chain_id, chain.validator_set(), chain.state.params.max_txs_per_block as usize) {
+                        debug!(conn, height = c.height, round = c.round, "dropping invalid compact proposal");
+                        return;
+                    }
+                    self.compact.on_compact(c, |h| chain.mempool_txs(h), Instant::now())
+                };
+                match received {
+                    Received::Ready(p) => {
+                        self.shared.propagation.rebuilt_locally.fetch_add(1, Ordering::Relaxed);
+                        self.deliver_proposal(p);
+                    }
+                    Received::Fetch(hashes) => {
+                        debug!(conn, missing = hashes.len(), "fetching proposal transactions");
+                        for chunk in hashes.chunks(MAX_FETCH) {
+                            self.send(conn, NetMsg::GetTxs { hashes: chunk.to_vec() });
+                        }
+                    }
+                    Received::Nothing => {}
+                }
+            }
+            NetMsg::GetTxs { hashes } => {
+                let txs = {
+                    let chain = self.shared.chain.read().unwrap();
+                    self.compact.serve(&hashes, |h| chain.mempool_txs(h))
+                };
+                self.send(conn, NetMsg::Txs { txs });
+            }
+            NetMsg::Txs { txs } => {
+                let n = txs.len() as u64;
+                let stats = &self.shared.propagation;
+                stats.txs_fetched.fetch_add(n, Ordering::Relaxed);
+                for p in self.compact.on_txs(txs) {
+                    self.shared.propagation.rebuilt_after_fetch.fetch_add(1, Ordering::Relaxed);
+                    self.deliver_proposal(p);
+                }
             }
             NetMsg::Status { height } => {
                 if height >= self.engine.height {
