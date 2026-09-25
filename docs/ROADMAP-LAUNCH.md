@@ -109,7 +109,7 @@ around week 26 (2027-03-29)**.
 | Protocol versioning and height-scheduled upgrades, scheduled by validator-quorum signals (F1) ✅ | On-chain governance for parameter changes and text proposals (F2) |
 | Tokenomics in code: 1B fixed supply, allocations, vesting locks, fee split, quadratic burn to the 850M floor, rewards pool (no minting) | Staking, delegation, slashing (A): Beta is PoA |
 | State performance: no full state clone per trial transaction; persistent state snapshots | Sparse Merkle tree, state sync from snapshots |
-| Liveness fix for the crash-and-restart stall | Hybrid post-quantum encrypted P2P (B); Beta uses an authenticated validator mesh over WireGuard |
+| Liveness fix for the crash-and-restart stall ✅ | Hybrid post-quantum encrypted P2P (B); Beta uses an authenticated validator mesh over WireGuard |
 | Authenticated validator P2P identity; RPC rate limits; public RPC on separate full nodes | Storage proofs (C), quantum jobs (Q) |
 | Bandwidth: compact block propagation, or a launch cap of 100 tx/block | A rich explorer and SDKs (launch with a minimal read-only explorer) |
 | DePIN first slice 8.01–8.10 (Developer 8) | DePIN P1/P2 (topology, bounded jobs) |
@@ -133,7 +133,7 @@ Week   0    1    2    3    4    5    6    7    8    9   10   11   12  ...  26
 #### Sprint 0: freeze and de-risk (week 0, 2026-09-28)
 
 - [ ] **Book the external audit this week.** It's the critical path, with a typical 4–8-week lead time. Scope: `tessarq-core` (consensus, state machine, crypto usage), `tessarq-node` P2P, and the three contracts.
-- [ ] Root-cause the e2e crash-and-restart liveness stall; add a `Sim` regression seed.
+- [x] Root-cause the e2e crash-and-restart liveness stall; add a `Sim` regression seed. **Done 2026-09-25**: two consensus bugs (proposer schedule and valid-block re-proposal check), both fixed with regression tests; the Byzantine sweep passes 64 seeds.
 - [ ] Decide the open tokenomics items: the developer and platform account addresses, key-rotation policy, and a **size-based fee** (every transaction is ≥ 5 KB).
 - [ ] Write the genesis ceremony plan: who generates which keys where, and how the genesis hash is verified independently.
 - [ ] **Decide the final name** (see [Naming](#naming)). A rename changes signing contexts and hash domains (`tessarq/tx/v1` …), crate and binary names, and the Sepolia wTSRQ token name. It must land **before** any of the protocol work below, and long before genesis.
@@ -147,7 +147,7 @@ Built by Claude, **in this order** (each depends on or de-risks the next), revie
 | Order | Track | Deliverable | Owner's part | Done when |
 |---|---|---|---|---|
 | 1 | **T1 Upgrades** ✅ done (see below) | `protocol_version` in the header; height-scheduled activation; clean halt on an unknown version | Review; run the upgrade drill on two machines | Multi-process drill: an old binary halts at the upgrade height; the new one continues |
-| 2 | **T3 State performance** | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | Review the differential-test results | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
+| 2 | **T3 State performance** (phase A ✅) | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | Review the differential-test results | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
 | 3 | **T2 Tokenomics** | Genesis allocations and vesting locks; fee split 30/13/57 with quadratic burn; 850M floor; DePIN rewards paid from the pool; `Σ balances + pools = supply` invariant | Final allocation addresses; confirm the fee table | Invariant tests on every block of a randomised sweep; the fee table from TOKENOMICS.md reproduced exactly |
 | 4 | **T4 Network hardening** | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Review the handshake design | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
 | 5 | **T5 Bandwidth** | Compact block propagation (proposals carry tx hashes; peers fill them from their mempools), or ship with 100 tx/block | — | Proposer upload per block below 10% of its full size on a warm mempool |
@@ -162,6 +162,13 @@ when >2/3 of validator power signals the same `{version, activation_height}` (or
 same way), activate at exactly that height on every replica, and old binaries halt cleanly
 instead of forking. Covered by `tests/upgrades.rs` (5 tests) and a 4-process drill in
 `e2e_testnet`. The drill still needs rerunning on two separate machines (owner's part).
+
+**T3 status (2026-09-25): phase A done.** Block building and admission apply transactions in place
+(atomicity enforced by a randomized property test) instead of copying the state per trial:
+500-tx block build 2.2 s → 208 ms at 100k accounts, 22.5 s → 1.2 s at 1M. **Phase B next:** the
+remaining cost at 1M accounts is recomputing the whole state root each block (~1.1 s). It needs an
+incremental (sparse Merkle) state tree, which also changes the receipt-proof format for light
+clients. After that comes the on-disk snapshot, so restarts don't replay full history.
 
 #### Sprint 2: public testnet (weeks 6–10)
 
@@ -182,7 +189,7 @@ instead of forking. Covered by `tests/upgrades.rs` (5 tests) and a 4-process dri
 **Go/no-go gates (every one must be true):**
 1. The external audit is complete and all critical and high findings are fixed and re-verified.
 2. T1–T5 and T7 are done; the upgrade drill has been rehearsed on testnet.
-3. The testnet soak has passed twice with no fork or stall, and the liveness stall is root-caused.
+3. The testnet soak has passed twice with no fork or stall (the known liveness stall is root-caused and fixed).
 4. The tokenomics invariants hold over the whole testnet history.
 5. The genesis has been rehearsed twice, and every validator has independently verified the genesis hash.
 6. Incident runbook, on-call rota and a tested rollback-by-upgrade procedure are in place.
@@ -209,7 +216,7 @@ only.
 |---|---|---|---|
 | Audit slot not available in time | High | Beta slips | Book in week 0; the scope list is ready; move the date rather than launch unaudited |
 | The state-performance rewrite (T3) introduces consensus bugs | Medium | Chain halt or fork | Differential testing: old vs new state on randomised histories must give identical roots |
-| The liveness stall is a consensus bug | Medium | Halts under crashes | Top priority in S0; `Sim` sweep with crash-and-restart schedules |
+| ~~The liveness stall is a consensus bug~~ | Resolved | It was: two bugs, now fixed | Keep running many-seed sweeps after any consensus change |
 | Bandwidth limits with real validators on the WAN | Medium | Slow blocks | Launch cap of 100 tx/block; compact blocks (T5) |
 | Tokenomics code error (permanent) | Low | Unfixable supply error | Invariant tests; audit scope; the genesis rehearsals check the allocation table |
 | Key compromise at a validator | Low–medium | Double-signing (not punished in PoA) | Key custody (T7); rotation needs an upgrade; PoA partners are identified and contractually bound |

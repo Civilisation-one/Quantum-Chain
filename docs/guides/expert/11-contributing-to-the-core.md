@@ -149,12 +149,18 @@ failing seed as a permanent regression test.
 Test helpers: `validator_key(i)` and `user_key(i)` give deterministic keys, `genesis(n)` gives an
 n-validator genesis with funded users, and `CHAIN_ID`, `GENESIS_TIME`.
 
-### Known test flakiness
+### "Flaky" tests are bugs until proven otherwise
 
-In `e2e_testnet`, the crash-tolerance step ("progress with node3 down", after killing one of four
-real processes) intermittently times out, roughly 1 run in 4 on a loaded Windows machine. The
-earlier steps are stable. It's tracked as an open liveness investigation. If it fails, rerun the
-test on its own before assuming your change broke it, and mention it in your PR.
+The e2e crash-tolerance step ("progress with node3 down") failed about 1 run in 4 for weeks and
+was written off as timing noise. It was two consensus bugs hiding each other: a proposer schedule
+that kept a crashed validator as proposer for up to `power` consecutive rounds, and a proposal
+check that rejected every valid-block re-proposal by a different validator (see ARCHITECTURE.md
+§4.2). Both are fixed, with regression tests. Lessons:
+
+- **Read the logs of a failed run before rerunning it.** Here, commit rounds that climbed by one per height pointed straight at the proposer schedule.
+- **Turn the symptom into a deterministic `Sim` test that fails first**, then fix.
+- **Run the randomized sweep with many seeds after any consensus change:** `SEEDS=$(seq -s, 1 64) cargo test -p tessarq-core --test consensus_sim randomized_adversarial_sweep`.
+- **Multi-process tests must use ports below 49152 on Windows.** Blocks of the dynamic range are reserved, and binding there fails with `os error 10013`.
 
 ## Commits
 

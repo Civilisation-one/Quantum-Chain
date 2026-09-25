@@ -101,7 +101,8 @@ freshness, authorisation) is refused with HTTP 400 and the reason, e.g.
 Things to know:
 
 - **Nonces must be consecutive.** You can queue n, n+1, n+2 from one account, but a gap (n+2 with no n+1) is refused. A second transaction reusing a queued nonce is also refused; there's no replace-by-fee.
-- **Transactions that depend on another sender's pending transaction are refused** until that one is on-chain. For example, a validator can't attest a contribution that's still in the mempool.
+- **Dependencies on other queued transactions are fine** when they're queued on the same node: each transaction is checked against the state *plus* everything already queued. For example, a validator can attest a contribution that's still in that node's mempool. Blocks include transactions in the order they were admitted.
+- **After each block, queued transactions that no longer apply are dropped** (for example a later nonce stranded behind one that became invalid). Re-send them if needed.
 - **A queued transaction can still fail at inclusion** if the state or time changes first (e.g. a heartbeat going stale). This is rare, and such transactions are left out of the block and charge no fee. For anything important, confirm by reading state.
 
 [Guide 10](../advanced/10-building-a-client.md) shows how to build `SignedTx` JSON yourself.

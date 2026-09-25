@@ -94,19 +94,21 @@ leaves state **exactly** unchanged, and the test suite asserts this for every re
 
 ### Mempool vs block
 
-`Chain::submit_tx` checks the chain ID and signature, then **dry-runs** the transaction: on a
-copy of the state it applies the sender's queued transactions in nonce order, then the new one, at
-height `h+1` and time `max(now, last_time + 1)`. Only a transaction that executes successfully is
-queued; otherwise the caller gets the `TxError`. Transactions arriving by P2P gossip get the same
-check.
+The chain keeps a **pending state**: the current state plus every queued transaction, at height
+`h+1`. `Chain::submit_tx` checks the chain ID and signature, then applies the transaction to the
+pending state **in place**. That's safe because `apply_tx` is atomic: on error the state is
+untouched, and the caller gets the `TxError`. Transactions arriving by P2P gossip get the same
+check. After each block the pending state is rebuilt lazily (one copy per block): queued
+transactions are replayed in admission order, and any that no longer apply are evicted.
 
-When building a block, the proposer again tries each pending transaction (sorted by sender, then
-nonce) on a copy of the state and **includes only the ones that succeed**. That covers anything
-that became invalid after admission, e.g. a heartbeat that went stale. Failed transactions pay no
-fee and are pruned once their nonce is used.
+When building a block, the proposer applies queued transactions **in admission order** to one
+working copy of the state, again in place, and **includes only the ones that succeed**. That
+covers anything that became invalid after admission, e.g. a heartbeat that went stale. Failed
+transactions pay no fee.
 
-Cost: each admission clones the state, O(state), the same as each trial in block building. That's
-fine at testnet scale but is a known scaling item (see [guide 12](../expert/12-security-and-threat-model.md#known-gaps-as-of-020-dev)).
+Cost: one state copy per block for building and one for the pending state, instead of one per
+transaction. The full state-root recomputation (O(state) per block) is the remaining scaling item
+(launch track T3, phase B).
 
 ## State and the state root
 
@@ -172,7 +174,7 @@ machine in `consensus.rs`:
 
 ```
  height h, round r:
-   PROPOSE    proposer (stake-weighted round robin) broadcasts a block
+   PROPOSE    proposer (stake-weighted, hash-drawn per round) broadcasts a block
    PREVOTE    each validator prevotes the block if valid and compatible with its lock, else nil
    PRECOMMIT  on >2/3 prevotes for a block: lock it and precommit it
    COMMIT     on >2/3 precommits for a block: it's final → CommitCertificate
