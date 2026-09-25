@@ -8,9 +8,11 @@ use qmc_core::chain::Chain;
 use qmc_core::consensus::{CommitCertificate, Vote, VoteKind};
 use qmc_core::crypto::{Hash32, Keypair};
 use qmc_core::recogniser::{FieldLabel, FieldObservation};
-use qmc_core::state::{ContributionStatus, State, TxError};
+use qmc_core::state::{ContributionStatus, NodeStatus, State, TxError};
 use qmc_core::thinline::{EvidenceLabel, ExperimentRecord};
-use qmc_core::types::{evidence_hash, ContributionEvent, EnrollmentPayload, ResourceClass, SignedTx, Transaction, TxPayload, Verdict};
+use qmc_core::types::{
+    evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, SignedTx, Transaction, TxPayload, Verdict,
+};
 
 fn tx(key: &Keypair, nonce: u64, payload: TxPayload) -> SignedTx {
     Transaction { chain_id: CHAIN_ID.into(), sender_public_key: key.public().clone(), nonce, fee: 10, payload }.sign(key)
@@ -235,6 +237,70 @@ fn contribution_guards() {
     assert!(s.apply_tx(&tx(&user_key(1), 0, TxPayload::RevokeNode { node_id: node.address() }), T, 2).is_err());
     s.apply_tx(&tx(&op, 2, TxPayload::RevokeNode { node_id: node.address() }), T, 2).unwrap();
     reject(&mut s, &event(&node, 2, T, None), &node, 3);
+}
+
+fn heartbeat(node: &Keypair, seq: u64, t: u64, lease_ms: u64, health: NodeHealth) -> HeartbeatPayload {
+    HeartbeatPayload { chain_id: CHAIN_ID.into(), node_id: node.address(), sequence: seq, timestamp_ms: t, lease_duration_ms: lease_ms, health }
+}
+
+fn beat(relayer: &Keypair, signer: &Keypair, hb: &HeartbeatPayload, nonce: u64) -> SignedTx {
+    tx(relayer, nonce, TxPayload::Heartbeat { heartbeat: hb.clone(), node_signature: hb.sign(signer) })
+}
+
+#[test]
+fn heartbeat_lease_drives_node_status() {
+    let (mut s, op, node) = enrolled();
+    let id = node.address();
+    assert_eq!(s.nodes[&id].status_at(T), NodeStatus::Pending, "enrolled but never heard from");
+
+    s.apply_tx(&beat(&op, &node, &heartbeat(&node, 1, T, 60_000, NodeHealth::Healthy), 1), T, 2).unwrap();
+    let rec = s.nodes[&id].clone();
+    assert_eq!(rec.heartbeat_sequence, 1);
+    assert_eq!(rec.lease_expires_at_ms, Some(T + 60_000));
+    assert!(rec.last_heartbeat_receipt.is_some());
+    assert_eq!(rec.status_at(T), NodeStatus::Active);
+    assert_eq!(rec.status_at(T + 60_000), NodeStatus::Active, "lease is inclusive of its expiry instant");
+    assert_eq!(rec.status_at(T + 60_001), NodeStatus::Offline, "stale node loses active status");
+
+    // A degraded report keeps the node live but not active; a third party may relay it.
+    let t2 = T + 30_000;
+    s.apply_tx(&beat(&user_key(1), &node, &heartbeat(&node, 2, t2, 60_000, NodeHealth::Degraded), 0), t2, 3).unwrap();
+    assert_eq!(s.nodes[&id].status_at(t2 + 45_000), NodeStatus::Degraded, "renewal extended the lease");
+    assert_ne!(s.nodes[&id].last_heartbeat_receipt, rec.last_heartbeat_receipt, "each heartbeat gets its own receipt");
+
+    s.apply_tx(&tx(&op, 2, TxPayload::RevokeNode { node_id: id }), t2, 3).unwrap();
+    assert_eq!(s.nodes[&id].status_at(t2), NodeStatus::Revoked, "revocation overrides a live lease");
+}
+
+#[test]
+fn heartbeat_guards() {
+    let (mut s, op, node) = enrolled();
+    s.apply_tx(&beat(&op, &node, &heartbeat(&node, 1, T, 60_000, NodeHealth::Healthy), 1), T, 2).unwrap();
+
+    let reject = |s: &mut State, hb: &HeartbeatPayload, signer: &Keypair| {
+        let before = s.clone();
+        let r = s.apply_tx(&beat(&op, signer, hb, 2), T, 2);
+        assert!(matches!(r, Err(TxError::Rejected(_))), "{r:?}");
+        assert_eq!(*s, before, "rejected heartbeat must not mutate state");
+    };
+    let (min_lease, max_lease) = (s.params.min_lease_ms, s.params.max_lease_ms);
+    let ok = |seq| heartbeat(&node, seq, T, 60_000, NodeHealth::Healthy);
+    reject(&mut s, &ok(1), &node); // replay
+    reject(&mut s, &ok(3), &node); // sequence gap
+    reject(&mut s, &ok(2), &op); // signed by the operator, not the node
+    reject(&mut s, &HeartbeatPayload { chain_id: "other".into(), ..ok(2) }, &node); // cross-chain replay
+    reject(&mut s, &HeartbeatPayload { timestamp_ms: T - 10 * 60 * 1000, ..ok(2) }, &node); // stale
+    reject(&mut s, &HeartbeatPayload { timestamp_ms: T + 5 * 60 * 1000, ..ok(2) }, &node); // from the future
+    reject(&mut s, &HeartbeatPayload { timestamp_ms: T - 1, ..ok(2) }, &node); // clock moved backwards
+    reject(&mut s, &HeartbeatPayload { lease_duration_ms: min_lease - 1, ..ok(2) }, &node);
+    reject(&mut s, &HeartbeatPayload { lease_duration_ms: max_lease + 1, ..ok(2) }, &node);
+    let stranger = Keypair::from_seed([213; 32]);
+    reject(&mut s, &heartbeat(&stranger, 1, T, 60_000, NodeHealth::Healthy), &stranger); // never enrolled
+
+    s.apply_tx(&tx(&op, 2, TxPayload::RevokeNode { node_id: node.address() }), T, 2).unwrap();
+    let before = s.clone();
+    assert!(s.apply_tx(&beat(&op, &node, &ok(2), 3), T, 3).is_err(), "revoked node cannot renew its lease");
+    assert_eq!(s, before);
 }
 
 #[test]

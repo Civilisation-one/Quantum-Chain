@@ -22,6 +22,7 @@ The upstream ThinLine and HMCP repositories were not reachable when this was wri
 |---|---|
 | Role-separated identity; operator and node both sign enrollment | `EnrollNode` tx: the operator is the tx signer; `node_signature` is over `EnrollmentPayload` in context `qmc/depin/enroll/v1`; operator key ≠ node key |
 | Operator-signed revocation | `RevokeNode`: only the enrolling operator can revoke; revocation is final |
+| Authenticated heartbeats, bounded leases, status transitions | `Heartbeat`: node-signed `HeartbeatPayload` in context `qmc/depin/heartbeat/v1`, bound to the chain ID, sequence strictly +1, timestamp fresh and never backwards, lease within `min_lease_ms..=max_lease_ms`. Status is `pending` (no heartbeat) → `active` / `degraded` (reported health) → `offline` (lease expired) or `revoked` (final), evaluated at finalised block time. Each accepted heartbeat stores a receipt hash on the node record. |
 | Signed event with sequence, time window, unit, evidence hash, policy version | `ContributionEvent` signed in context `qmc/depin/event/v1` and bound to the chain ID |
 | Freshness (≤ 5 min old, ≤ 30 s in the future) | Checked against the **block timestamp**, which is deterministic for every replica |
 | Replay protection (sequence + unique ID), rejected events still consume their sequence | Per-node `last_sequence` is strictly increasing; `event_id = H(chain_id, event)` is unique |
@@ -43,6 +44,7 @@ The upstream ThinLine and HMCP repositories were not reachable when this was wri
 | `Transfer` | any | Moves balance |
 | `EnrollNode` | operator | Registers a node key, resource class and capability |
 | `RevokeNode` | operator | Permanently disables the node |
+| `Heartbeat` | any relayer | Renews a node-signed lease and reports health (`healthy` / `degraded`) |
 | `SubmitContribution` | any relayer | Records a node-signed event as `Quarantined`, with an optional `FieldAssessment` |
 | `Attest` | validators | Records a verdict and label; finalises the contribution at the quorum thresholds |
 | `RecordExperiment` | any | Anchors ThinLine commitments; the claimed label must be `preliminary` or weaker |

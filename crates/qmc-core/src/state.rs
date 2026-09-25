@@ -16,7 +16,7 @@ use crate::genesis::Genesis;
 use crate::merkle::{self, MerkleProof};
 use crate::recogniser::{self, FieldAssessment};
 use crate::thinline::{EvidenceLabel, ExperimentRecord};
-use crate::types::{ContributionEvent, EnrollmentPayload, ResourceClass, SignedTx, TxPayload, Verdict};
+use crate::types::{ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, SignedTx, TxPayload, Verdict};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct ChainParams {
@@ -34,6 +34,10 @@ pub struct ChainParams {
     pub max_reward_per_event: u64,
     /// Accepted block timestamps may lead the validator's clock by at most this much.
     pub max_clock_drift_ms: u64,
+    /// A heartbeat may request a lease no shorter than this...
+    pub min_lease_ms: u64,
+    /// ...and no longer than this; an unrenewed node goes offline when its lease runs out.
+    pub max_lease_ms: u64,
 }
 
 impl Default for ChainParams {
@@ -56,6 +60,8 @@ impl Default for ChainParams {
             .collect(),
             max_reward_per_event: 1_000_000,
             max_clock_drift_ms: 10_000,
+            min_lease_ms: 1_000,
+            max_lease_ms: 24 * 60 * 60 * 1000,
         }
     }
 }
@@ -76,6 +82,39 @@ pub struct NodeRecord {
     pub revoked: bool,
     pub last_sequence: u64,
     pub enrolled_height: u64,
+    pub heartbeat_sequence: u64,
+    pub last_heartbeat_ms: Option<u64>,
+    pub lease_expires_at_ms: Option<u64>,
+    pub health: Option<NodeHealth>,
+    pub last_heartbeat_receipt: Option<Hash32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeStatus {
+    Pending,
+    Active,
+    Degraded,
+    Offline,
+    Revoked,
+}
+
+impl NodeRecord {
+    pub fn status_at(&self, now_ms: u64) -> NodeStatus {
+        if self.revoked {
+            return NodeStatus::Revoked;
+        }
+        let Some(expires) = self.lease_expires_at_ms else {
+            return NodeStatus::Pending;
+        };
+        if now_ms > expires {
+            return NodeStatus::Offline;
+        }
+        match self.health {
+            Some(NodeHealth::Degraded) => NodeStatus::Degraded,
+            _ => NodeStatus::Active,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
@@ -291,6 +330,11 @@ impl State {
                         revoked: false,
                         last_sequence: 0,
                         enrolled_height: height,
+                        heartbeat_sequence: 0,
+                        last_heartbeat_ms: None,
+                        lease_expires_at_ms: None,
+                        health: None,
+                        last_heartbeat_receipt: None,
                     },
                 );
                 Ok(())
@@ -306,6 +350,7 @@ impl State {
                 node.revoked = true;
                 Ok(())
             }
+            TxPayload::Heartbeat { heartbeat, node_signature } => self.apply_heartbeat(heartbeat, node_signature, now),
             TxPayload::SubmitContribution { event, node_signature } => self.submit_contribution(event, node_signature, now, height),
             TxPayload::Attest { event_id, verdict, label } => self.attest(sender, event_id, *verdict, *label, height),
             TxPayload::RecordExperiment { record } => {
@@ -318,6 +363,39 @@ impl State {
                 Ok(())
             }
         }
+    }
+
+    fn apply_heartbeat(&mut self, heartbeat: &HeartbeatPayload, sig: &crypto::Signature, now: u64) -> Result<(), TxError> {
+        let node = self.nodes.get(&heartbeat.node_id).ok_or(Rejected("unregistered node"))?;
+        if node.revoked {
+            return Err(Rejected("node revoked"));
+        }
+        if heartbeat.chain_id != self.chain_id {
+            return Err(Rejected("heartbeat chain mismatch"));
+        }
+        if heartbeat.sequence != node.heartbeat_sequence + 1 {
+            return Err(Rejected("replayed or out-of-order heartbeat"));
+        }
+        if heartbeat.timestamp_ms > now + self.params.event_max_future_ms
+            || heartbeat.timestamp_ms + self.params.event_max_age_ms < now
+            || !(self.params.min_lease_ms..=self.params.max_lease_ms).contains(&heartbeat.lease_duration_ms)
+        {
+            return Err(Rejected("heartbeat outside freshness or lease limits"));
+        }
+        if node.last_heartbeat_ms.is_some_and(|prev| heartbeat.timestamp_ms < prev) {
+            return Err(Rejected("heartbeat timestamp moved backwards"));
+        }
+        if !crypto::verify(&node.public_key, ctx::HEARTBEAT, &borsh::to_vec(heartbeat).unwrap(), sig) {
+            return Err(Rejected("heartbeat signature invalid"));
+        }
+        let receipt = crypto::hash_borsh(b"qmc/depin/heartbeat-receipt/v1", heartbeat);
+        let node = self.nodes.get_mut(&heartbeat.node_id).unwrap();
+        node.heartbeat_sequence = heartbeat.sequence;
+        node.last_heartbeat_ms = Some(heartbeat.timestamp_ms);
+        node.lease_expires_at_ms = Some(heartbeat.timestamp_ms.saturating_add(heartbeat.lease_duration_ms));
+        node.health = Some(heartbeat.health);
+        node.last_heartbeat_receipt = Some(receipt);
+        Ok(())
     }
 
     fn submit_contribution(&mut self, event: &ContributionEvent, sig: &crypto::Signature, now: u64, height: u64) -> Result<(), TxError> {

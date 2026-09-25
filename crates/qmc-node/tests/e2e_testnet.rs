@@ -128,6 +128,21 @@ fn four_process_testnet_end_to_end() {
     let sensor: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("sensor.json")).unwrap()).unwrap();
     let node_id = sensor["address"].as_str().unwrap().to_string();
     net.wait("enrollment finalised", 30, || net.get(0, &format!("node/{node_id}")).is_some());
+    assert_eq!(net.get(0, &format!("node/{node_id}")).unwrap()["status"], "pending", "no heartbeat yet");
+
+    // Signed heartbeats: a lease makes the node active everywhere; a short lease left to lapse
+    // takes it offline once finalised block time passes the expiry.
+    let heartbeat = |lease_ms: &str| {
+        cli(&["heartbeat", "--rpc", &rpc0, "--key", &format!("{d}/faucet.json"), "--node-key", &format!("{d}/sensor.json"), "--lease-ms", lease_ms], &dir)
+    };
+    let status_on_all = |want: &str| (0..4).all(|i| net.get(i, &format!("node/{node_id}")).is_some_and(|n| n["status"] == want));
+    heartbeat("60000");
+    net.wait("node active on every validator", 30, || status_on_all("active"));
+    let rec = net.get(2, &format!("node/{node_id}")).unwrap();
+    assert_eq!(rec["heartbeat_sequence"], 1);
+    assert!(rec["last_heartbeat_receipt"].is_string(), "{rec}");
+    heartbeat("1000");
+    net.wait("lapsed lease reported offline everywhere", 30, || status_on_all("offline"));
 
     std::fs::write(dir.join("evidence.bin"), b"raw sensor frame").unwrap();
     let field: Vec<f64> = (0..33).map(|i| 1.0 - ((i as f64 - 16.0) / 16.0).powi(2)).collect();

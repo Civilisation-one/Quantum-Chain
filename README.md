@@ -28,6 +28,7 @@ $Q get --rpc http://127.0.0.1:8650 status
 # DePIN lifecycle
 $Q keygen --out testnet/sensor.json
 $Q enroll --key testnet/faucet.json --node-key testnet/sensor.json --resource sensor --capability field-array
+$Q heartbeat --key testnet/faucet.json --node-key testnet/sensor.json --lease-ms 60000   # node/<id> status -> active
 $Q contribute --key testnet/faucet.json --node-key testnet/sensor.json \
    --quantity 4 --unit sample-batch --evidence-file raw.bin --observation-file field.json   # prints event_id
 for i in 0 1 2; do

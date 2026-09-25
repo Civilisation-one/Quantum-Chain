@@ -37,6 +37,29 @@ pub struct EnrollmentPayload {
     pub capability: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeHealth {
+    Healthy,
+    Degraded,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct HeartbeatPayload {
+    pub chain_id: String,
+    pub node_id: Address,
+    pub sequence: u64,
+    pub timestamp_ms: u64,
+    pub lease_duration_ms: u64,
+    pub health: NodeHealth,
+}
+
+impl HeartbeatPayload {
+    pub fn sign(&self, node: &Keypair) -> Signature {
+        node.sign(ctx::HEARTBEAT, &borsh::to_vec(self).unwrap())
+    }
+}
+
 impl EnrollmentPayload {
     pub fn sign_by_node(&self, node: &Keypair) -> Signature {
         node.sign(ctx::ENROLL, &borsh::to_vec(self).unwrap())
@@ -122,6 +145,12 @@ pub enum TxPayload {
     /// Anchor a Thin Line experiment record (commitments only).
     RecordExperiment {
         record: ExperimentRecord,
+    },
+    /// The enrolled node renews its bounded lease and reports health. Any funded account may
+    /// relay. Appended last so existing variants keep their borsh tags.
+    Heartbeat {
+        heartbeat: HeartbeatPayload,
+        node_signature: Signature,
     },
 }
 

@@ -64,11 +64,20 @@ async fn account(State(s): S, Path(a): Path<String>) -> Response {
     }
 }
 
+/// Node record plus its lifecycle status, evaluated at the last finalised block time so every
+/// honest node reports the same status for the same height.
 async fn node(State(s): S, Path(id): Path<String>) -> Response {
-    match hash_arg(&id) {
-        Ok(id) => found(s.chain.read().unwrap().state.nodes.get(&id).cloned()),
-        Err(e) => e,
-    }
+    let id = match hash_arg(&id) {
+        Ok(id) => id,
+        Err(e) => return e,
+    };
+    let c = s.chain.read().unwrap();
+    found(c.state.nodes.get(&id).map(|n| {
+        let mut v = serde_json::to_value(n).unwrap();
+        v["status"] = json!(n.status_at(c.state.last_time_ms));
+        v["status_as_of"] = json!({ "height": c.height(), "time_ms": c.state.last_time_ms });
+        v
+    }))
 }
 
 async fn contribution(State(s): S, Path(id): Path<String>) -> Response {

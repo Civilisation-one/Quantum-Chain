@@ -14,7 +14,7 @@ use qmc_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
 use qmc_core::recogniser::FieldObservation;
 use qmc_core::state::{Account, ChainParams, NodeRecord};
 use qmc_core::thinline::{EvidenceLabel, ExperimentRecord};
-use qmc_core::types::{evidence_hash, ContributionEvent, EnrollmentPayload, ResourceClass, Transaction, TxPayload, Verdict};
+use qmc_core::types::{evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, Transaction, TxPayload, Verdict};
 use serde_json::Value;
 
 use config::{load_genesis, KeyFile, NodeConfig, TimeoutConfig};
@@ -93,6 +93,19 @@ enum Cmd {
         tx: TxArgs,
         #[arg(long)]
         node: String,
+    },
+    /// Renew a node's lease with a node-signed heartbeat (sender only relays and pays the fee).
+    Heartbeat {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        node_key: PathBuf,
+        /// How long the node stays active without another heartbeat.
+        #[arg(long, default_value_t = 60_000)]
+        lease_ms: u64,
+        /// `healthy` or `degraded`.
+        #[arg(long, default_value = "healthy")]
+        health: String,
     },
     /// Submit a node-signed contribution event (enters quarantine).
     Contribute {
@@ -249,6 +262,22 @@ async fn real_main() -> Result<(), String> {
             println!("node_id {}", node.address());
         }
         Cmd::Revoke { tx, node } => println!("{}", send(&tx, TxPayload::RevokeNode { node_id: Hash32::from_hex(&node)? }).await?),
+        Cmd::Heartbeat { tx, node_key, lease_ms, health } => {
+            let node = KeyFile::load(&node_key)?;
+            let health: NodeHealth = parse_enum(&health, "health")?;
+            let genesis: Genesis = get_as(&tx.rpc, "genesis").await?;
+            let rec: NodeRecord = get_as(&tx.rpc, &format!("node/{}", node.address())).await?;
+            let heartbeat = HeartbeatPayload {
+                chain_id: genesis.chain_id,
+                node_id: node.address(),
+                sequence: rec.heartbeat_sequence + 1,
+                timestamp_ms: node::now_ms(),
+                lease_duration_ms: lease_ms,
+                health,
+            };
+            let node_signature = heartbeat.sign(&node);
+            println!("{}", send(&tx, TxPayload::Heartbeat { heartbeat, node_signature }).await?);
+        }
         Cmd::Contribute { tx, node_key, quantity, unit, evidence_file, observation_file, duration_ms } => {
             let node = KeyFile::load(&node_key)?;
             let genesis: Genesis = get_as(&tx.rpc, "genesis").await?;

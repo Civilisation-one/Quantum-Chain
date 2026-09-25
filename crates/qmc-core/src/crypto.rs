@@ -19,6 +19,7 @@ pub mod ctx {
     pub const PROPOSAL: &[u8] = b"qmc/proposal/v1";
     pub const ENROLL: &[u8] = b"qmc/depin/enroll/v1";
     pub const EVENT: &[u8] = b"qmc/depin/event/v1";
+    pub const HEARTBEAT: &[u8] = b"qmc/depin/heartbeat/v1";
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, BorshSerialize, BorshDeserialize)]
