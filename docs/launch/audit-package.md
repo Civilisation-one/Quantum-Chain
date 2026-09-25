@@ -1,6 +1,6 @@
 # Tessarq external audit package
 
-**Purpose:** send this to audit firms to request scope and quotes. It says what Tessarq is, what
+**Purpose:** send this to audit firms (who to ask and a ready request: [audit-outreach.md](audit-outreach.md)) to request scope and quotes. It says what Tessarq is, what
 to review, what the system claims, and what we already know is missing. Request quotes from 2–3
 firms with **Rust consensus/cryptography** experience, and separately from firms with
 **Solidity** experience, since the ideal firm for each half may differ.
@@ -53,10 +53,12 @@ Prior internal review: `docs/audits/2026-09-24-c1-contracts.md`.
 6. Signatures can't be replayed across message types, chains, or (for node messages) sequence numbers.
 7. A receipt proof verifies only for a record included in a state root finalised by >2/3 of the genesis validator power.
 8. A node whose binary can't execute a scheduled protocol version halts instead of forking.
+9. A node resuming from an on-disk state snapshot ends up in exactly the state full replay would produce, and refuses a snapshot that doesn't match its certified block log.
+10. A block rebuilt from a compact proposal (transaction hashes, filled from the mempool or fetched from peers) is exactly the block the proposer signed; a peer can't make others build or fetch a different one.
 
 ## Evidence we can provide
 
-- 50 automated tests, including: a deterministic network simulator with loss, partitions, crashes and an equivocating validator; a 64-seed Byzantine sweep; a randomized atomicity and supply-conservation property test; sparse Merkle tree history-independence tests; 4-process end-to-end tests including an upgrade drill.
+- 69 automated tests, including: a deterministic network simulator with loss, partitions, crashes and an equivocating validator; a 64-seed Byzantine sweep; a randomized atomicity and supply-conservation property test; sparse Merkle tree history-independence tests; 4-process end-to-end tests including an upgrade drill, restarts from a state snapshot (and from a corrupted one), and compact-proposal propagation.
 - Two consensus liveness bugs found and fixed on 2026-09-25, with regression tests (see ARCHITECTURE.md §4.2). We'd like particular scrutiny of the engine around them.
 
 ## Known limitations (out of scope, or report only)

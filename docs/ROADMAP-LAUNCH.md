@@ -134,7 +134,7 @@ Week   0    1    2    3    4    5    6    7    8    9   10   11   12  ...  26
 
 #### Sprint 0: freeze and de-risk (week 0, 2026-09-28)
 
-- [ ] **Book the external audit this week.** It's the critical path, with a typical 4–8-week lead time. Scope: `tessarq-core` (consensus, state machine, crypto usage), `tessarq-node` P2P, and the three contracts.
+- [ ] **Book the external audit this week.** It's the critical path, with a typical 4–8-week lead time. Scope: `tessarq-core` (consensus, state machine, crypto usage), `tessarq-node` P2P, and the three contracts. **Ready to send:** shortlist, request text and quote checklist in [launch/audit-outreach.md](launch/audit-outreach.md); owner sends.
 - [x] Root-cause the e2e crash-and-restart liveness stall; add a `Sim` regression seed. **Done 2026-09-25**: two consensus bugs (proposer schedule and valid-block re-proposal check), both fixed with regression tests; the Byzantine sweep passes 64 seeds.
 - [ ] Decide the open tokenomics items: the developer and platform account addresses, key-rotation policy, and a **size-based fee** (every transaction is ≥ 5 KB).
 - [ ] Write the genesis ceremony plan: who generates which keys where, and how the genesis hash is verified independently.
