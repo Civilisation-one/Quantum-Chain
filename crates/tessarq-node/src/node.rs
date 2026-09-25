@@ -121,15 +121,24 @@ pub struct Node {
     sync_in_flight: Option<Instant>,
 }
 
-pub async fn run(config_path: PathBuf) -> Result<(), String> {
+/// Runs until the process is stopped, or until the chain reaches an upgrade this binary can't
+/// execute: then it returns an error naming the required version (a clean halt, never a fork).
+/// `max_protocol_version` overrides the build's supported version (test builds only).
+pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Result<(), String> {
     let (cfg, base) = NodeConfig::load(&config_path)?;
     let genesis = load_genesis(&base.join(&cfg.genesis_file))?;
     let key = cfg.key_file.as_ref().map(|p| KeyFile::load(&base.join(p))).transpose()?;
     let me = key.as_ref().map(|k| k.address());
     let mut chain = Chain::new(genesis.clone(), me.unwrap_or(Hash32::ZERO))?;
+    if let Some(v) = max_protocol_version {
+        chain.max_protocol_version = v;
+    }
     let mut store = BlockStore::open(&base.join(&cfg.data_dir))?;
     let replayed = store.replay(&mut chain)?;
-    info!(node = %cfg.name, replayed, height = chain.height(), "block log verified and replayed");
+    info!(node = %cfg.name, replayed, height = chain.height(), protocol_version = chain.state.protocol_version, "block log verified and replayed");
+    if let Some(reason) = chain.upgrade_halt() {
+        return Err(format!("halted for protocol upgrade: {reason}"));
+    }
     if let Some(a) = me {
         if chain.validator_set().get(&a).is_none() {
             warn!("key {a} is not in the validator set; running as a non-voting node");
@@ -187,6 +196,10 @@ pub async fn run(config_path: PathBuf) -> Result<(), String> {
     node.handle(outs);
     while let Some(ev) = events_rx.recv().await {
         node.on_event(ev);
+        if let Some(reason) = node.shared.chain.read().unwrap().upgrade_halt() {
+            tracing::error!(%reason, "halting for protocol upgrade");
+            return Err(format!("halted for protocol upgrade: {reason}"));
+        }
     }
     Ok(())
 }

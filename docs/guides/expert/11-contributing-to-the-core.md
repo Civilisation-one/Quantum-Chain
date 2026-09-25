@@ -60,6 +60,28 @@ Borsh encodes enum variants by **position** and struct fields by **order**. So:
 > `SubmitContribution`. It compiled cleanly and would have silently broken decoding of existing
 > contribution, attestation and experiment transactions. It was caught in review and moved to the end.
 
+### Rule 2b: Gate new behaviour on the protocol version
+
+Once a chain is live, a change to execution rules ships as a **protocol upgrade**
+([ARCHITECTURE.md §4.1](../../ARCHITECTURE.md#41-protocol-versions-and-upgrades)): raise
+`chain::PROTOCOL_VERSION` to N, and make every new rule conditional on the version in force, so
+the same binary replays old blocks under old rules:
+
+```rust
+// A new transaction type introduced in version 2:
+TxPayload::NewThing { .. } => {
+    self.require_protocol(2)?;
+    ...
+}
+// A changed rule:
+let cap = if self.protocol_version >= 2 { new_cap } else { self.params.max_reward_per_event };
+```
+
+Test both sides: the old rule before activation, the new one after, and a `Sim` run across the
+boundary (see `tests/upgrades.rs`). State-layout changes (new fields) still change the state root
+of *every* block, so before mainnet they're done by a new genesis; after mainnet they need a
+versioned state migration in `begin_block`.
+
 ### Rule 3: Validate everything, then mutate
 
 `apply_tx` must be **atomic**: a transaction that returns `Err` leaves `State` exactly as it was.
@@ -90,7 +112,8 @@ The heartbeat feature (commit `7096c22`) is a complete, recent example of every 
    - state-level: happy path, one assertion per rejection rule, and the atomicity check
    - `Sim`-level, if the feature interacts with multiple validators or blocks
    - `e2e_testnet`, if it has CLI or RPC surface
-8. **Docs**: the tables in `ARCHITECTURE.md` §2–3, the README quickstart, and the relevant guide.
+8. **Protocol version**: on a live chain, gate the new variant with `require_protocol(N)` and ship it as an upgrade (Rule 2b).
+9. **Docs**: the tables in `ARCHITECTURE.md` §2–3, the README quickstart, and the relevant guide.
 
 ## Testing
 

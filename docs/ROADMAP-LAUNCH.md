@@ -106,7 +106,7 @@ around week 26 (2027-03-29)**.
 
 | In the Mainnet Beta (must have) | Cut from launch, scheduled after |
 |---|---|
-| Protocol versioning and height-scheduled upgrades (F1, without on-chain voting) | On-chain governance voting (upgrades are coordinated by the validator multisig at launch) |
+| Protocol versioning and height-scheduled upgrades, scheduled by validator-quorum signals (F1) ✅ | On-chain governance for parameter changes and text proposals (F2) |
 | Tokenomics in code: 1B fixed supply, allocations, vesting locks, fee split, quadratic burn to the 850M floor, rewards pool (no minting) | Staking, delegation, slashing (A): Beta is PoA |
 | State performance: no full state clone per trial transaction; persistent state snapshots | Sparse Merkle tree, state sync from snapshots |
 | Liveness fix for the crash-and-restart stall | Hybrid post-quantum encrypted P2P (B); Beta uses an authenticated validator mesh over WireGuard |
@@ -146,7 +146,7 @@ Built by Claude, **in this order** (each depends on or de-risks the next), revie
 
 | Order | Track | Deliverable | Owner's part | Done when |
 |---|---|---|---|---|
-| 1 | **T1 Upgrades** | `protocol_version` in the header; height-scheduled activation; clean halt on an unknown version | Review; run the upgrade drill on two machines | Multi-process drill: an old binary halts at the upgrade height; the new one continues |
+| 1 | **T1 Upgrades** ✅ done (see below) | `protocol_version` in the header; height-scheduled activation; clean halt on an unknown version | Review; run the upgrade drill on two machines | Multi-process drill: an old binary halts at the upgrade height; the new one continues |
 | 2 | **T3 State performance** | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | Review the differential-test results | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
 | 3 | **T2 Tokenomics** | Genesis allocations and vesting locks; fee split 30/13/57 with quadratic burn; 850M floor; DePIN rewards paid from the pool; `Σ balances + pools = supply` invariant | Final allocation addresses; confirm the fee table | Invariant tests on every block of a randomised sweep; the fee table from TOKENOMICS.md reproduced exactly |
 | 4 | **T4 Network hardening** | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Review the handshake design | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
@@ -156,6 +156,12 @@ Built by Claude, **in this order** (each depends on or de-risks the next), revie
 | 8 | **T8 Anchoring** | Relayer that anchors `(height, block hash, state root)` into D10 every N blocks | Fund the anchor relayer's Sepolia account | Any Beta block can be checked against an Ethereum anchor |
 | 9 | **T9 Contracts ops** | Admin roles to a multisig; bridge committee; Etherscan verification (the DEPLOYMENTS.md pending list) | Create the multisig; hold its keys | All pending items in DEPLOYMENTS.md closed |
 | 10 | **T10 Public surface** | Minimal read-only explorer (blocks, accounts, nodes, receipts); public RPC full nodes | Provision public RPC hosts and a domain | Explorer shows live testnet data |
+
+**T1 status (2026-09-25): done.** Headers carry `protocol_version`. Upgrades are scheduled on-chain
+when >2/3 of validator power signals the same `{version, activation_height}` (or cancelled the
+same way), activate at exactly that height on every replica, and old binaries halt cleanly
+instead of forking. Covered by `tests/upgrades.rs` (5 tests) and a 4-process drill in
+`e2e_testnet`. The drill still needs rerunning on two separate machines (owner's part).
 
 #### Sprint 2: public testnet (weeks 6–10)
 
@@ -190,7 +196,7 @@ only.
 
 | Order | Item | Why this order |
 |---|---|---|
-| 1 | On-chain governance (F2) | Upgrades stop depending on an off-chain multisig |
+| 1 | On-chain governance for parameters (F2) | Parameter changes stop needing a release plus an upgrade |
 | 2 | Staking, delegation, slashing with delegator protection (A) | Opens validator entry; needs F for safe rollout |
 | 3 | Hybrid PQ encrypted P2P (B) | Replaces the WireGuard mesh as validators become open |
 | 4 | Light clients across validator-set changes | Receipts stay verifiable once the set rotates |

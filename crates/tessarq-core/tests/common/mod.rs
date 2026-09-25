@@ -63,7 +63,11 @@ pub struct Sim {
 
 impl Sim {
     pub fn new(n: usize, seed: u64) -> Sim {
-        let g = genesis(n);
+        Sim::with_genesis(genesis(n), seed)
+    }
+
+    pub fn with_genesis(g: Genesis, seed: u64) -> Sim {
+        let n = g.validators.len();
         let timeouts = Timeouts { propose_ms: 1000, prevote_ms: 300, precommit_ms: 300, round_delta_ms: 200, commit_ms: 100 };
         let nodes = (0..n)
             .map(|i| {
@@ -189,7 +193,8 @@ impl Sim {
             if i == best || self.offline.contains(&i) {
                 continue;
             }
-            while self.nodes[i].chain.height() < self.nodes[best].chain.height() {
+            // A node that reached an upgrade its binary can't run has halted (the real node exits).
+            while self.nodes[i].chain.height() < self.nodes[best].chain.height() && self.nodes[i].chain.upgrade_halt().is_none() {
                 let h = self.nodes[i].chain.height() + 1;
                 let fb = self.nodes[best].chain.block(h).unwrap().clone();
                 let node = &mut self.nodes[i];

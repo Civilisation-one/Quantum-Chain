@@ -15,7 +15,9 @@ use tessarq_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
 use tessarq_core::recogniser::FieldObservation;
 use tessarq_core::state::{Account, ChainParams, NodeRecord};
 use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
-use tessarq_core::types::{evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, Transaction, TxPayload, Verdict};
+use tessarq_core::types::{
+    evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, Transaction, TxPayload, UpgradePlan, Verdict,
+};
 
 use config::{load_genesis, KeyFile, NodeConfig, TimeoutConfig};
 
@@ -57,11 +59,20 @@ enum Cmd {
         base_p2p: u16,
         #[arg(long, default_value_t = 8650)]
         base_rpc: u16,
+        /// Minimum blocks between scheduling an upgrade and its activation. Local testnets use a
+        /// short lead so upgrades can be rehearsed; production genesis uses the default (3600).
+        #[arg(long, default_value_t = 20)]
+        min_upgrade_lead_blocks: u64,
     },
     /// Run a node.
     Run {
         #[arg(long)]
         config: PathBuf,
+        /// Test builds only: pretend this binary implements protocol versions up to N, to
+        /// rehearse upgrades without a second release.
+        #[cfg(debug_assertions)]
+        #[arg(long, hide = true)]
+        max_protocol_version: Option<u32>,
     },
     /// GET an RPC path, e.g. `status`, `block/3`, `contribution/<id>`.
     Get {
@@ -125,6 +136,18 @@ enum Cmd {
         observation_file: Option<PathBuf>,
         #[arg(long, default_value_t = 1000)]
         duration_ms: u64,
+    },
+    /// Validator signal to schedule a protocol upgrade (or, with --cancel, to cancel the
+    /// scheduled one). It takes effect when >2/3 of validator power signals the same target.
+    SignalUpgrade {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long, required_unless_present = "cancel")]
+        version: Option<u32>,
+        #[arg(long, required_unless_present = "cancel")]
+        height: Option<u64>,
+        #[arg(long, conflicts_with_all = ["version", "height"])]
+        cancel: bool,
     },
     /// Validator verdict on a quarantined contribution.
     Attest {
@@ -191,7 +214,7 @@ async fn send(args: &TxArgs, payload: TxPayload) -> Result<Value, String> {
     }
 }
 
-fn testnet(n: usize, dir: PathBuf, chain_id: String, base_p2p: u16, base_rpc: u16) -> Result<(), String> {
+fn testnet(n: usize, dir: PathBuf, chain_id: String, base_p2p: u16, base_rpc: u16, min_upgrade_lead_blocks: u64) -> Result<(), String> {
     if n == 0 {
         return Err("need at least one validator".into());
     }
@@ -206,7 +229,7 @@ fn testnet(n: usize, dir: PathBuf, chain_id: String, base_p2p: u16, base_rpc: u1
         genesis_time_ms: node::now_ms(),
         validators: keys.iter().enumerate().map(|(i, k)| GenesisValidator { name: format!("node{i}"), public_key: k.public().clone(), power: 10 }).collect(),
         accounts,
-        params: ChainParams::default(),
+        params: ChainParams { min_upgrade_lead_blocks, ..ChainParams::default() },
     };
     std::fs::write(dir.join("genesis.json"), serde_json::to_string_pretty(&genesis).unwrap()).map_err(|e| e.to_string())?;
     let p2p = |i: usize| format!("127.0.0.1:{}", base_p2p as usize + i);
@@ -239,8 +262,13 @@ async fn real_main() -> Result<(), String> {
             KeyFile::save(&k, &out)?;
             println!("{}", k.address());
         }
-        Cmd::Testnet { validators, dir, chain_id, base_p2p, base_rpc } => testnet(validators, dir, chain_id, base_p2p, base_rpc)?,
-        Cmd::Run { config } => node::run(config).await?,
+        Cmd::Testnet { validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks } => {
+            testnet(validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks)?
+        }
+        #[cfg(debug_assertions)]
+        Cmd::Run { config, max_protocol_version } => node::run(config, max_protocol_version).await?,
+        #[cfg(not(debug_assertions))]
+        Cmd::Run { config } => node::run(config, None).await?,
         Cmd::Get { rpc, path } => println!("{}", serde_json::to_string_pretty(&get_json(&rpc, &path).await?).unwrap()),
         Cmd::Transfer { tx, to, amount } => {
             let to = Hash32::from_hex(&to)?;
@@ -307,6 +335,14 @@ async fn real_main() -> Result<(), String> {
             let node_signature = event.sign(&genesis.chain_id, &node);
             println!("{}", send(&tx, TxPayload::SubmitContribution { event, node_signature }).await?);
             println!("event_id {id}");
+        }
+        Cmd::SignalUpgrade { tx, version, height, cancel } => {
+            let plan = match (cancel, version, height) {
+                (true, _, _) => None,
+                (false, Some(version), Some(activation_height)) => Some(UpgradePlan { version, activation_height }),
+                _ => return Err("give --version and --height, or --cancel".into()),
+            };
+            println!("{}", send(&tx, TxPayload::SignalUpgrade { plan }).await?);
         }
         Cmd::Attest { tx, event, verdict, label } => {
             let verdict: Verdict = parse_enum(&verdict, "verdict")?;

@@ -118,7 +118,7 @@ awaiting the reviewer) or `BLOCKED`.
 
 ### P2 — Operational scale and public evidence
 
-- [ ] **8.21** Publish protocol compatibility rules for node-agent versions and rolling upgrades. — `TODO`. Depends on launch track T1 (`protocol_version`, height-scheduled upgrades).
+- [ ] **8.21** Publish protocol compatibility rules for node-agent versions and rolling upgrades. — `IN PROGRESS`: chain-side versioning is done (launch track T1: `protocol_version` in headers, validator-quorum scheduled upgrades, clean halt). Agent-side version negotiation is TODO.
 - [ ] **8.22** Add rate limits, backpressure and quotas for registration, telemetry and jobs. — `IN PROGRESS`: mempool admission now refuses failing transactions (`e08fe32`), and admission cost is linear (`cb78967`). Per-sender and per-node quotas are still TODO (launch track T4).
 - [ ] **8.23** Measure accepted-on-time jobs, rejection causes, latency and resource saturation. — `TODO`.
 - [ ] **8.24** Validate node-reported capacity against observed behaviour before trust increases. — `TODO`. Keep declared capacity separate from verified contribution records.

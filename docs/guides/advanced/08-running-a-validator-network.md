@@ -79,11 +79,23 @@ genesis, and so a new chain. Staking and validator rotation are v0.2 work.
 node. Back up **key files separately and securely**. Losing a validator key means losing its vote
 until a new genesis.
 
-**Upgrading the binary:** any change to what's in blocks or how transactions execute (new
-transaction types, new state fields, changed rules) changes state roots. An old `blocks.log` then
-**fails re-verification** on the new binary. Until versioned protocol upgrades land (roadmap item
-F1), such upgrades need a coordinated restart with a new genesis. Upgrades that change only the
-CLI, RPC or logging are safe.
+**Upgrading the binary.** Releases that change only the CLI, RPC or logging can be rolled out
+one node at a time. Releases that change consensus rules go through an **on-chain protocol
+upgrade**:
+
+1. The release implementing protocol version N+1 ships. Its `supported_protocol_version` (in `tessarq get status`) is N+1, and it keeps executing version N until the upgrade activates.
+2. Operators install it and restart, one validator at a time. Nothing changes on-chain yet.
+3. Each validator signals the same plan, far enough ahead (at least `min_upgrade_lead_blocks`):
+   ```sh
+   tessarq signal-upgrade --key node0/key.json --version 2 --height 250000
+   ```
+4. At >2/3 of power, `status.scheduled_upgrade` shows the plan on every node.
+5. At the activation height the chain switches rules. **A validator still on the old release stops** with `halted for protocol upgrade: block H requires protocol version N+1 ...`. Install the release and start it: it replays its log, syncs, and rejoins.
+6. To call off a scheduled upgrade before it activates, >2/3 of power signals `tessarq signal-upgrade --cancel`.
+
+If fewer than 2/3 of validators run the new release at the activation height, the chain **halts
+at the boundary** until enough have upgraded: it never forks. Watch `scheduled_upgrade` and
+`supported_protocol_version` on every validator in the days before an upgrade.
 
 ## Monitoring
 

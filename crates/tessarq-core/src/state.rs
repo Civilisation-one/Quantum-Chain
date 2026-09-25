@@ -16,7 +16,10 @@ use crate::genesis::Genesis;
 use crate::merkle::{self, MerkleProof};
 use crate::recogniser::{self, FieldAssessment};
 use crate::thinline::{EvidenceLabel, ExperimentRecord};
-use crate::types::{ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, SignedTx, TxPayload, Verdict};
+use crate::types::{ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeHealth, ResourceClass, SignedTx, TxPayload, UpgradePlan, Verdict};
+
+/// Protocol version every chain starts at.
+pub const GENESIS_PROTOCOL_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct ChainParams {
@@ -38,6 +41,9 @@ pub struct ChainParams {
     pub min_lease_ms: u64,
     /// ...and no longer than this; an unrenewed node goes offline when its lease runs out.
     pub max_lease_ms: u64,
+    /// An upgrade must be scheduled at least this many blocks before it activates, so operators
+    /// have time to install the new binary.
+    pub min_upgrade_lead_blocks: u64,
 }
 
 impl Default for ChainParams {
@@ -62,6 +68,7 @@ impl Default for ChainParams {
             max_clock_drift_ms: 10_000,
             min_lease_ms: 1_000,
             max_lease_ms: 24 * 60 * 60 * 1000,
+            min_upgrade_lead_blocks: 3600,
         }
     }
 }
@@ -188,6 +195,12 @@ pub struct State {
     pub experiments: BTreeMap<Hash32, ExperimentEntry>,
     pub total_supply: u64,
     pub burned: u64,
+    /// Protocol version in force for the current block.
+    pub protocol_version: u32,
+    /// Upgrade agreed by a validator quorum, waiting for its activation height.
+    pub scheduled_upgrade: Option<UpgradePlan>,
+    /// Each validator's current upgrade signal: `Some(plan)` to schedule, `None` to cancel.
+    pub upgrade_signals: BTreeMap<Address, Option<UpgradePlan>>,
 }
 
 const TAG_META: u8 = 0;
@@ -226,12 +239,44 @@ impl State {
             experiments: BTreeMap::new(),
             total_supply,
             burned: 0,
+            protocol_version: GENESIS_PROTOCOL_VERSION,
+            scheduled_upgrade: None,
+            upgrade_signals: BTreeMap::new(),
         })
+    }
+
+    /// Protocol version that a block at `height` must follow.
+    pub fn protocol_version_at(&self, height: u64) -> u32 {
+        match self.scheduled_upgrade {
+            Some(u) if height >= u.activation_height => u.version,
+            _ => self.protocol_version,
+        }
+    }
+
+    /// Start-of-block transition: activate a scheduled upgrade whose height has arrived. Every
+    /// execution path (block building, validation, admission dry-runs) calls this first.
+    pub fn begin_block(&mut self, height: u64) {
+        if let Some(u) = self.scheduled_upgrade.filter(|u| height >= u.activation_height) {
+            self.protocol_version = u.version;
+            self.scheduled_upgrade = None;
+        }
+    }
+
+    /// Guard for version-gated rules: `self.require_protocol(2)?` rejects a payload or rule
+    /// until protocol version 2 is active.
+    pub fn require_protocol(&self, version: u32) -> Result<(), TxError> {
+        if self.protocol_version < version {
+            return Err(Rejected("not available before a later protocol version"));
+        }
+        Ok(())
     }
 
     fn leaves(&self) -> Vec<Hash32> {
         // last_block_hash is excluded: a header cannot commit to its own hash.
-        let meta = (&self.chain_id, self.height, self.last_time_ms, &self.params, &self.validators, self.total_supply, self.burned);
+        let meta = (
+            (&self.chain_id, self.height, self.last_time_ms, &self.params, &self.validators, self.total_supply, self.burned),
+            (self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals),
+        );
         let mut leaves = vec![state_leaf(TAG_META, b"meta", &meta)];
         leaves.extend(self.accounts.iter().map(|(k, v)| state_leaf(TAG_ACCOUNT, &k.0, v)));
         leaves.extend(self.nodes.iter().map(|(k, v)| state_leaf(TAG_NODE, &k.0, v)));
@@ -362,7 +407,39 @@ impl State {
                 self.experiments.insert(id, ExperimentEntry { id, submitter: sender, height, record: record.clone() });
                 Ok(())
             }
+            TxPayload::SignalUpgrade { plan } => self.signal_upgrade(sender, *plan, height),
         }
+    }
+
+    fn signal_upgrade(&mut self, sender: Address, plan: Option<UpgradePlan>, height: u64) -> Result<(), TxError> {
+        if self.validators.get(&sender).is_none() {
+            return Err(Rejected("only validators may signal upgrades"));
+        }
+        match plan {
+            Some(p) => {
+                if self.scheduled_upgrade.is_some() {
+                    return Err(Rejected("an upgrade is already scheduled"));
+                }
+                if p.version != self.protocol_version + 1 {
+                    return Err(Rejected("upgrade must be to exactly the next protocol version"));
+                }
+                if p.activation_height < height.saturating_add(self.params.min_upgrade_lead_blocks) {
+                    return Err(Rejected("activation height is sooner than the minimum upgrade lead time"));
+                }
+            }
+            None if self.scheduled_upgrade.is_none() => return Err(Rejected("no scheduled upgrade to cancel")),
+            None => {}
+        }
+        if self.upgrade_signals.get(&sender) == Some(&plan) {
+            return Err(Rejected("validator already signalled this"));
+        }
+        self.upgrade_signals.insert(sender, plan);
+        let support: u64 = self.upgrade_signals.iter().filter(|(_, s)| **s == plan).map(|(v, _)| self.validators.power_of(v)).sum();
+        if support >= self.validators.quorum() {
+            self.scheduled_upgrade = plan;
+            self.upgrade_signals.clear();
+        }
+        Ok(())
     }
 
     fn apply_heartbeat(&mut self, heartbeat: &HeartbeatPayload, sig: &crypto::Signature, now: u64) -> Result<(), TxError> {

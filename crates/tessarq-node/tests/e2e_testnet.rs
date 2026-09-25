@@ -31,10 +31,19 @@ impl Net {
     }
 
     fn start(&mut self, i: usize) {
-        let log = std::fs::File::create(self.dir.join(format!("node{i}-{}.log", self.procs.len()))).unwrap();
+        self.start_with(i, &[]);
+    }
+
+    fn log_path(&self, i: usize) -> PathBuf {
+        self.dir.join(format!("node{i}.log"))
+    }
+
+    fn start_with(&mut self, i: usize, extra: &[&str]) {
+        let log = std::fs::OpenOptions::new().create(true).append(true).open(self.log_path(i)).unwrap();
         let child = Command::new(BIN)
             .args(["run", "--config"])
             .arg(self.dir.join(format!("node{i}/config.json")))
+            .args(extra)
             .stdout(Stdio::null())
             .stderr(log)
             .spawn()
@@ -209,6 +218,71 @@ fn four_process_testnet_end_to_end() {
     net.wait("node3 caught up", 90, || net.height(3) + 1 >= net.height(0) && net.height(3) > before + 5);
     let h = net.height(3) - 1;
     assert_eq!(net.block_hash(3, h).unwrap(), net.block_hash(0, h).unwrap(), "restarted node diverged");
+    drop(net);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Upgrade drill: validators schedule protocol version 2 on-chain. Three run a binary that
+/// implements it and cross the activation height; the fourth runs an old binary and must exit
+/// cleanly with an actionable message at the boundary. After its operator "installs" the new
+/// release, it replays its log, syncs, and rejoins the same chain.
+#[test]
+fn upgrade_drill_old_binary_halts_new_binary_continues() {
+    let pid = std::process::id() as u16;
+    // Below 49152: Windows reserves blocks of the dynamic range (bind fails with os error 10013).
+    // Disjoint from the other e2e test's ranges so both can run in parallel.
+    let (p2p_base, rpc_base) = (38000 + (pid % 1500) * 4, 10000 + (pid % 2000) * 4);
+    let dir = std::env::temp_dir().join(format!("tessarq-upgrade-{pid}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    cli(
+        &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
+        Path::new("."),
+    );
+    let new_binary = ["--max-protocol-version", "2"];
+    let mut net = Net { dir: dir.clone(), rpc_base, procs: (0..4).map(|_| None).collect() };
+    for i in 0..3 {
+        net.start_with(i, &new_binary);
+    }
+    net.start(3);
+    net.wait("all nodes past height 3", 90, || (0..4).all(|i| net.height(i) >= 3));
+    assert_eq!(net.get(3, "status").unwrap()["supported_protocol_version"], 1);
+
+    let d = dir.to_str().unwrap();
+    let activation = net.height(0) + 30;
+    for i in 0..3 {
+        let key = format!("{d}/node{i}/key.json");
+        cli(&["signal-upgrade", "--rpc", &net.rpc(i), "--key", &key, "--version", "2", "--height", &activation.to_string()], &dir);
+    }
+    net.wait("upgrade scheduled on every node", 30, || {
+        (0..4).all(|i| net.get(i, "status").is_some_and(|s| s["scheduled_upgrade"]["activation_height"] == activation))
+    });
+
+    net.wait("upgraded validators cross the activation height", 120, || (0..3).all(|i| net.height(i) >= activation + 3));
+    for i in 0..3 {
+        assert_eq!(net.get(i, "status").unwrap()["protocol_version"], 2);
+    }
+    assert_eq!(net.get(0, &format!("block/{activation}")).unwrap()["block"]["header"]["protocol_version"], 2);
+
+    // The old binary exited on its own, at the boundary, saying what to do.
+    let t = Instant::now();
+    let exit = loop {
+        if let Some(status) = net.procs[3].as_mut().unwrap().try_wait().unwrap() {
+            break status;
+        }
+        assert!(t.elapsed() < Duration::from_secs(20), "old binary kept running past the upgrade");
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    assert!(!exit.success());
+    net.procs[3] = None;
+    let log = std::fs::read_to_string(net.log_path(3)).unwrap();
+    assert!(log.contains("halted for protocol upgrade") && log.contains(&format!("block {activation} requires protocol version 2")), "{log}");
+
+    // Operator installs the new release: replay, sync, rejoin, same chain.
+    net.start_with(3, &new_binary);
+    net.wait("upgraded node3 rejoins past the boundary", 90, || net.height(3) >= activation + 3);
+    for h in [activation - 1, activation, activation + 1] {
+        assert_eq!(net.block_hash(3, h).unwrap(), net.block_hash(0, h).unwrap(), "node3 diverged at height {h}");
+    }
     drop(net);
     let _ = std::fs::remove_dir_all(&dir);
 }

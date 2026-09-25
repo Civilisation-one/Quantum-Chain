@@ -15,6 +15,10 @@ use crate::types::{commit_hash, tx_root, Block, BlockHeader, SignedTx};
 
 pub const MAX_MEMPOOL: usize = 10_000;
 
+/// Highest protocol version this build implements. Raise it in the release that implements a
+/// new version's rules; the chain switches only when a validator quorum schedules the upgrade.
+pub const PROTOCOL_VERSION: u32 = 1;
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct FinalizedBlock {
     pub block: Block,
@@ -39,6 +43,8 @@ pub struct Chain {
     pub now_ms: u64,
     /// The proposer address this chain builds blocks for (our validator key).
     pub proposer: Address,
+    /// Highest protocol version this node may execute (normally `PROTOCOL_VERSION`).
+    pub max_protocol_version: u32,
     validated: HashMap<Hash32, bool>,
 }
 
@@ -46,11 +52,33 @@ impl Chain {
     pub fn new(genesis: Genesis, proposer: Address) -> Result<Chain, String> {
         let state = State::from_genesis(&genesis)?;
         let now_ms = genesis.genesis_time_ms;
-        Ok(Chain { genesis, state, blocks: Vec::new(), mempool: Vec::new(), now_ms, proposer, validated: HashMap::new() })
+        Ok(Chain {
+            genesis,
+            state,
+            blocks: Vec::new(),
+            mempool: Vec::new(),
+            now_ms,
+            proposer,
+            max_protocol_version: PROTOCOL_VERSION,
+            validated: HashMap::new(),
+        })
     }
 
     pub fn height(&self) -> u64 {
         self.state.height
+    }
+
+    /// `Some(reason)` when the next block needs a protocol version this node doesn't implement.
+    /// The node must stop: it can neither validate nor safely propose from that height on.
+    pub fn upgrade_halt(&self) -> Option<String> {
+        let next = self.state.height + 1;
+        let required = self.state.protocol_version_at(next);
+        (required > self.max_protocol_version).then(|| {
+            format!(
+                "block {next} requires protocol version {required}, but this binary supports up to {}: install a release that implements version {required} and restart",
+                self.max_protocol_version
+            )
+        })
     }
 
     pub fn validator_set(&self) -> &ValidatorSet {
@@ -101,6 +129,7 @@ impl Chain {
         let mut queued: Vec<&SignedTx> = self.mempool.iter().filter(|p| p.sender == sender).map(|p| &p.tx).collect();
         queued.sort_by_key(|t| t.tx.nonce);
         let mut scratch = self.state.clone();
+        scratch.begin_block(height);
         for t in queued {
             let _ = scratch.apply_tx(t, time_ms, height);
         }
@@ -109,6 +138,7 @@ impl Chain {
 
     fn execute(&self, base: &State, txs: &[SignedTx], time_ms: u64, height: u64) -> Result<State, TxError> {
         let mut s = base.clone();
+        s.begin_block(height);
         for tx in txs {
             s.apply_tx(tx, time_ms, height)?;
         }
@@ -128,6 +158,13 @@ impl Chain {
         }
         if live && h.time_ms > self.now_ms + s.params.max_clock_drift_ms {
             return Err("timestamp too far in the future".into());
+        }
+        let required = s.protocol_version_at(h.height);
+        if required > self.max_protocol_version {
+            return Err(format!("block requires protocol version {required}; this binary supports up to {}", self.max_protocol_version));
+        }
+        if h.protocol_version != required {
+            return Err(format!("block claims protocol version {}, but height {} requires {required}", h.protocol_version, h.height));
         }
         if h.validator_set_hash != s.validators.hash() || s.validators.get(&h.proposer).is_none() {
             return Err("bad validator set or proposer".into());
@@ -183,6 +220,7 @@ impl Chain {
         let mut pending: Vec<&Pooled> = self.mempool.iter().collect();
         pending.sort_by_key(|p| (p.sender, p.tx.tx.nonce));
         let mut state = self.state.clone();
+        state.begin_block(height);
         let mut txs = Vec::new();
         for p in pending {
             if txs.len() >= self.state.params.max_txs_per_block as usize {
@@ -207,6 +245,9 @@ impl Chain {
             state_root,
             last_commit_hash: commit_hash(&last_commit),
             validator_set_hash: self.state.validators.hash(),
+            // A node that can't run the required version stamps its own maximum instead, so
+            // upgraded validators reject the proposal rather than accept old-rule execution.
+            protocol_version: state.protocol_version.min(self.max_protocol_version),
         };
         Block { header, txs, last_commit }
     }

@@ -19,7 +19,7 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 | Command | What it does |
 |---|---|
 | `tessarq keygen --out FILE` | Creates a new ML-DSA-65 key file and prints its address |
-| `tessarq testnet --dir DIR [--validators 4] [--chain-id tessarq-local] [--base-p2p 26650] [--base-rpc 8650]` | Writes genesis, validator keys, configs and a faucet key for a local network |
+| `tessarq testnet --dir DIR [--validators 4] [--chain-id tessarq-local] [--base-p2p 26650] [--base-rpc 8650] [--min-upgrade-lead-blocks 20]` | Writes genesis, validator keys, configs and a faucet key for a local network |
 | `tessarq run --config FILE` | Runs a node (see [guide 8](../advanced/08-running-a-validator-network.md)) |
 | `tessarq get [--rpc URL] PATH` | Calls `GET` on any RPC path and pretty-prints the JSON, e.g. `tessarq get block/3` |
 
@@ -33,6 +33,7 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 | `contribute` | anyone (relays) | `--node-key FILE --quantity N --unit TEXT --evidence-file FILE [--observation-file JSON] [--duration-ms 1000]`. Prints `event_id`. |
 | `attest` | a validator | `--event ID --verdict accept\|reject --label LABEL` |
 | `revoke` | the enrolling operator | `--node NODE_ID` |
+| `signal-upgrade` | a validator | `--version N --height H` to support scheduling that upgrade, or `--cancel` to support cancelling the scheduled one. Takes effect at >2/3 of validator power. |
 | `experiment` | anyone | `--record-file JSON` (a ThinLine `ExperimentRecord`) |
 
 ### Verification
@@ -75,7 +76,7 @@ signatures are lowercase hex strings.
 
 | Method and path | Returns |
 |---|---|
-| `GET /status` | Chain ID, genesis hash, height, last block hash and time, state root, peers, mempool size, total supply, burned, node and contribution counts, consensus round state |
+| `GET /status` | Chain ID, genesis hash, height, last block hash and time, state root, peers, mempool size, total supply, burned, node and contribution counts, consensus round state, `protocol_version`, `supported_protocol_version` (this binary), `scheduled_upgrade`, `upgrade_signals` |
 | `GET /block/{height}` | The finalised block and its commit certificate |
 | `GET /account/{address}` | `{balance, nonce}`. An unknown address returns zeros, not an error. |
 | `GET /node/{id}` | The DePIN node record, plus `status` and `status_as_of` (evaluated at the last finalised block time) |
@@ -127,3 +128,4 @@ These are set in genesis by `tessarq testnet`, from `ChainParams::default()`:
 | `max_reward_per_event` | 1,000,000 | Reward cap per contribution |
 | `max_clock_drift_ms` | 10,000 | How far a block's timestamp may run ahead of a validator's clock |
 | `min_lease_ms` / `max_lease_ms` | 1,000 / 86,400,000 | Allowed heartbeat lease lengths |
+| `min_upgrade_lead_blocks` | 3,600 (`tessarq testnet` uses 20) | Minimum blocks between scheduling an upgrade and its activation |

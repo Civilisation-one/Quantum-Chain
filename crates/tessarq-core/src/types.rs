@@ -113,6 +113,13 @@ pub enum Verdict {
     Reject,
 }
 
+/// A protocol upgrade: from `activation_height` on, blocks follow protocol `version`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct UpgradePlan {
+    pub version: u32,
+    pub activation_height: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TxPayload {
@@ -151,6 +158,11 @@ pub enum TxPayload {
     Heartbeat {
         heartbeat: HeartbeatPayload,
         node_signature: Signature,
+    },
+    /// Validator-only. `Some(plan)` supports scheduling that upgrade; `None` supports cancelling
+    /// the scheduled one. Takes effect once signals for the same target reach >2/3 of power.
+    SignalUpgrade {
+        plan: Option<UpgradePlan>,
     },
 }
 
@@ -202,6 +214,9 @@ pub struct BlockHeader {
     pub state_root: Hash32,
     pub last_commit_hash: Hash32,
     pub validator_set_hash: Hash32,
+    /// Protocol version whose rules produced this block; must equal the version the chain
+    /// requires at `height`.
+    pub protocol_version: u32,
 }
 
 impl BlockHeader {

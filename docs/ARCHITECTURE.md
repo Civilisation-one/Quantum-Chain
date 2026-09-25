@@ -48,10 +48,25 @@ The upstream ThinLine and HMCP repositories were not reachable when this was wri
 | `SubmitContribution` | any relayer | Records a node-signed event as `Quarantined`, with an optional `FieldAssessment` |
 | `Attest` | validators | Records a verdict and label; finalises the contribution at the quorum thresholds |
 | `RecordExperiment` | any | Anchors ThinLine commitments; the claimed label must be `preliminary` or weaker |
+| `SignalUpgrade` | validators | Supports scheduling a protocol upgrade `{version, activation_height}`, or cancelling the scheduled one; takes effect at >2/3 power (§4.1) |
 
 Fees are burned. Execution is atomic per transaction: every handler validates everything before its first mutation, and a test asserts that a failed transaction leaves the state unchanged.
 
 ## 4. Consensus
+
+### 4.1 Protocol versions and upgrades
+
+Every block header carries `protocol_version`, and every replica checks that it equals the version
+the chain requires at that height. Genesis starts at version 1.
+
+- **Scheduling is on-chain and needs a validator quorum.** Validators send `SignalUpgrade { plan }`. When signals for the same `{version, activation_height}` reach >2/3 of voting power, it becomes `scheduled_upgrade` in state (committed by the state root). The version must be exactly the current one + 1, and the activation height at least `min_upgrade_lead_blocks` ahead (default 3,600). A >2/3 quorum signalling `None` cancels a scheduled upgrade before it activates.
+- **Activation is deterministic.** `State::begin_block(h)` switches `protocol_version` at the first block with `h >= activation_height`, on every execution path (building, validating, admission dry-runs).
+- **Old binaries halt instead of forking.** Each build declares the highest version it implements (`chain::PROTOCOL_VERSION`). When the next block needs a higher one, the node refuses to validate it, stamps any proposal with its own lower version (so upgraded validators reject it), and exits with a message naming the required version. If fewer than 2/3 of validators upgrade, the chain stops at the boundary: no fork either way.
+- **New rules are version-gated.** Code for version N checks `state.protocol_version` (for example `state.require_protocol(N)?`), so one binary executes history under the old rules and new blocks under the new ones.
+
+Tested at every layer: state-level scheduling and cancellation rules; header enforcement; a simulated network where three upgraded validators cross the boundary while an old one halts, and one where too few upgrade and the chain halts; and a 4-process drill where the old binary exits at the boundary and, restarted as the new release, rejoins with identical block hashes.
+
+### 4.2 Consensus engine
 
 The engine is `tessarq_core::consensus::Engine`, a pure state machine that follows Tendermint (Buchman, Kwon & Milosevic 2018, Algorithm 1):
 

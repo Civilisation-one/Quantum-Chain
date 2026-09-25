@@ -79,6 +79,7 @@ SignedTx    { tx: Transaction, signature: Signature }
 | 4 | `Attest { event_id, verdict, label }` | validator |
 | 5 | `RecordExperiment { record }` | any |
 | 6 | `Heartbeat { heartbeat, node_signature }` | relayer |
+| 7 | `SignalUpgrade { plan: Option<UpgradePlan { version, activation_height }> }` | validator |
 
 In JSON, the payload is internally tagged: `{"type": "transfer", "to": "…", "amount": 25}`.
 
@@ -111,13 +112,15 @@ fine at testnet scale but is a known scaling item (see [guide 12](../expert/12-s
 
 ```rust
 State { chain_id, height, last_block_hash, last_time_ms, params, validators,
-        accounts, nodes, contributions, experiments, total_supply, burned }
+        accounts, nodes, contributions, experiments, total_supply, burned,
+        protocol_version, scheduled_upgrade, upgrade_signals }
 ```
 
 The state root is a Merkle root over tagged leaves, in this fixed order (`state.rs::leaves`):
 
 ```
-[ meta(chain_id, height, last_time_ms, params, validators, total_supply, burned) ]  tag 0
+[ meta(chain_id, height, last_time_ms, params, validators, total_supply, burned,
+        protocol_version, scheduled_upgrade, upgrade_signals) ]                         tag 0
 [ each account,      sorted by address ]                                            tag 1
 [ each node record,  sorted by node_id ]                                            tag 2
 [ each contribution, sorted by event_id ]                                           tag 3
@@ -128,15 +131,34 @@ leaf = SHA3 with domain tessarq/merkle/leaf over borsh((tag, key, value))
 `last_block_hash` isn't in the root, because a header can't commit to its own hash. The whole
 root is recomputed every block: simple and obviously correct, but O(state) per block.
 
+## Protocol upgrades
+
+State holds `protocol_version`, an optional `scheduled_upgrade` and each validator's latest
+`upgrade_signals` entry, all committed in the meta leaf of the state root. `SignalUpgrade` rules:
+
+| Signal | Accepted only if |
+|---|---|
+| `Some({version, activation_height})` | sender is a validator; nothing is scheduled yet; `version == protocol_version + 1`; `activation_height >= height + min_upgrade_lead_blocks`; not identical to the sender's current signal |
+| `None` (cancel) | sender is a validator; an upgrade is scheduled; not identical to the sender's current signal |
+
+A validator's new signal replaces its previous one. When the power behind one target reaches
+>2/3, that target is applied (scheduled, or cancelled) and all signals are cleared.
+
+`State::begin_block(h)` runs first in every execution path and activates the scheduled upgrade
+once `h >= activation_height`. `protocol_version_at(h)` gives the version a header at `h` must
+carry. `Chain::upgrade_halt()` reports when the next height needs more than the binary's
+`max_protocol_version`; the node then exits. See [ARCHITECTURE.md §4.1](../../ARCHITECTURE.md#41-protocol-versions-and-upgrades).
+
 ## Blocks and validity
 
 A header holds `chain_id, height, time_ms, prev_hash, proposer, tx_root, state_root,
-last_commit_hash, validator_set_hash`. Each block also carries the **commit certificate of its
-parent** (`last_commit`).
+last_commit_hash, validator_set_hash, protocol_version`. Each block also carries the **commit
+certificate of its parent** (`last_commit`).
 
 Every replica checks a proposed block (`Chain::check_block`):
 
 - It extends our tip: `height = ours + 1` and `prev_hash` is our last block.
+- `protocol_version` equals the version required at this height, and this binary implements it.
 - `time_ms` is strictly greater than the parent's, and at most `max_clock_drift_ms` ahead of our clock.
 - The validator set hash matches and the proposer is a validator.
 - It has at most `max_txs_per_block` transactions, and `tx_root` is correct.
