@@ -1,6 +1,7 @@
 # QMC launch roadmap (crunch plan) and L1 evaluation
 
-**Status:** proposal for team review, 2026-09-25. Week numbers start Monday 2026-09-28. Dates
+**Status:** proposal, 2026-09-25. **Team:** two developers, the project owner and Claude. There are no
+other internal teams; see [Two-person team](#two-person-team-who-does-what). Week numbers start Monday 2026-09-28. Dates
 are estimates; external audit availability is the main factor that can move them.
 
 **Goal:** get QMC to a live, public mainnet as fast as is responsibly possible, without
@@ -8,7 +9,7 @@ shipping anything that's permanent and wrong (supply, genesis, key custody) or u
 (no upgrade path).
 
 **Summary:**
-- QMC is **already an L1** in the technical sense. The question is how to launch it as a *public, production* L1. Recommendation: **yes, stay a sovereign L1**. Launch in two steps: a **permissioned Mainnet Beta around week 10** (known validators, proof-of-authority), then **permissionless proof-of-stake around week 24**.
+- QMC is **already an L1** in the technical sense. The question is how to launch it as a *public, production* L1. Recommendation: **yes, stay a sovereign L1**. Launch in two steps: a **permissioned Mainnet Beta around week 12** (known validators, proof-of-authority), then **permissionless proof-of-stake around week 26**.
 - Everything that can be cut from launch is cut and scheduled after it. What can't be cut: the audit, the tokenomics fixed at genesis, the upgrade mechanism, the state-performance fix, the liveness fix and key custody.
 
 ---
@@ -76,6 +77,31 @@ off-chain and checkpointed. This is recorded in the Developer 8 plan (task 8.27)
 
 ## Part 2: The crunch roadmap
 
+### Two-person team: who does what
+
+We build everything the chain needs ourselves. The split follows what each of us can actually do:
+
+| Claude builds (code, tests, docs, infrastructure-as-code) | The owner does (needs a human, credentials, money or outside parties) |
+|---|---|
+| All protocol, node, agent, contract, explorer and tooling code, each change with adversarial tests | Review and approve each protocol change; make the product and economic decisions |
+| Deployment scripts, configs, monitoring dashboards, runbooks | Provision servers and cloud accounts; hold credentials; run long soak tests |
+| Genesis tooling and the ceremony procedure | Run the ceremony; generate and hold keys on your own machines |
+| Audit preparation: scope document, threat model, test evidence | Commission and pay for the external audit |
+| Validator onboarding kit (guide, configs, checklist) | Recruit the independent validator operators |
+| Legal-question list and technical facts for counsel | Legal review of the token |
+| `qmc-agent` software and a hardware bring-up guide | Deploy at least one physical DePIN device |
+
+**What two people can't do alone, whatever the effort:**
+- **An audit of our own code is not an external audit.** My reviews and the test suites are strong internal controls, but mainnet trust needs an independent auditor.
+- **A network run only by us is centralised.** The testnet can run on our own servers in several regions. The Mainnet Beta needs independent validator operators.
+- **Keys and legal sign-off must be human-held.**
+
+**Effect on the schedule:** with one builder, the Sprint 1 tracks run **in sequence, not in
+parallel**, so engineering takes about 6 weeks instead of 4. The outside dependencies (audit
+slot, validator recruitment, legal review) run alongside and are usually the real critical path.
+The revised targets are **Mainnet Beta around week 12 (2026-12-21)** and **permissionless L1
+around week 26 (2027-03-29)**.
+
 ### Launch scope: what's in, what's cut
 
 | In the Mainnet Beta (must have) | Cut from launch, scheduled after |
@@ -94,14 +120,14 @@ off-chain and checkpointed. This is recorded in the Developer 8 plan (task 8.27)
 ### Timeline
 
 ```
-Week   0    1    2    3    4    5    6    7    8    9   10  ...  16  ...  24
+Week   0    1    2    3    4    5    6    7    8    9   10   11   12  ...  26
        ├─S0─┤
-       ├──────── S1: launch-blocking engineering ─┤
-       ├─ audit booked ──────── audit in progress ────────┤
-                           ├──── S2: public testnet ────────────┤
-                                         ├── genesis rehearsals ─┤
-                                                         ◆ Mainnet Beta (PoA)
-                                                              ├─── S4: permissionless L1 ───◆ v1.0 (PoS)
+       ├──────── S1: launch-blocking engineering (in sequence) ─┤
+       ├─ audit booked ──────────── audit in progress ───────────────┤
+                                     ├──── S2: public testnet ──────────┤
+                                                        ├─ rehearsals ─┤
+                                                                       ◆ Mainnet Beta (PoA)
+                                                                        ├── S4 ──◆ v1.0 (PoS)
 ```
 
 #### Sprint 0: freeze and de-risk (week 0, 2026-09-28)
@@ -110,41 +136,42 @@ Week   0    1    2    3    4    5    6    7    8    9   10  ...  16  ...  24
 - [ ] Root-cause the e2e crash-and-restart liveness stall; add a `Sim` regression seed.
 - [ ] Decide the open tokenomics items: the developer and platform account addresses, key-rotation policy, and a **size-based fee** (every transaction is ≥ 5 KB).
 - [ ] Write the genesis ceremony plan: who generates which keys where, and how the genesis hash is verified independently.
-- [ ] Recruit **7–10 Beta validator operators** (partner organisations on separate infrastructure).
+- [ ] **Decide the final name** (see [Naming](#naming)). A rename changes signing contexts and hash domains (`qmc/tx/v1` …), crate and binary names, and the Sepolia wQMC token name. It must land **before** any of the protocol work below, and long before genesis.
+- [ ] Owner: start recruiting **7–10 Beta validator operators** (independent organisations on separate infrastructure). Claude: validator onboarding kit.
 - [ ] Start legal review of token issuance.
 
-#### Sprint 1: launch-blocking engineering (weeks 1–4)
+#### Sprint 1: launch-blocking engineering (weeks 1–6)
 
-Run in parallel. Owners are proposed by role, and the team should confirm them.
+Built by Claude, **in this order** (each depends on or de-risks the next), reviewed by the owner.
 
-| Track | Deliverable | Proposed owner | Done when |
-|---|---|---|---|
-| **T1 Upgrades** | `protocol_version` in the header; height-scheduled activation; clean halt on an unknown version | core | Multi-process drill: an old binary halts at the upgrade height; the new one continues |
-| **T2 Tokenomics** | Genesis allocations and vesting locks; fee split 30/13/57 with quadratic burn; 850M floor; DePIN rewards paid from the pool; `Σ balances + pools = supply` invariant | core | Invariant tests on every block of a randomised sweep; the fee table from TOKENOMICS.md reproduced exactly |
-| **T3 State performance** | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | core | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
-| **T4 Network hardening** | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Dev 9 review + core | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
-| **T5 Bandwidth** | Compact block propagation (proposals carry tx hashes; peers fill them from their mempools), or ship with 100 tx/block | core | Proposer upload per block below 10% of its full size on a warm mempool |
-| **T6 DePIN first slice** | Developer 8's 8.01–8.10: node classes, public audit projection, heartbeat receipt proofs, `qmc-agent` heartbeat loop with restart recovery | **Dev 8** | See [team/developer-8.md](team/developer-8.md) |
-| **T7 Key custody** | Encrypted validator keystore or remote-signer protocol; operator key kept off the device | Dev 9 | No plaintext seeds on validator hosts |
-| **T8 Anchoring** | Relayer that anchors `(height, block hash, state root)` into D10 every N blocks | Dev 8 / Dev 11 | Any Beta block can be checked against an Ethereum anchor |
-| **T9 Contracts ops** | Admin roles to a multisig; bridge committee; Etherscan verification (the DEPLOYMENTS.md pending list) | contracts | All pending items in DEPLOYMENTS.md closed |
-| **T10 Public surface** | Minimal read-only explorer (blocks, accounts, nodes, receipts); public RPC full nodes | Dev 2 / Dev 3 | Explorer shows live testnet data |
+| Order | Track | Deliverable | Owner's part | Done when |
+|---|---|---|---|---|
+| 1 | **T1 Upgrades** | `protocol_version` in the header; height-scheduled activation; clean halt on an unknown version | Review; run the upgrade drill on two machines | Multi-process drill: an old binary halts at the upgrade height; the new one continues |
+| 2 | **T3 State performance** | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | Review the differential-test results | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
+| 3 | **T2 Tokenomics** | Genesis allocations and vesting locks; fee split 30/13/57 with quadratic burn; 850M floor; DePIN rewards paid from the pool; `Σ balances + pools = supply` invariant | Final allocation addresses; confirm the fee table | Invariant tests on every block of a randomised sweep; the fee table from TOKENOMICS.md reproduced exactly |
+| 4 | **T4 Network hardening** | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Review the handshake design | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
+| 5 | **T5 Bandwidth** | Compact block propagation (proposals carry tx hashes; peers fill them from their mempools), or ship with 100 tx/block | — | Proposer upload per block below 10% of its full size on a warm mempool |
+| 6 | **T6 DePIN first slice** | Developer 8's 8.01–8.10: node classes, public audit projection, heartbeat receipt proofs, `qmc-agent` heartbeat loop with restart recovery | Confirm the node classes (centre / country / member / observer); run one physical node | See [team/developer-8.md](team/developer-8.md) |
+| 7 | **T7 Key custody** | Encrypted validator keystore or remote-signer protocol; operator key kept off the device | Choose keystore vs remote signer; hold the keys | No plaintext seeds on validator hosts |
+| 8 | **T8 Anchoring** | Relayer that anchors `(height, block hash, state root)` into D10 every N blocks | Fund the anchor relayer's Sepolia account | Any Beta block can be checked against an Ethereum anchor |
+| 9 | **T9 Contracts ops** | Admin roles to a multisig; bridge committee; Etherscan verification (the DEPLOYMENTS.md pending list) | Create the multisig; hold its keys | All pending items in DEPLOYMENTS.md closed |
+| 10 | **T10 Public surface** | Minimal read-only explorer (blocks, accounts, nodes, receipts); public RPC full nodes | Provision public RPC hosts and a domain | Explorer shows live testnet data |
 
-#### Sprint 2: public testnet (weeks 4–8)
+#### Sprint 2: public testnet (weeks 6–10)
 
-- [ ] Testnet-1 with **≥ 7 validators on independent infrastructure**, running the Beta genesis configuration.
+- [ ] Testnet-1 with **≥ 7 validators**: our own servers in several regions first, then the recruited operators as they join. It runs the Beta genesis configuration.
 - [ ] The v0.2 release gate adapted: a 24-hour soak with random node kills, an upgrade-halt drill and a full DePIN lifecycle, with no fork and no stuck height.
 - [ ] At least one physical DePIN node (not simulated) running `qmc-agent` outside the dev environment.
 - [ ] A public bug bounty for testnet (a scope and payout table).
 - [ ] Fix all audit findings as they arrive; re-audit the fixes.
-- [ ] Incident runbook, monitoring and alerting (Dev 11).
+- [ ] Incident runbook, monitoring and alerting (Claude writes; owner is on call).
 
-#### Sprint 3: genesis rehearsals (weeks 8–10)
+#### Sprint 3: genesis rehearsals (weeks 10–12)
 
 - [ ] Two full genesis rehearsals with the real Beta validators: key generation on their own machines, independent genesis-hash verification, and simultaneous start.
 - [ ] A go/no-go review against the gates below.
 
-#### ◆ Mainnet Beta (week 10, target 2026-12-07)
+#### ◆ Mainnet Beta (week 12, target 2026-12-21)
 
 **Go/no-go gates (every one must be true):**
 1. The external audit is complete and all critical and high findings are fixed and re-verified.
@@ -159,7 +186,7 @@ Run in parallel. Owners are proposed by role, and the team should confirm them.
 DePIN lifecycle, rewards from the pool, burn live, D10 checkpoint anchoring, and wQMC on Sepolia
 only.
 
-#### Sprint 4: permissionless L1 v1.0 (weeks 10–24, target ~2027-03-15)
+#### Sprint 4: permissionless L1 v1.0 (weeks 12–26, target ~2027-03-29)
 
 | Order | Item | Why this order |
 |---|---|---|
@@ -180,4 +207,24 @@ only.
 | Bandwidth limits with real validators on the WAN | Medium | Slow blocks | Launch cap of 100 tx/block; compact blocks (T5) |
 | Tokenomics code error (permanent) | Low | Unfixable supply error | Invariant tests; audit scope; the genesis rehearsals check the allocation table |
 | Key compromise at a validator | Low–medium | Double-signing (not punished in PoA) | Key custody (T7); rotation needs an upgrade; PoA partners are identified and contractually bound |
-| Team capacity (13 developers across many tracks) | High | Scope slips | The cut list above is binding; weekly go/no-go on track status |
+| Two-person team: one builder, one reviewer and operator | High | Scope slips; owner review becomes the bottleneck | The cut list is binding; tracks run in strict order; small reviewable commits; weekly go/no-go |
+| No independent validators recruited in time | Medium | A Beta run only by us is centralised | Start recruiting in week 0; delay the Beta rather than launch with only our own nodes |
+
+## Naming
+
+The working name "QMC / Quantum Mesh Chain" and the proposed "Quantumina" both lean on
+*quantum*. That word is crowded in crypto (QuantumCoin, Quantum/QUA, QANplatform, Qtum and
+others). It also suggests the chain runs on quantum hardware, which is exactly the over-claim
+this project avoids. Candidates checked by web search on 2026-09-25:
+
+| Name | Meaning | Collision check |
+|---|---|---|
+| **Tessarq** | *tessera* (a mosaic tile: every node is one tile of the mesh) + *q* | No results found |
+| **Qelvara** | *q* + *velar* ("to keep vigil"): a network that keeps watch over its nodes | No results found |
+| Quantumina | quantum + lumina | No direct collision; crowded "quantum" field |
+| ~~Veritice~~ | verity + lattice | Too close to the Veritise (VTS) token |
+| ~~Latticeum~~ | lattice cryptography | "Lattica" is an existing post-quantum cryptocurrency |
+| ~~Tessera~~ | mosaic tile | Used by existing crypto projects |
+
+Before committing to a name: check trademarks in the target markets, domain availability and
+ticker availability on major listing sites.
