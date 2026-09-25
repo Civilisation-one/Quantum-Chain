@@ -31,7 +31,8 @@ machines, and how to keep it healthy.
 |---|---|
 | `key_file` | The node's identity key. A key in the validator set makes it a validator; any other key makes it a non-voting full node that verifies everything. Without a key the node can't authenticate, and validators will refuse it. |
 | `genesis_file` | Must be byte-identical on every node. The P2P handshake rejects peers with a different genesis hash or chain ID. |
-| `data_dir` | Holds `blocks.log`. Relative paths resolve against the config file's folder. |
+| `data_dir` | Holds `blocks.log` and the state snapshot `state.snap`. Relative paths resolve against the config file's folder. |
+| `snapshot_interval_blocks` | Write a state snapshot every this many blocks (default 1000), so restarts re-execute only the blocks after it. `0` turns snapshots off. |
 | `p2p_listen` / `peers` | The node listens on one address and dials every peer, reconnecting if a connection drops. Write peers as `node_id@host:port`: the connection is refused unless the peer proves that identity (a plain `host:port` skips the pin). Listing each peer on every node (a full mesh) is simplest. |
 | `peer_policy` | `validators_only` (default): accept only peers that authenticate as a validator or a `trusted_peers` entry. `open`: accept anyone; only for public full nodes, never validators. |
 | `trusted_peers` | Addresses of non-validator nodes you run (e.g. RPC full nodes) that validators should admit. |
@@ -78,13 +79,15 @@ genesis, and so a new chain. Staking and validator rotation are v0.2 work.
 ## Persistence, restarts and recovery
 
 - Every finalised block and its certificate is appended to `data_dir/blocks.log` and fsynced.
-- **On start-up, the node re-verifies every stored block**: it checks each certificate and re-executes each transaction. Tampering with the log or a mismatched binary is caught before the node rejoins.
+- Every `snapshot_interval_blocks` blocks the node also writes a **state snapshot**, `data_dir/state.snap`, replacing the old one atomically.
+- **On start-up, the node resumes from the snapshot** when it matches the log: the blocks must link by hash back to genesis, and the snapshot's state root must equal the one certified in the last block. Only the blocks after the snapshot are re-executed. A missing, corrupt or mismatched snapshot is ignored with a warning (`ignoring state snapshot: ...`), and the node falls back to re-verifying every block: each certificate is checked and each transaction re-executed.
+- To force that full re-verification (for example after restoring a data directory from a source you don't fully trust), stop the node, delete `state.snap` and start it again. Full re-verification catches tampering with the log or a mismatched binary before the node rejoins; a snapshot restore checks only the last certificate.
 - A half-written last record (from a crash or power cut) is truncated automatically.
 - A node that was down catches up with **certified sync**: it asks peers for blocks in batches of 50 and verifies each certificate before applying.
-- State is kept in memory and rebuilt from the log. Start-up time therefore grows with chain length; there are no snapshots yet.
+- State is kept in memory. With a snapshot, start-up takes seconds (about 3 s at 1M accounts) plus the blocks since the snapshot. Without one, it grows with chain length.
 
 **Backups:** `blocks.log` is self-verifying, so a copy from any healthy validator can seed a new
-node. Back up **key files separately and securely**. Losing a validator key means losing its vote
+node. Copy it without `state.snap`, so the new node re-verifies every block itself. Back up **key files separately and securely**. Losing a validator key means losing its vote
 until a new genesis.
 
 **Upgrading the binary.** Releases that change only the CLI, RPC or logging can be rolled out

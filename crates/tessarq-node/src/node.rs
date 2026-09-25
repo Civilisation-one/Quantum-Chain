@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -19,7 +19,7 @@ use tracing::{debug, info, warn};
 
 use crate::config::{load_genesis, KeyFile, NodeConfig};
 use crate::handshake::{self, PeerAddr, PeerPolicy, P2P_VERSION};
-use crate::store::BlockStore;
+use crate::store::{self, BlockStore};
 
 const MAX_FRAME: usize = 32 * 1024 * 1024;
 const SYNC_BATCH: u64 = 50;
@@ -209,6 +209,9 @@ pub struct Node {
     shared: Arc<Shared>,
     engine: Engine,
     store: BlockStore,
+    snapshot_interval: u64,
+    /// Set while a snapshot is being written in the background.
+    snapshotting: Arc<AtomicBool>,
     conns: HashMap<u64, mpsc::UnboundedSender<NetMsg>>,
     events: mpsc::UnboundedSender<Event>,
     sync_in_flight: Option<Instant>,
@@ -240,8 +243,12 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
         chain.max_protocol_version = v;
     }
     let mut store = BlockStore::open(&base.join(&cfg.data_dir))?;
-    let replayed = store.replay(&mut chain)?;
-    info!(node = %cfg.name, replayed, height = chain.height(), protocol_version = chain.state.protocol_version, "block log verified and replayed");
+    let replay = store.replay(&mut chain)?;
+    info!(node = %cfg.name, restored = replay.restored, replayed = replay.replayed, height = chain.height(), protocol_version = chain.state.protocol_version, "block log verified; state loaded");
+    if cfg.snapshot_interval_blocks > 0 && replay.replayed >= cfg.snapshot_interval_blocks {
+        store::write_snapshot(&store.snapshot_path(), &chain.state.encode_snapshot())?;
+        info!(height = chain.height(), "state snapshot written");
+    }
     if let Some(reason) = chain.upgrade_halt() {
         return Err(format!("{UPGRADE_HALT}: {reason}"));
     }
@@ -310,7 +317,16 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
     }
     crate::rpc::serve(cfg.rpc_listen.clone(), shared.clone()).await?;
 
-    let mut node = Node { shared, engine, store, conns: HashMap::new(), events: events_tx, sync_in_flight: None };
+    let mut node = Node {
+        shared,
+        engine,
+        store,
+        snapshot_interval: cfg.snapshot_interval_blocks,
+        snapshotting: Arc::new(AtomicBool::new(false)),
+        conns: HashMap::new(),
+        events: events_tx,
+        sync_in_flight: None,
+    };
     let outs = node.with_chain(|e, c| e.start(c));
     node.handle(outs);
     while let Some(ev) = events_rx.recv().await {
@@ -355,6 +371,9 @@ impl Node {
                         panic!("cannot persist finalised block {height}: {e}");
                     }
                     info!(height, hash = %block_hash, txs = fb.block.txs.len(), round = fb.cert.round, "finalised");
+                    if self.snapshot_interval > 0 && height % self.snapshot_interval == 0 {
+                        self.snapshot(height);
+                    }
                 }
                 Output::Evidence(ev) => warn!(validator = %ev.first.validator, kind = ?ev.first.kind, round = ev.first.round, "EQUIVOCATION detected"),
                 Output::Behind { height } => {
@@ -363,6 +382,33 @@ impl Node {
                 }
             }
         }
+    }
+
+    /// Snapshot the state at `height` (already in the block log). Only a copy is taken under the
+    /// chain lock (~50 ms at 1M accounts); encoding and the file write run in the background, and
+    /// a snapshot still in progress makes this one skip.
+    fn snapshot(&self, height: u64) {
+        if self.snapshotting.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let state = {
+            let chain = self.shared.chain.read().unwrap();
+            // Committed outputs can arrive in a batch; only the newest block's state is at hand.
+            (chain.height() == height).then(|| chain.state.clone())
+        };
+        let Some(state) = state else {
+            self.snapshotting.store(false, Ordering::Release);
+            return;
+        };
+        let (path, busy) = (self.store.snapshot_path(), self.snapshotting.clone());
+        tokio::task::spawn_blocking(move || {
+            let bytes = state.encode_snapshot();
+            match store::write_snapshot(&path, &bytes) {
+                Ok(()) => debug!(height, bytes = bytes.len(), "state snapshot written"),
+                Err(e) => warn!(height, "cannot write state snapshot: {e}"),
+            }
+            busy.store(false, Ordering::Release);
+        });
     }
 
     fn request_sync(&mut self, conn: Option<u64>) {

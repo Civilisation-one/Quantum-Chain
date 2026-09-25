@@ -208,6 +208,12 @@ impl<V> Default for Tracked<V> {
     }
 }
 
+impl<V> From<BTreeMap<Hash32, V>> for Tracked<V> {
+    fn from(map: BTreeMap<Hash32, V>) -> Self {
+        Tracked { map, dirty: BTreeSet::new() }
+    }
+}
+
 impl<V> std::ops::Deref for Tracked<V> {
     type Target = BTreeMap<Hash32, V>;
     fn deref(&self) -> &Self::Target {
@@ -281,6 +287,12 @@ pub struct State {
     /// Authenticated index of the four entry maps, kept in step after every transaction.
     tree: Smt,
 }
+
+const SNAPSHOT_MAGIC: &[u8; 8] = b"TSRQSNAP";
+/// Raise whenever `State`'s snapshot body changes; nodes then fall back to replaying the log.
+pub const SNAPSHOT_FORMAT: u32 = 1;
+const SNAPSHOT_DOMAIN: &[u8] = b"tessarq/snapshot/v1";
+const SNAPSHOT_HEADER_LEN: usize = 8 + 4 + 32;
 
 const TAG_META: u8 = 0;
 const TAG_ACCOUNT: u8 = 1;
@@ -449,6 +461,84 @@ impl State {
         entries.extend(self.contributions.iter().map(|(k, v)| (tree_key(TAG_CONTRIBUTION, k), state_leaf(TAG_CONTRIBUTION, &k.0, v))));
         entries.extend(self.experiments.iter().map(|(k, v)| (tree_key(TAG_EXPERIMENT, k), state_leaf(TAG_EXPERIMENT, &k.0, v))));
         state_root_from(&self.meta_leaf(), &Smt::from_entries(entries).root())
+    }
+
+    /// Serialise the state between blocks for an on-disk snapshot: `SNAPSHOT_MAGIC`, the format
+    /// version, a SHA3 checksum of the body, then the body. The state tree isn't stored; it's
+    /// rebuilt from the maps on load.
+    pub fn encode_snapshot(&self) -> Vec<u8> {
+        assert_eq!(self.collected_fees, 0, "snapshots are taken between blocks");
+        let body = borsh::to_vec(&(
+            (&self.chain_id, self.height, &self.last_block_hash, self.last_time_ms, &self.params, &self.validators),
+            (&self.accounts.map, &self.nodes.map, &self.contributions.map, &self.experiments.map),
+            (self.total_supply, self.burned, self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals),
+        ))
+        .expect("borsh encoding into Vec cannot fail");
+        let mut out = Vec::with_capacity(SNAPSHOT_HEADER_LEN + body.len());
+        out.extend_from_slice(SNAPSHOT_MAGIC);
+        out.extend_from_slice(&SNAPSHOT_FORMAT.to_le_bytes());
+        out.extend_from_slice(&crypto::hash(SNAPSHOT_DOMAIN, &body).0);
+        out.extend(body);
+        out
+    }
+
+    /// Inverse of `encode_snapshot`. Checks framing and checksum only: whether the state belongs
+    /// to a given chain is `Chain::restore`'s job.
+    pub fn decode_snapshot(bytes: &[u8]) -> Result<State, String> {
+        if bytes.len() < SNAPSHOT_HEADER_LEN || &bytes[..8] != SNAPSHOT_MAGIC {
+            return Err("not a Tessarq state snapshot".into());
+        }
+        let format = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
+        if format != SNAPSHOT_FORMAT {
+            return Err(format!("snapshot format {format}; this build reads format {SNAPSHOT_FORMAT}"));
+        }
+        let body = &bytes[SNAPSHOT_HEADER_LEN..];
+        if crypto::hash(SNAPSHOT_DOMAIN, body).0[..] != bytes[12..SNAPSHOT_HEADER_LEN] {
+            return Err("snapshot checksum mismatch".into());
+        }
+        type Body = (
+            (String, u64, Hash32, u64, ChainParams, ValidatorSet),
+            (BTreeMap<Hash32, Account>, BTreeMap<Hash32, NodeRecord>, BTreeMap<Hash32, ContributionRecord>, BTreeMap<Hash32, ExperimentEntry>),
+            (u64, u64, u32, Option<UpgradePlan>, BTreeMap<Address, Option<UpgradePlan>>),
+        );
+        let (
+            (chain_id, height, last_block_hash, last_time_ms, params, validators),
+            (accounts, nodes, contributions, experiments),
+            (total_supply, burned, protocol_version, scheduled_upgrade, upgrade_signals),
+        ): Body = borsh::from_slice(body).map_err(|e| format!("corrupt snapshot: {e}"))?;
+        let mut s = State {
+            chain_id,
+            height,
+            last_block_hash,
+            last_time_ms,
+            params,
+            validators,
+            accounts: Tracked::from(accounts),
+            nodes: Tracked::from(nodes),
+            contributions: Tracked::from(contributions),
+            experiments: Tracked::from(experiments),
+            total_supply,
+            burned,
+            collected_fees: 0,
+            protocol_version,
+            scheduled_upgrade,
+            upgrade_signals,
+            tree: Smt::default(),
+        };
+        s.rebuild_tree();
+        Ok(s)
+    }
+
+    fn rebuild_tree(&mut self) {
+        fn leaves<V: BorshSerialize>(out: &mut Vec<(Hash32, Hash32)>, tag: u8, m: &Tracked<V>) {
+            out.extend(m.iter().map(|(k, v)| (tree_key(tag, k), state_leaf(tag, &k.0, v))));
+        }
+        let mut entries = Vec::new();
+        leaves(&mut entries, TAG_ACCOUNT, &self.accounts);
+        leaves(&mut entries, TAG_NODE, &self.nodes);
+        leaves(&mut entries, TAG_CONTRIBUTION, &self.contributions);
+        leaves(&mut entries, TAG_EXPERIMENT, &self.experiments);
+        self.tree = Smt::from_entries(entries);
     }
 
     pub fn account(&self, a: &Address) -> Account {

@@ -24,7 +24,7 @@ crates/tessarq-core/tests/
 crates/tessarq-node/src/          I/O shell around the core
   node.rs        tokio event loop: P2P framing, timers, sync, drives Engine + Chain
   rpc.rs         axum JSON RPC
-  store.rs       blocks.log: append, replay with re-verification
+  store.rs       blocks.log and state.snap: append, snapshot, restore or replay with re-verification
   config.rs      NodeConfig, KeyFile
   main.rs        clap CLI
 crates/tessarq-node/tests/e2e_testnet.rs   4 real processes over TCP, driven through the CLI

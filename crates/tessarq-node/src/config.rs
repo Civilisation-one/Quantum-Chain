@@ -59,6 +59,16 @@ pub struct NodeConfig {
     /// service user).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_password_file: Option<PathBuf>,
+    /// Write a state snapshot every this many blocks, so a restart re-executes only the blocks
+    /// after it. 0 disables snapshots (every restart replays the whole log).
+    #[serde(default = "default_snapshot_interval")]
+    pub snapshot_interval_blocks: u64,
+}
+
+pub const DEFAULT_SNAPSHOT_INTERVAL: u64 = 1000;
+
+fn default_snapshot_interval() -> u64 {
+    DEFAULT_SNAPSHOT_INTERVAL
 }
 
 impl NodeConfig {

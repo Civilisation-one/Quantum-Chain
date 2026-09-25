@@ -110,7 +110,7 @@ around week 26 (2027-03-29)**.
 |---|---|
 | Protocol versioning and height-scheduled upgrades, scheduled by validator-quorum signals (F1) ✅ | On-chain governance for parameter changes and text proposals (F2) |
 | Tokenomics in code: 1B fixed supply, allocations, vesting locks, fee split, quadratic burn to the 850M floor, rewards pool (no minting) | Staking, delegation, slashing (A): Beta is PoA |
-| State performance: no full state clone per trial transaction; persistent state snapshots | Sparse Merkle tree, state sync from snapshots |
+| State performance: no full state clone per trial transaction; persistent state snapshots ✅ | State sync from peers' snapshots; block-log pruning |
 | Liveness fix for the crash-and-restart stall ✅ | Hybrid post-quantum encrypted P2P (B); Beta uses an authenticated validator mesh over WireGuard |
 | Authenticated validator P2P identity; RPC rate limits; public RPC on separate full nodes | Storage proofs (C), quantum jobs (Q) |
 | Bandwidth: compact block propagation, or a launch cap of 100 tx/block | A rich explorer and SDKs (launch with a minimal read-only explorer) |
@@ -138,7 +138,7 @@ Week   0    1    2    3    4    5    6    7    8    9   10   11   12  ...  26
 - [x] Root-cause the e2e crash-and-restart liveness stall; add a `Sim` regression seed. **Done 2026-09-25**: two consensus bugs (proposer schedule and valid-block re-proposal check), both fixed with regression tests; the Byzantine sweep passes 64 seeds.
 - [ ] Decide the open tokenomics items: the developer and platform account addresses, key-rotation policy, and a **size-based fee** (every transaction is ≥ 5 KB).
 - [ ] Write the genesis ceremony plan: who generates which keys where, and how the genesis hash is verified independently.
-- [ ] **Decide the final name** (see [Naming](#naming)). A rename changes signing contexts and hash domains (`tessarq/tx/v1` …), crate and binary names, and the Sepolia wTSRQ token name. It must land **before** any of the protocol work below, and long before genesis.
+- [x] **Decide the final name** (see [Naming](#naming)). A rename changes signing contexts and hash domains (`tessarq/tx/v1` …), crate and binary names, and the Sepolia wTSRQ token name. It must land **before** any of the protocol work below, and long before genesis. **Done:** Tessarq (TSRQ), commit `9a94a70`; trademark, domain and ticker checks are still open.
 - [ ] Owner: start recruiting **7–10 Beta validator operators** (independent organisations on separate infrastructure). Claude: validator onboarding kit.
 - [ ] Start legal review of token issuance.
 
@@ -149,7 +149,7 @@ Built by Claude, **in this order** (each depends on or de-risks the next), revie
 | Order | Track | Deliverable | Owner's part | Done when |
 |---|---|---|---|---|
 | 1 | **T1 Upgrades** ✅ done (see below) | `protocol_version` in the header; height-scheduled activation; clean halt on an unknown version | Review; run the upgrade drill on two machines | Multi-process drill: an old binary halts at the upgrade height; the new one continues |
-| 2 | **T3 State performance** (phases A and B ✅; snapshots remain) | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | Review the differential-test results | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
+| 2 | **T3 State performance** ✅ (phases A, B and snapshots) | Journaled or overlay state for trial execution (no full clone); cached leaf hashes; state snapshot on disk | Review the differential-test results | 500-tx block builds in < 200 ms at 1M accounts; restart without full replay |
 | 3 | **T2 Tokenomics** ✅ (placeholder recipients) | Genesis allocations and vesting locks; fee split 30/13/57 with quadratic burn; 850M floor; DePIN rewards paid from the pool; `Σ balances + pools = supply` invariant | Final allocation addresses; confirm the fee table | Invariant tests on every block of a randomised sweep; the fee table from TOKENOMICS.md reproduced exactly |
 | 4 | **T4 Network hardening** (first slice ✅) | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Review the handshake design | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
 | 5 | **T5 Bandwidth** | Compact block propagation (proposals carry tx hashes; peers fill them from their mempools), or ship with 100 tx/block | — | Proposer upload per block below 10% of its full size on a warm mempool |
@@ -172,8 +172,15 @@ instead of forking. Covered by `tests/upgrades.rs` (5 tests) and a 4-process dri
 (state root 1.1 s → 37 µs at 1M accounts), and receipt proofs are sparse-Merkle paths. At 1M
 accounts a 500-tx block builds in 211 ms and validates in 203 ms, essentially the < 200 ms target.
 What's left is ~95 ms of post-quantum signature checks and ~68 ms for one state copy; both have
-known fixes (parallel signature verification; persistent maps). **Remaining in T3:** on-disk state
-snapshots, so restarts don't replay full history.
+known fixes (parallel signature verification; persistent maps). **Snapshots done:** a checksummed
+state snapshot is written atomically every 1,000 blocks (configurable), off the event loop. At
+start-up the node resumes from it after checking it against the block log (hash links back to
+genesis; the certified state root, validator set and last certificate) and re-executes only the
+blocks after it; a bad snapshot falls back to full replay. At 1M accounts: 49 MB, ~2.8 s to load,
+~46 ms of chain-lock time to take. Tested by `tests/snapshots.rs` (round trip, resume equals full
+replay, corrupt and mismatched snapshots refused) and in `e2e_testnet` (restart from a snapshot
+with a valid receipt proof afterwards; a corrupt snapshot falls back to full replay). Deferred:
+state sync from peers' snapshots and block-log pruning (the log is still held in memory).
 
 **T2 status (2026-09-25): done, with placeholder recipients.** 1B TSRQ fixed supply (9 decimals)
 and genesis allocation enforced; developer and platform vesting; keyless protocol accounts for
@@ -251,7 +258,7 @@ only.
 
 ## Naming
 
-The working name "Tessarq / Tessarq" and the proposed "Quantumina" both lean on
+The earlier working name "QMC / Quantum-Chain" and the proposed "Quantumina" both lean on
 *quantum*. That word is crowded in crypto (QuantumCoin, Quantum/QUA, QANplatform, Qtum and
 others). It also suggests the chain runs on quantum hardware, which is exactly the over-claim
 this project avoids. Candidates checked by web search on 2026-09-25:

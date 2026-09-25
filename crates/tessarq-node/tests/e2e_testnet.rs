@@ -1,6 +1,6 @@
 //! Real multi-process testnet: 4 `tessarq run` validator processes over TCP, driven through the CLI.
 //! Covers finality/agreement, the DePIN lifecycle, light-client receipt verification, crash
-//! tolerance and restart (log re-verification + catch-up sync).
+//! tolerance and restart (state snapshot or log re-verification, then catch-up sync).
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -104,6 +104,27 @@ fn cli_env(args: &[&str], dir: &Path, env: &[(&str, &str)]) -> String {
     stdout
 }
 
+/// `(restored, replayed)` from a node's most recent start-up log line.
+fn last_start(net: &Net, i: usize) -> (u64, u64) {
+    let log = std::fs::read_to_string(net.log_path(i)).unwrap();
+    let raw = log.lines().rev().find(|l| l.contains("block log verified")).expect("no start-up line");
+    // Drop ANSI colour codes (`ESC [ ... m`).
+    let mut line = String::new();
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c == '' {
+            chars.by_ref().find(|&c| c == 'm');
+        } else {
+            line.push(c);
+        }
+    }
+    let field = |name: &str| {
+        let rest = &line[line.find(&format!("{name}=")).unwrap() + name.len() + 1..];
+        rest.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap()
+    };
+    (field("restored"), field("replayed"))
+}
+
 #[test]
 fn four_process_testnet_end_to_end() {
     let pid = std::process::id() as u16;
@@ -114,6 +135,12 @@ fn four_process_testnet_end_to_end() {
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
         Path::new("."),
     );
+
+    // node3 snapshots often, so its restarts below resume from a snapshot.
+    let cfg3 = dir.join("node3/config.json");
+    let mut cfg: Value = serde_json::from_str(&std::fs::read_to_string(&cfg3).unwrap()).unwrap();
+    cfg["snapshot_interval_blocks"] = 4.into();
+    std::fs::write(&cfg3, cfg.to_string()).unwrap();
 
     let mut net = Net { dir: dir.clone(), rpc_base, procs: (0..4).map(|_| None).collect() };
     for i in 0..4 {
@@ -234,11 +261,33 @@ fn four_process_testnet_end_to_end() {
     let before = net.height(0);
     net.wait("progress with node3 down", 60, || net.height(0) >= before + 5);
 
-    // Restart: node3 re-verifies its log, then catches up via certified sync.
+    // Restart: node3 resumes from its state snapshot, re-executes only the blocks after it, then
+    // catches up via certified sync. Its DePIN state and receipt proofs survive the restart.
+    assert!(dir.join("node3/data/state.snap").exists(), "node3 wrote no snapshot");
     net.start(3);
     net.wait("node3 caught up", 90, || net.height(3) + 1 >= net.height(0) && net.height(3) > before + 5);
     let h = net.height(3) - 1;
     assert_eq!(net.block_hash(3, h).unwrap(), net.block_hash(0, h).unwrap(), "restarted node diverged");
+    assert!(last_start(&net, 3).0 > 0, "node3 did not restore from its snapshot");
+    assert_eq!(net.get(3, &format!("contribution/{event}")).unwrap()["status"], "accepted");
+    let verified = cli(&["verify-receipt", "--rpc", &net.rpc(3), "--genesis", &format!("{d}/genesis.json"), "--event", &event], &dir);
+    assert!(verified.contains("receipt VALID"), "{verified}");
+
+    // A corrupt snapshot is ignored with a warning: full replay, same chain.
+    net.stop(3);
+    let snap = dir.join("node3/data/state.snap");
+    let mut bytes = std::fs::read(&snap).unwrap();
+    let n = bytes.len();
+    bytes[n / 2] ^= 0xff;
+    std::fs::write(&snap, bytes).unwrap();
+    net.start(3);
+    net.wait("node3 back after full replay", 90, || net.height(3) + 1 >= net.height(0) && net.height(3) > h);
+    let (restored, replayed) = last_start(&net, 3);
+    assert_eq!(restored, 0);
+    assert!(replayed >= h, "expected a full replay, got {replayed} blocks");
+    assert!(std::fs::read_to_string(net.log_path(3)).unwrap().contains("ignoring state snapshot"));
+    let h = net.height(3) - 1;
+    assert_eq!(net.block_hash(3, h).unwrap(), net.block_hash(0, h).unwrap(), "node3 diverged after full replay");
     drop(net);
     let _ = std::fs::remove_dir_all(&dir);
 }

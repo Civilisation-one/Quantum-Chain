@@ -13,5 +13,6 @@
   ],
   "peer_policy": "validators_only",
   "trusted_peers": [],
+  "snapshot_interval_blocks": 1000,
   "timeouts": { "propose_ms": 3000, "prevote_ms": 1000, "precommit_ms": 1000, "round_delta_ms": 500, "commit_ms": 1000 }
 }

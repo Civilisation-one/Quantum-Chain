@@ -358,6 +358,7 @@ fn testnet(
             peer_policy: Default::default(),
             trusted_peers: Vec::new(),
             key_password_file: None,
+            snapshot_interval_blocks: crate::config::DEFAULT_SNAPSHOT_INTERVAL,
         };
         std::fs::write(nd.join("config.json"), serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
     }

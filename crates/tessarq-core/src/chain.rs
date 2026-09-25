@@ -71,6 +71,49 @@ impl Chain {
         })
     }
 
+    /// Resume from a state snapshot at height `blocks.len()` instead of re-executing `blocks`.
+    /// The blocks must link from genesis by hash, each certified for its own header, and the
+    /// last header's state root and validator set must equal the snapshot's, so a stale, foreign or
+    /// corrupt snapshot is refused. Only the last commit certificate is verified, not every one:
+    /// this detects corruption, not a whole history forged by someone who can write the node's data
+    /// directory. Full replay (no snapshot) checks every certificate. Only valid on a fresh chain
+    /// (height 0).
+    pub fn restore(&mut self, state: State, blocks: Vec<FinalizedBlock>) -> Result<(), String> {
+        if !self.blocks.is_empty() {
+            return Err("restore needs a fresh chain".into());
+        }
+        if state.chain_id != self.genesis.chain_id || state.height != blocks.len() as u64 {
+            return Err(format!(
+                "snapshot is for chain {:?} at height {}; the log has {} blocks of {:?}",
+                state.chain_id,
+                state.height,
+                blocks.len(),
+                self.genesis.chain_id
+            ));
+        }
+        let mut prev = self.genesis.hash();
+        for (i, fb) in blocks.iter().enumerate() {
+            let (h, hash) = (&fb.block.header, fb.block.hash());
+            if h.height != i as u64 + 1 || h.prev_hash != prev || fb.cert.height != h.height || fb.cert.block_hash != hash {
+                return Err(format!("block log does not link at height {}", i + 1));
+            }
+            prev = hash;
+        }
+        if let Some(last) = blocks.last() {
+            let h = &last.block.header;
+            if state.last_block_hash != prev || state.state_root() != h.state_root || state.validators.hash() != h.validator_set_hash {
+                return Err(format!("snapshot does not match block {}", state.height));
+            }
+            last.cert.verify(&state.chain_id, &state.validators).map_err(|e| format!("block {}: {e}", state.height))?;
+        }
+        self.state = state;
+        self.blocks = blocks;
+        self.mempool.clear();
+        self.pending = None;
+        self.validated.clear();
+        Ok(())
+    }
+
     pub fn height(&self) -> u64 {
         self.state.height
     }
