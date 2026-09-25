@@ -136,8 +136,13 @@ class Member (simulated), status Active at block time 1790325851917, heartbeat 1
 It fetches `GET /node/<node_id>/proof`, checks that more than 2/3 of the genesis validators
 finalised the block, and checks that the record is in that block's state root.
 
-In production a small agent on the device would send heartbeats well inside the lease, e.g. every
-20 seconds with a 60-second lease, so one lost message doesn't take the node offline.
+In production, **`tessarq-agent`** runs on the device and sends heartbeats well inside the lease
+(by default a 10-minute lease renewed every 3 minutes), so one lost message doesn't take the node
+offline. It pays fees from the node's own account, so the operator key stays off the device, and
+it resumes after any restart because it reads the next sequence from the chain. On a real device,
+create the node key on the device and enrol it in two steps (`enroll-request` on the device,
+`enroll-submit` by the operator), so neither key leaves its machine. See
+[deploy/agent/README.md](../../../deploy/agent/README.md).
 
 **Status is evaluated at the last finalised block's time**, not your computer's clock. Every
 honest validator therefore reports the same status for the same height. `status_as_of` tells you

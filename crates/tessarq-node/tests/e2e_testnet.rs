@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 const BIN: &str = env!("CARGO_BIN_EXE_tessarq");
+const AGENT: &str = env!("CARGO_BIN_EXE_tessarq-agent");
 
 struct Net {
     dir: PathBuf,
@@ -209,6 +210,85 @@ fn four_process_testnet_end_to_end() {
     assert!(verified.contains("node record VALID") && verified.contains("Country (simulated)") && verified.contains("heartbeat 1"), "{verified}");
     heartbeat("1000");
     net.wait("lapsed lease reported offline everywhere", 30, || status_on_all("offline"));
+
+    // Node agent: a member node keeps its own lease alive, paying fees from its own account
+    // (no operator key on the device), fails over past a dead RPC endpoint, resumes after a
+    // restart, and exits with status 4 once revoked.
+    cli(&["keygen", "--out", &format!("{d}/member.json")], &dir);
+    // Two-step enrolment: the device signs a request with its node key; the operator submits it.
+    let faucet: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("faucet.json")).unwrap()).unwrap();
+    let chain_id = net.get(0, "status").unwrap()["chain_id"].as_str().unwrap().to_string();
+    let request = [
+        "enroll-request",
+        "--node-key",
+        &format!("{d}/member.json"),
+        "--operator",
+        faucet["address"].as_str().unwrap(),
+        "--chain-id",
+        &chain_id,
+        "--resource",
+        "compute",
+        "--capability",
+        "edge-box",
+        "--class",
+        "member",
+        "--simulated",
+        "--out",
+        &format!("{d}/member-request.json"),
+    ];
+    cli(&request, &dir);
+    let mut tampered: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("member-request.json")).unwrap()).unwrap();
+    tampered["payload"]["node_class"] = "centre".into();
+    std::fs::write(dir.join("tampered-request.json"), tampered.to_string()).unwrap();
+    let submit = |req: &str| {
+        Command::new(BIN).args(["enroll-submit", "--rpc", &rpc0, "--key", &format!("{d}/faucet.json"), "--request", req]).current_dir(&dir).output().unwrap()
+    };
+    let refused = submit(&format!("{d}/tampered-request.json"));
+    assert!(!refused.status.success() && String::from_utf8_lossy(&refused.stderr).contains("signature is invalid"), "{refused:?}");
+    assert!(submit(&format!("{d}/member-request.json")).status.success());
+    let member: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("member.json")).unwrap()).unwrap();
+    let member_id = member["address"].as_str().unwrap().to_string();
+    net.wait("member enrolled", 30, || net.get(0, &format!("node/{member_id}")).is_some());
+    cli(&["transfer", "--rpc", &rpc0, "--key", &format!("{d}/faucet.json"), "--to", &member_id, "--amount", "10000"], &dir);
+    net.wait("member account funded", 30, || net.get(0, &format!("account/{member_id}")).is_some_and(|a| a["balance"] == 10000));
+    let genesis_hash = net.get(0, "status").unwrap()["genesis_hash"].as_str().unwrap().to_string();
+    let agent_cfg = |pin: &str| {
+        serde_json::json!({
+            "node_key_file": "member.json",
+            "rpc": ["http://127.0.0.1:9", net.rpc(1), net.rpc(2)],
+            "genesis_hash": pin,
+            "lease_ms": 5000,
+            "renew_every_ms": 1500,
+        })
+        .to_string()
+    };
+    std::fs::write(dir.join("agent-wrong.json"), agent_cfg(&"00".repeat(32))).unwrap();
+    let wrong = Command::new(AGENT).args(["--config", dir.join("agent-wrong.json").to_str().unwrap(), "--once"]).output().unwrap();
+    assert_eq!(wrong.status.code(), Some(1), "agent must refuse an RPC serving another genesis");
+    std::fs::write(dir.join("agent.json"), agent_cfg(&genesis_hash)).unwrap();
+    let spawn_agent = || {
+        let log = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("agent.log")).unwrap();
+        Command::new(AGENT).args(["--config", dir.join("agent.json").to_str().unwrap()]).stdout(Stdio::null()).stderr(log).spawn().unwrap()
+    };
+    let member_seq = || net.get(0, &format!("node/{member_id}")).and_then(|n| n["heartbeat_sequence"].as_u64()).unwrap_or(0);
+    let mut agent = spawn_agent();
+    net.wait("agent keeps the member active", 60, || member_seq() >= 2 && net.get(0, &format!("node/{member_id}")).unwrap()["status"] == "active");
+    agent.kill().unwrap();
+    agent.wait().unwrap();
+    let before_restart = member_seq();
+    let mut agent = spawn_agent();
+    net.wait("agent resumes the sequence after a restart", 60, || member_seq() >= before_restart + 2);
+    cli(&["revoke", "--rpc", &rpc0, "--key", &format!("{d}/faucet.json"), "--node", &member_id], &dir);
+    let t = Instant::now();
+    let exit = loop {
+        if let Some(status) = agent.try_wait().unwrap() {
+            break status;
+        }
+        assert!(t.elapsed() < Duration::from_secs(60), "agent kept running after revocation");
+        std::thread::sleep(Duration::from_millis(300));
+    };
+    assert_eq!(exit.code(), Some(4), "revocation is final: exit status 4");
+    assert_eq!(net.get(0, &format!("node/{member_id}")).unwrap()["status"], "revoked");
 
     std::fs::write(dir.join("evidence.bin"), b"raw sensor frame").unwrap();
     let field: Vec<f64> = (0..33).map(|i| 1.0 - ((i as f64 - 16.0) / 16.0).powi(2)).collect();

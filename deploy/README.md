@@ -14,6 +14,7 @@ steps separate: they're the rehearsal for Mainnet Beta, where operators are diff
 | `config.example.json` | Node config template |
 | `wg0.conf.example` | WireGuard mesh template |
 | [`digitalocean.md`](digitalocean.md) | Running Testnet-0 on DigitalOcean droplets from Windows PowerShell: droplets, firewall, build, costs |
+| [`agent/`](agent/README.md) | DePIN device bring-up: node key on the device, two-step enrolment, `tessarq-agent` as a systemd service |
 | [`gcp.md`](gcp.md) | Running Testnet-0 on the Google Cloud free trial: VM creation, build, costs |
 
 ## 0. Servers

@@ -1,18 +1,11 @@
 //! `tessarq`: Tessarq node and CLI.
 
-mod compact;
-mod config;
-mod handshake;
-mod node;
-mod rpc;
-mod store;
-
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use serde_json::Value;
 use tessarq_core::chain::{NodeProof, ReceiptProof};
-use tessarq_core::crypto::{Address, Hash32, Keypair};
+use tessarq_core::crypto::{address_of, ctx, Address, Hash32, Keypair, PublicKey, Signature};
 use tessarq_core::economics::{self, Economics, UNIT};
 use tessarq_core::genesis::{Genesis, GenesisValidator};
 use tessarq_core::recogniser::FieldObservation;
@@ -22,7 +15,16 @@ use tessarq_core::types::{
     evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, Transaction, TxPayload, UpgradePlan, Verdict,
 };
 
-use config::{load_genesis, KeyFile, NodeConfig, TimeoutConfig};
+use tessarq_node::config::{self, load_genesis, KeyFile, NodeConfig, TimeoutConfig};
+use tessarq_node::node;
+
+/// A device's signed enrollment, carried to the operator (`enroll-request` → `enroll-submit`).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct EnrollRequest {
+    payload: EnrollmentPayload,
+    node_public_key: PublicKey,
+    node_signature: Signature,
+}
 
 #[derive(Parser)]
 #[command(name = "tessarq", version, about = "Tessarq: post-quantum BFT chain with native DePIN verification")]
@@ -146,6 +148,34 @@ enum Cmd {
         /// Mark a test or simulated node, so it's never presented as deployed capacity.
         #[arg(long)]
         simulated: bool,
+    },
+    /// On the device: sign an enrollment request with the node key, for the operator to submit
+    /// with `enroll-submit`. The node key never leaves the device.
+    EnrollRequest {
+        #[arg(long)]
+        node_key: PathBuf,
+        /// The operator account that will submit the request (and may later revoke the node).
+        #[arg(long)]
+        operator: String,
+        #[arg(long)]
+        chain_id: String,
+        #[arg(long)]
+        resource: ResourceClass,
+        #[arg(long)]
+        capability: String,
+        #[arg(long)]
+        class: NodeClass,
+        #[arg(long)]
+        simulated: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// On the operator's machine: submit a device's signed enrollment request.
+    EnrollSubmit {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        request: PathBuf,
     },
     Revoke {
         #[command(flatten)]
@@ -374,7 +404,7 @@ fn testnet(
             peer_policy: Default::default(),
             trusted_peers: Vec::new(),
             key_password_file: None,
-            snapshot_interval_blocks: crate::config::DEFAULT_SNAPSHOT_INTERVAL,
+            snapshot_interval_blocks: config::DEFAULT_SNAPSHOT_INTERVAL,
         };
         std::fs::write(nd.join("config.json"), serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
     }
@@ -460,6 +490,49 @@ async fn real_main() -> Result<(), String> {
             let payload = TxPayload::EnrollNode { node_public_key: node.public().clone(), resource, capability, node_class: class, simulated, node_signature };
             println!("{}", send(&tx, payload).await?);
             println!("node_id {}", node.address());
+        }
+        Cmd::EnrollRequest { node_key, operator, chain_id, resource, capability, class, simulated, out } => {
+            let node = KeyFile::load(&node_key)?;
+            let p = EnrollmentPayload {
+                chain_id,
+                operator: Hash32::from_hex(&operator)?,
+                node_id: node.address(),
+                resource,
+                capability,
+                node_class: class,
+                simulated,
+            };
+            let req = EnrollRequest { node_signature: p.sign_by_node(&node), node_public_key: node.public().clone(), payload: p };
+            std::fs::write(&out, serde_json::to_string_pretty(&req).unwrap()).map_err(|e| format!("{}: {e}", out.display()))?;
+            println!("enrollment request for node {} written to {}", node.address(), out.display());
+        }
+        Cmd::EnrollSubmit { tx, request } => {
+            let text = std::fs::read_to_string(&request).map_err(|e| format!("{}: {e}", request.display()))?;
+            let req: EnrollRequest = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", request.display()))?;
+            let operator = KeyFile::load(&tx.key)?;
+            let genesis: Genesis = get_as(&tx.rpc, "genesis").await?;
+            let p = &req.payload;
+            if p.operator != operator.address() {
+                return Err(format!("the request names operator {}, but --key is {}", p.operator, operator.address()));
+            }
+            if p.chain_id != genesis.chain_id {
+                return Err(format!("the request is for chain {:?}, but the RPC serves {:?}", p.chain_id, genesis.chain_id));
+            }
+            if address_of(&req.node_public_key) != p.node_id
+                || !tessarq_core::crypto::verify(&req.node_public_key, ctx::ENROLL, &borsh::to_vec(p).unwrap(), &req.node_signature)
+            {
+                return Err("the request's node signature is invalid".into());
+            }
+            let payload = TxPayload::EnrollNode {
+                node_public_key: req.node_public_key.clone(),
+                resource: p.resource,
+                capability: p.capability.clone(),
+                node_class: p.node_class,
+                simulated: p.simulated,
+                node_signature: req.node_signature.clone(),
+            };
+            println!("{}", send(&tx, payload).await?);
+            println!("node_id {}", p.node_id);
         }
         Cmd::Revoke { tx, node } => println!("{}", send(&tx, TxPayload::RevokeNode { node_id: Hash32::from_hex(&node)? }).await?),
         Cmd::Heartbeat { tx, node_key, lease_ms, health } => {

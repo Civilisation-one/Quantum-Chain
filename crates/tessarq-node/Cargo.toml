@@ -10,6 +10,10 @@ rust-version.workspace = true
 name = "tessarq"
 path = "src/main.rs"
 
+[[bin]]
+name = "tessarq-agent"
+path = "src/bin/tessarq-agent.rs"
+
 [dependencies]
 tessarq-core = { path = "../tessarq-core" }
 borsh.workspace = true

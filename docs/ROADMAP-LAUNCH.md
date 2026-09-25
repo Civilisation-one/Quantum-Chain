@@ -153,7 +153,7 @@ Built by Claude, **in this order** (each depends on or de-risks the next), revie
 | 3 | **T2 Tokenomics** ✅ (placeholder recipients) | Genesis allocations and vesting locks; fee split 30/13/57 with quadratic burn; 850M floor; DePIN rewards paid from the pool; `Σ balances + pools = supply` invariant | Final allocation addresses; confirm the fee table | Invariant tests on every block of a randomised sweep; the fee table from TOKENOMICS.md reproduced exactly |
 | 4 | **T4 Network hardening** (first slice ✅) | ML-DSA-authenticated validator handshake (`node_id@host:port`); per-message size limits; RPC rate limiting; per-sender mempool caps | Review the handshake design | A flood peer is throttled; a wrong identity is rejected; the testnet keeps finalising |
 | 5 | **T5 Bandwidth** ✅ | Compact block propagation (proposals carry tx hashes; peers fill them from their mempools), or ship with 100 tx/block | — | Proposer upload per block below 10% of its full size on a warm mempool |
-| 6 | **T6 DePIN first slice** | Developer 8's 8.01–8.10: node classes, public audit projection, heartbeat receipt proofs, `tessarq-agent` heartbeat loop with restart recovery | Confirm the node classes (centre / country / member / observer); run one physical node | See [team/developer-8.md](team/developer-8.md) |
+| 6 | **T6 DePIN first slice** (software ✅; physical node open) | Developer 8's 8.01–8.10: node classes, public audit projection, heartbeat receipt proofs, `tessarq-agent` heartbeat loop with restart recovery | Confirm the node classes (centre / country / member / observer); run one physical node | See [team/developer-8.md](team/developer-8.md) |
 | 7 | **T7 Key custody** (encrypted keystore ✅) | Encrypted validator keystore or remote-signer protocol; operator key kept off the device | Choose keystore vs remote signer; hold the keys | No plaintext seeds on validator hosts |
 | 8 | **T8 Anchoring** | Relayer that anchors `(height, block hash, state root)` into D10 every N blocks | Fund the anchor relayer's Sepolia account | Any Beta block can be checked against an Ethereum anchor |
 | 9 | **T9 Contracts ops** | Admin roles to a multisig; bridge committee; Etherscan verification (the DEPLOYMENTS.md pending list) | Create the multisig; hold its keys | All pending items in DEPLOYMENTS.md closed |
@@ -206,6 +206,18 @@ verification before fetch, local rebuild, partial and wrong fetch answers, re-pr
 blocks, bounds) and in `e2e_testnet` (every node rebuilds proposals from its mempool; three
 transfer bursts save more than their size per peer). Transactions themselves are still gossiped
 once per peer (~5.3 KB each), and the parent commit is still sent in full with every proposal.
+
+**T6 status (2026-09-25): software done; the physical node is open.** On-chain `node_class`
+(centre / country / member / observer, a proposed taxonomy awaiting the owner's confirmation)
+and a `simulated` flag, both signed by the node key; the public node view without operator data
+(`GET /node/{id}`); light-client node-record proofs with the last heartbeat receipt
+(`GET /node/{id}/proof`, `tessarq verify-node`); a two-step device enrolment
+(`enroll-request` on the device, `enroll-submit` by the operator); and `tessarq-agent`, which
+keeps the lease alive paying from the node's own account (no operator key on the device), with
+RPC failover, a pinned genesis, restart recovery and a final exit on revocation. Systemd unit and
+device bring-up guide in `deploy/agent/`. Tested by a centre/country/member slice in
+`depin_lifecycle` and the agent in `e2e_testnet`. **Owner's part:** confirm the node classes,
+sign off the public field list, and run one physical node with `deploy/agent/README.md`.
 
 **Item 3 status (2026-09-25): Testnet-0 tooling done.** Encrypted validator keys (Argon2id +
 XChaCha20-Poly1305, `keygen --encrypt`, `key-encrypt`, `key_password_file`); `tessarq genesis`

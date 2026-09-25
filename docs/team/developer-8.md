@@ -93,15 +93,15 @@ awaiting the reviewer) or `BLOCKED`.
 ### P0 — Registry, identity and status
 
 - [ ] **8.01** Inventory existing DePIN, node and telemetry code; identify canonical repositories. — `IN PROGRESS`: Tessarq (`crates/tessarq-core`, `crates/tessarq-node`) is canonical for the chain-level registry. `HMCP`, `ThinLine-3D` and `Civilisation-One-Data` are still not accessible (token lacks Contents: Read).
-- [ ] **8.02** Confirm node classes and allowed relationships with Developers 0 and 1. — `BLOCKED` on the Developer 0 taxonomy handoff.
-- [ ] **8.03** Define node IDs, operator IDs, node classes, capabilities and registry states. — `IN PROGRESS`: node ID, operator, resource class, capability and the five states exist on-chain. Missing: `node_class`, structured capabilities, permitted scopes (see [node contract](#node-contract-on-tessarq)).
-- [ ] **8.04** Specify a versioned enrolment and identity-proof protocol with Developer 9. — `REVIEW`: dual-signed `EnrollNode` under context `tessarq/depin/enroll/v1`, bound to the chain ID. Needs a written spec and Developer 9 sign-off.
-- [ ] **8.05** Build a minimal node agent that registers only through an approved operator flow. — `TODO`: today the `tessarq` CLI does this by hand. `tessarq-agent` is launch track T6.
+- [ ] **8.02** Confirm node classes and allowed relationships with Developers 0 and 1. — `WAITING ON OWNER`: the proposed classes (centre, country, member, observer) are on-chain as a declared, permission-free field; the owner confirms or renames them before genesis. Allowed relationships between classes are not modelled yet.
+- [ ] **8.03** Define node IDs, operator IDs, node classes, capabilities and registry states. — `IN PROGRESS`: node ID, operator, resource class, capability, `node_class`, a `simulated` flag and the five states exist on-chain. Missing: structured capabilities and permitted scopes (see [node contract](#node-contract-on-tessarq)).
+- [ ] **8.04** Specify a versioned enrolment and identity-proof protocol with Developer 9. — `REVIEW`: dual-signed `EnrollNode` under context `tessarq/depin/enroll/v2` (v2 adds class and `simulated`), bound to the chain ID, with a two-step device flow (`enroll-request` / `enroll-submit`). Needs a written spec and sign-off.
+- [ ] **8.05** Build a minimal node agent that registers only through an approved operator flow. — `REVIEW`: `tessarq-agent` (`crates/tessarq-node/src/bin/tessarq-agent.rs`): node-signed heartbeats paid from the node's own account, RPC failover, pinned genesis, restart recovery from chain state, exit status 4 on revocation; systemd unit and bring-up guide in `deploy/agent/`. Registration goes only through the operator's `enroll-submit`. Tested in `e2e_testnet`.
 - [ ] **8.06** Implement authenticated heartbeat and status reporting with replay protection. — `REVIEW`: commits `7096c22`, `e08fe32`.
 - [ ] **8.07** Model pending, active, degraded, offline and revoked status transitions. — `REVIEW`: `NodeRecord::status_at`, evaluated at finalised block time. Commit `7096c22`.
-- [ ] **8.08** Persist node events and generate verifiable enrolment and heartbeat receipts. — `IN PROGRESS`: events persist in the self-verifying `blocks.log`, and a heartbeat receipt hash is stored per node. Missing: a light-client proof endpoint for node records (the equivalent of `/receipt` for nodes).
-- [ ] **8.09** Publish a privacy-filtered public audit projection and API contract. — `TODO`: `/node/{id}` returns the full record, including the operator address and public key. A filtered projection needs Developers 9, 2 and 3.
-- [ ] **8.10** Test rejected identity, duplicate enrolment, stale heartbeat and revocation. — `REVIEW`: `depin_lifecycle` (`enrollment_requires_node_key_and_is_unique`, `heartbeat_guards`, `heartbeat_lease_drives_node_status`, `contribution_guards`) and `e2e_testnet` (pending → active → offline across 4 processes).
+- [ ] **8.08** Persist node events and generate verifiable enrolment and heartbeat receipts. — `REVIEW`: events persist in the self-verifying `blocks.log`; each node record stores its last heartbeat receipt hash; `GET /node/{id}/proof` returns a `NodeProof` that `tessarq verify-node` checks from genesis alone.
+- [ ] **8.09** Publish a privacy-filtered public audit projection and API contract. — `REVIEW`: `/node/{id}` returns `NodeView` (status as of a finalised block, class, simulated flag, lease, receipts; no operator account or public key). The chain itself stays public, so this limits display, not access. Needs owner sign-off on the field list.
+- [ ] **8.10** Test rejected identity, duplicate enrolment, stale heartbeat and revocation. — `REVIEW`: `depin_lifecycle` (`enrollment_requires_node_key_and_is_unique`, `heartbeat_guards`, `heartbeat_lease_drives_node_status`, `contribution_guards`) `node_classes_public_view_and_node_proofs` (centre/country/member slice) and `e2e_testnet` (pending → active → offline across 4 processes; the agent through restart and revocation).
 
 ### P1 — Topology and bounded work
 
@@ -142,10 +142,10 @@ proof of deployed capacity.
 | Enrolment | Operator-signed `EnrollNode` transaction with the node's co-signature; node record in finalised state | ✅ in code and tests |
 | Health | Valid heartbeats move the node `pending → active`; an expired lease shows `offline` at the next block time | ✅ in code, tests and e2e |
 | Denial | Unknown, duplicate, revoked or replaying nodes are refused at submission with a reason, and can't renew active status | ✅ in code and tests |
-| Audit | Public projection shows status, `status_as_of` and the receipt without private operator data | ⚠️ status and receipt exposed; **privacy filter missing** (8.09) |
-| Recovery | Agent restart reconnects safely with the same scoped identity (sequence resumes from the chain) | ⚠️ protocol supports it; **no agent yet** (8.05) |
+| Audit | Public projection shows status, `status_as_of` and the receipt without private operator data | ✅ `NodeView` and `NodeProof` (8.08, 8.09); field list awaits owner sign-off |
+| Recovery | Agent restart reconnects safely with the same scoped identity (sequence resumes from the chain) | ✅ `tessarq-agent`, tested through a restart in e2e (8.05) |
 | Review | Versioned schema, test trace and node/event receipts linked | ⚠️ needs Developer 9 review and a spec document |
-| Node classes | Centre, country and member test identities | ❌ `node_class` not on-chain yet (8.02/8.03) |
+| Node classes | Centre, country and member test identities | ✅ on-chain, labelled simulated, in `depin_lifecycle`; the taxonomy awaits owner confirmation (8.02) |
 
 ## Node contract on Tessarq
 

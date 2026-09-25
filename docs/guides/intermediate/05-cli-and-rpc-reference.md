@@ -35,6 +35,7 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 | `heartbeat` | anyone (relays) | `--node-key FILE [--lease-ms 60000] [--health healthy\|degraded]` |
 | `contribute` | anyone (relays) | `--node-key FILE --quantity N --unit TEXT --evidence-file FILE [--observation-file JSON] [--duration-ms 1000]`. Prints `event_id`. |
 | `attest` | a validator | `--event ID --verdict accept\|reject --label LABEL` |
+| `enroll-submit` | the operator | `--request FILE`: submits a device's signed enrollment request (from `tessarq enroll-request --node-key FILE --operator ADDRESS --chain-id ID --resource CLASS --capability TEXT --class CLASS [--simulated] --out FILE`, run on the device) |
 | `revoke` | the enrolling operator | `--node NODE_ID` |
 | `signal-upgrade` | a validator | `--version N --height H` to support scheduling that upgrade, or `--cancel` to support cancelling the scheduled one. Takes effect at >2/3 of validator power. |
 | `experiment` | anyone | `--record-file JSON` (a ThinLine `ExperimentRecord`) |

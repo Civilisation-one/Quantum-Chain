@@ -20,7 +20,9 @@ The upstream ThinLine and HMCP repositories were not reachable when this was wri
 
 | DePIN requirement (`ARCHITECTURE.md` / `NODE_MVP.md`) | Tessarq implementation |
 |---|---|
-| Role-separated identity; operator and node both sign enrollment | `EnrollNode` tx: the operator is the tx signer; `node_signature` is over `EnrollmentPayload` in context `tessarq/depin/enroll/v1`; operator key ≠ node key |
+| Role-separated identity; operator and node both sign enrollment | `EnrollNode` tx: the operator is the tx signer; `node_signature` is over `EnrollmentPayload` (including the node's class and `simulated` flag) in context `tessarq/depin/enroll/v2`; operator key ≠ node key. On devices the node signs a request (`enroll-request`) that the operator submits (`enroll-submit`). |
+| Node agent | `tessarq-agent`: renews the lease with node-signed heartbeats, paying from the node's own account (no operator key on the device), with RPC failover, a pinned genesis hash, restart recovery from chain state, and a final exit on revocation |
+| Public audit projection and node receipts | `GET /node/{id}` is a `NodeView` without operator data; `GET /node/{id}/proof` is a `NodeProof` of the full record (class, lease, last heartbeat receipt) that `NodeProof::verify` checks from genesis alone |
 | Operator-signed revocation | `RevokeNode`: only the enrolling operator can revoke; revocation is final |
 | Authenticated heartbeats, bounded leases, status transitions | `Heartbeat`: node-signed `HeartbeatPayload` in context `tessarq/depin/heartbeat/v1`, bound to the chain ID, sequence strictly +1, timestamp fresh and never backwards, lease within `min_lease_ms..=max_lease_ms`. Status is `pending` (no heartbeat) → `active` / `degraded` (reported health) → `offline` (lease expired) or `revoked` (final), evaluated at finalised block time. Each accepted heartbeat stores a receipt hash on the node record. |
 | Signed event with sequence, time window, unit, evidence hash, policy version | `ContributionEvent` signed in context `tessarq/depin/event/v1` and bound to the chain ID |
