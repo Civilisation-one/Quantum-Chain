@@ -89,19 +89,21 @@ cd ~/tessarq && cargo build --release -p tessarq-node -j 2
 exit
 ```
 
-Copy the binary through Cloud Shell to the other three:
+Copy the binary through Cloud Shell to the other three. It goes to the same path it has on v1 —
+`~/tessarq` on each VM is the source directory from step 3, so the binary can't be copied to `~`:
 
 ```sh
 gcloud compute scp tessarq-v1:~/tessarq/target/release/tessarq . --zone=$ZONE
-for i in 2 3 4; do gcloud compute scp tessarq tessarq-v$i:~ --zone=$ZONE; done
-for i in 2 3 4; do gcloud compute ssh tessarq-v$i --zone=$ZONE --command 'sudo apt-get update && sudo apt-get install -y wireguard'; done
+for i in 2 3 4; do gcloud compute ssh tessarq-v$i --zone=$ZONE --command 'mkdir -p ~/tessarq/target/release'; done
+for i in 2 3 4; do gcloud compute scp tessarq tessarq-v$i:~/tessarq/target/release/tessarq --zone=$ZONE; done
+for i in 2 3 4; do gcloud compute ssh tessarq-v$i --zone=$ZONE --command 'chmod +x ~/tessarq/target/release/tessarq && sudo apt-get update && sudo apt-get install -y wireguard'; done
 ```
 
 ## 5. Install (each VM)
 
 ```sh
-gcloud compute ssh tessarq-v1 --zone=$ZONE
-sudo ~/tessarq/deploy/install.sh ~/tessarq/target/release/tessarq   # on v2-v4: sudo ~/tessarq/deploy/install.sh ~/tessarq
+gcloud compute ssh tessarq-v1 --zone=$ZONE     # then v2, v3, v4
+sudo ~/tessarq/deploy/install.sh ~/tessarq/target/release/tessarq
 ```
 
 ## 6. Continue with the runbook
