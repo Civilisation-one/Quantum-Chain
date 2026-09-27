@@ -70,7 +70,11 @@ your mesh IP.
 
 ## 4. Genesis (coordinator)
 
+Run this from the repo checkout (it reads `genesis/economics.placeholder.json`), after copying all
+four `validator-N.pub.json` files into it:
+
 ```sh
+cd ~/tessarq
 FAUCET=$(tessarq keygen --out faucet.json)     # testnet faucet; keep this key yourself
 tessarq genesis --chain-id tessarq-testnet-0 \
   --validator validator-1=validator-1.pub.json \
@@ -91,9 +95,12 @@ real ones.
 
 ## 5. Configure and start (each operator)
 
+The `tessarq` user can't read your home directory, so copy the files in as root and give them to it:
+
 ```sh
-sudo -u tessarq cp genesis.json /etc/tessarq/genesis.json
-sudo -u tessarq cp deploy/config.example.json /etc/tessarq/config.json
+cd ~/tessarq
+sudo install -o tessarq -g tessarq -m 0644 genesis.json /etc/tessarq/genesis.json
+sudo install -o tessarq -g tessarq -m 0640 deploy/config.example.json /etc/tessarq/config.json
 sudo -u tessarq nano /etc/tessarq/config.json     # name, p2p_listen = your mesh IP, peers = the other three
 sudo systemctl enable --now tessarq
 journalctl -u tessarq -f                         # "finalised height=…" once ≥3 validators are up
