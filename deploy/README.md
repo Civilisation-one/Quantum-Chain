@@ -71,14 +71,14 @@ your mesh IP.
 ## 4. Genesis (coordinator)
 
 ```sh
-tessarq keygen --out faucet.json     # testnet faucet; keep this key yourself
+FAUCET=$(tessarq keygen --out faucet.json)     # testnet faucet; keep this key yourself
 tessarq genesis --chain-id tessarq-testnet-0 \
   --validator validator-1=validator-1.pub.json \
   --validator validator-2=validator-2.pub.json \
   --validator validator-3=validator-3.pub.json \
   --validator validator-4=validator-4.pub.json \
   --economics genesis/economics.placeholder.json \
-  --faucet <faucet address> \
+  --faucet "$FAUCET" \
   --min-upgrade-lead-blocks 600 \
   --out genesis.json
 ```
