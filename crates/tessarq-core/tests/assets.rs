@@ -28,24 +28,12 @@ fn v3_state() -> State {
 }
 
 fn tx(s: &State, key: &Keypair, payload: TxPayload) -> tessarq_core::types::SignedTx {
-    Transaction {
-        chain_id: CHAIN_ID.into(),
-        sender_public_key: key.public().clone(),
-        nonce: s.account(&key.address()).nonce,
-        fee: 0,
-        payload,
-    }
-    .sign_with_min_fee(key, s.params.min_fee, s.protocol_version)
+    Transaction { chain_id: CHAIN_ID.into(), sender_public_key: key.public().clone(), nonce: s.account(&key.address()).nonce, fee: 0, payload }
+        .sign_with_min_fee(key, s.params.min_fee, s.protocol_version)
 }
 
 fn usdc() -> AssetDefinition {
-    AssetDefinition {
-        origin_chain_id: 1,
-        origin_contract: Bytes(vec![0x11; 20]),
-        symbol: "USDC".into(),
-        decimals: 6,
-        supply_cap: 1_000_000_000_000,
-    }
+    AssetDefinition { origin_chain_id: 1, origin_contract: Bytes(vec![0x11; 20]), symbol: "USDC".into(), decimals: 6, supply_cap: 1_000_000_000_000 }
 }
 
 fn register_approvals(asset: &AssetDefinition, count: usize) -> Vec<BridgeApproval> {
@@ -61,17 +49,7 @@ fn v3_asset_transactions_are_version_gated() {
     let s0 = State::from_genesis(&funded_genesis()).unwrap();
     let user = user_key(0);
     let mut s = s0.clone();
-    let err = s
-        .apply_tx(
-            &tx(
-                &s0,
-                &user,
-                TxPayload::TransferAsset { asset: Hash32([9; 32]), to: user_key(1).address(), amount: 1 },
-            ),
-            T,
-            1,
-        )
-        .unwrap_err();
+    let err = s.apply_tx(&tx(&s0, &user, TxPayload::TransferAsset { asset: Hash32([9; 32]), to: user_key(1).address(), amount: 1 }), T, 1).unwrap_err();
     assert_eq!(err, TxError::Rejected("not available before a later protocol version"));
     assert_eq!(s, s0);
 }
@@ -158,11 +136,7 @@ fn bridge_mint_transfer_burn_and_snapshot_preserve_supply() {
     s.audit_asset_supply(&asset).unwrap();
 
     let burned = 25_000_000;
-    let burn = tx(
-        &s,
-        &receiver,
-        TxPayload::BridgeBurn { asset, amount: burned, eth_recipient: Bytes(vec![0xAB; 20]) },
-    );
+    let burn = tx(&s, &receiver, TxPayload::BridgeBurn { asset, amount: burned, eth_recipient: Bytes(vec![0xAB; 20]) });
     s.apply_tx(&burn, T, 4).unwrap();
     assert_eq!(s.asset_balance(&receiver.address(), &asset), moved - burned);
     assert_eq!(s.asset(&asset).unwrap().supply, mint_amount - burned);
@@ -189,12 +163,7 @@ fn mint_rejects_wrong_signatures_cap_overflow_and_bad_withdrawals_atomically() {
     let mut definition = usdc();
     definition.supply_cap = 1_000;
     let asset = definition.id();
-    s.apply_tx(
-        &tx(&s, &relayer, TxPayload::RegisterAsset { asset: definition.clone(), approvals: register_approvals(&definition, 3) }),
-        T,
-        1,
-    )
-    .unwrap();
+    s.apply_tx(&tx(&s, &relayer, TxPayload::RegisterAsset { asset: definition.clone(), approvals: register_approvals(&definition, 3) }), T, 1).unwrap();
 
     let deposit_id = Hash32([0x55; 32]);
     let amount = 900;
@@ -208,13 +177,7 @@ fn mint_rejects_wrong_signatures_cap_overflow_and_bad_withdrawals_atomically() {
     let mint = tx(
         &s,
         &relayer,
-        TxPayload::BridgeMint {
-            deposit_id,
-            asset,
-            to: holder.address(),
-            amount,
-            approvals: mint_approvals(&deposit_id, &asset, &holder.address(), amount, 3),
-        },
+        TxPayload::BridgeMint { deposit_id, asset, to: holder.address(), amount, approvals: mint_approvals(&deposit_id, &asset, &holder.address(), amount, 3) },
     );
     s.apply_tx(&mint, T, 2).unwrap();
 
@@ -236,9 +199,6 @@ fn mint_rejects_wrong_signatures_cap_overflow_and_bad_withdrawals_atomically() {
 
     let before_burn = s.clone();
     let bad_burn = tx(&s, &holder, TxPayload::BridgeBurn { asset, amount: 1, eth_recipient: Bytes(vec![1; 19]) });
-    assert_eq!(
-        s.apply_tx(&bad_burn, T, 4),
-        Err(TxError::Rejected("bridge withdrawal needs non-zero amount and 20-byte recipient"))
-    );
+    assert_eq!(s.apply_tx(&bad_burn, T, 4), Err(TxError::Rejected("bridge withdrawal needs non-zero amount and 20-byte recipient")));
     assert_eq!(s, before_burn);
 }
