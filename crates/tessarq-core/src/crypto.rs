@@ -21,6 +21,8 @@ pub mod ctx {
     pub const ENROLL: &[u8] = b"tessarq/depin/enroll/v2";
     pub const EVENT: &[u8] = b"tessarq/depin/event/v1";
     pub const HEARTBEAT: &[u8] = b"tessarq/depin/heartbeat/v1";
+    pub const BRIDGE_ASSET: &[u8] = b"tessarq/bridge/asset/v1";
+    pub const BRIDGE_MINT: &[u8] = b"tessarq/bridge/mint/v1";
     pub const P2P_HANDSHAKE: &[u8] = b"tessarq/p2p/handshake/v1";
 }
 
