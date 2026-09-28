@@ -4,12 +4,13 @@
 exchange built into the protocol, not a pool on another chain (see
 [mainnet-readiness.md](../launch/mainnet-readiness.md), C1–C2).
 
-**AMM implementation status (2026-09-28):** the deterministic constant-product arithmetic and LP-share
-math now live in `tessarq-core::amm`, with invariant/adversarial tests. It is intentionally **not**
-wired into chain state or exposed as transactions yet: protocol v3's multi-asset ledger and bridged
-asset balances must land first. The proposed 0.05%-of-volume TSRQ burn is also not implemented in
-the arithmetic core because its exact denomination for both swap directions must be fixed before it
-becomes consensus logic.
+**Implementation status (2026-09-28):** the deterministic constant-product AMM and LP-share arithmetic
+live in `tessarq-core::amm`. Protocol v3's chain-side multi-asset ledger and bridge accounting are
+implemented on the v3 feature branch: an authenticated asset registry, sparse-Merkle asset balances,
+`TransferAsset`, quorum-approved `RegisterAsset` / `BridgeMint`, replay-protected deposits,
+`BridgeBurn`, sequential withdrawals, supply caps and snapshot persistence. The Ethereum vault,
+relayer and live USDC are **not** implemented or deployed yet, so no real bridged USDC exists on
+Tessarq. AMM pool transactions remain disabled until v3 is merged and then wired into state.
 
 ## What it takes
 
@@ -31,25 +32,27 @@ four parts, each a protocol change shipped through the upgrade mechanism:
 
 ## 1. Multi-asset ledger (protocol version 3)
 
-- An **asset registry** in state: `AssetId = SHA3("tessarq/asset/v1", origin chain, origin
-  contract)`, with symbol, decimals, the bridge that may mint it, and a **supply cap**.
+- An **asset registry** in state: a domain-separated SHA3-256 ID derived from origin chain and
+  origin contract, with symbol, decimals, outstanding Tessarq supply and a **supply cap**.
 - Balances of non-native assets live in their own sparse-Merkle leaves `(address, asset) →
   amount`, so they're provable to light clients like TSRQ balances. TSRQ stays the native balance.
 - `TransferAsset { asset, to, amount }`. Fees are always paid in TSRQ, which keeps TSRQ the gas
   token and preserves the fee split and burn.
-- Invariant, checked every block: the Tessarq supply of each bridged asset equals what the vault
-  holds for it (minted − burned), and never exceeds its cap.
+- Chain-side invariant: the registered outstanding supply equals the sum of Tessarq balances and
+  never exceeds its cap. The chain cannot independently prove what an external Ethereum vault
+  holds; bridge approvals are the trust boundary until a light-client or ZK bridge replaces them.
 
 ## 2. Bridge (protocol version 3, plus an Ethereum contract)
 
 **Deposits (Ethereum → Tessarq).**
 1. A user calls `TessarqVault.deposit(token, amount, tessarqAddress)` on Ethereum, which locks the
    tokens and emits `Deposit(id, token, amount, tessarqAddress)`.
-2. Committee members each watch Ethereum, wait for **finality** (not just confirmations), and
-   sign the deposit with their ML-DSA bridge key.
-3. Anyone submits `BridgeMint { deposit_id, asset, to, amount, signatures }`. The chain checks
-   ≥ k of n committee signatures, that `deposit_id` was never minted, and the asset cap, then
-   credits `to`.
+2. Bridge approvers watch Ethereum, wait for **finality** (not just confirmations), and sign the
+   canonical deposit message.
+3. Anyone submits `BridgeMint { deposit_id, asset, to, amount, approvals }`. The chain checks a
+   >2/3 approval quorum, signature binding, that `deposit_id` was never minted, and the asset cap,
+   then credits `to`. In the first v3 implementation the current Tessarq validator set supplies
+   this approval quorum; a separately keyed bridge committee remains a later hardening step.
 
 **Withdrawals (Tessarq → Ethereum).**
 1. `BridgeBurn { asset, amount, eth_recipient }` burns the asset on Tessarq and records a
@@ -57,18 +60,21 @@ four parts, each a protocol change shipped through the upgrade mechanism:
 2. Committee members sign the withdrawal with their **Ethereum (ECDSA) keys**. The vault releases
    funds against k-of-n ECDSA signatures and marks the id used.
 
-**Limits (in code, not policy):** a per-asset supply cap, a per-day mint and withdrawal limit, and
-a pause that any committee member can trigger and only a k-of-n quorum can lift.
+**Limits currently implemented on Tessarq:** per-asset supply cap, checked arithmetic and
+deposit-id replay protection. Per-day mint/withdraw limits and an emergency pause are still TODO
+before any live vault is authorized.
 
-**The committee** is named at genesis: n members with separate ML-DSA (Tessarq) and ECDSA
-(Ethereum) keys, on separate machines run by separate people. Proposed: **3-of-5** to start.
-Changing members needs a quorum of the current members (later: governance).
+**Approval committee in v3:** the first implementation deliberately reuses the current Tessarq
+validator set and requires >2/3 voting power. This avoids changing genesis configuration while the
+chain-side accounting is developed, but it couples consensus compromise to bridge compromise.
+The target production design remains a separately keyed committee (proposed **3-of-5**) on separate
+machines, with explicit rotation and pause governance.
 
-**Honest trust statement.** This is a **custodial, committee-secured bridge**. If k members
-collude or are compromised, they can steal what's in the vault. Bridges are the most attacked
-component in crypto; the caps and daily limits bound the loss, and a trust-minimised bridge
-(light client or ZK) is the long-term fix. The Ethereum side is **not post-quantum**: the vault
-depends on ECDSA like everything else on Ethereum.
+**Honest trust statement.** This remains a **custodial, approval-secured bridge**. A quorum that
+falsely approves deposits can create unbacked bridged assets; a compromised Ethereum release quorum
+can steal vault funds. Supply caps bound Tessarq issuance but do not prove vault solvency. A
+trust-minimised bridge (light client or ZK) is the long-term fix. The Ethereum side is **not
+post-quantum**: its contract authorization ultimately depends on Ethereum's cryptography.
 
 ## 3. AMM (protocol version 4)
 
@@ -154,8 +160,8 @@ Ordinary Ethereum wallets can't sign ML-DSA transactions, so users need a Tessar
 
 | Step | Protocol | What | Estimate |
 |---|---|---|---|
-| 1 | v3 | Multi-asset ledger, asset registry, `TransferAsset` | 3–4 days |
-| 2 | v3 | Bridge mint and burn on Tessarq, committee, caps, pause | 4–5 days |
+| 1 | v3 | Multi-asset ledger, asset registry, `TransferAsset` | **implemented on PR #3; validation pending** |
+| 2 | v3 | Tessarq-side bridge mint/burn, replay protection and supply cap | **implemented on PR #3; daily limits/pause still TODO** |
 | 3 | — | `TessarqVault.sol` (Foundry, with fuzz and invariant tests) | 3–4 days |
 | 4 | — | `tessarq-bridge` relayer daemon for committee members | 4–5 days |
 | 5 | v4 | AMM pools, swaps, LP shares, TWAP | 5–6 days |
