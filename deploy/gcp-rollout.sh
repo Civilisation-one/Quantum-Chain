@@ -77,8 +77,18 @@ case "${1:-}" in
     echo "scheduling protocol version $version at height $at (now $now, minimum lead $lead blocks)"
     for h in $VALIDATORS; do
       echo "== $h"
-      on "$h" "sudo -u tessarq env TESSARQ_KEY_PASSWORD_FILE=/etc/tessarq/key.password \
-        tessarq signal-upgrade --key /etc/tessarq/key.enc.json --version $version --height $at"
+      # Once >2/3 of validator power has signalled, the chain schedules the upgrade and refuses
+      # further signals: the remaining validators have nothing left to do.
+      if ! out=$(on "$h" "sudo -u tessarq env TESSARQ_KEY_PASSWORD_FILE=/etc/tessarq/key.password \
+        tessarq signal-upgrade --key /etc/tessarq/key.enc.json --version $version --height $at" 2>&1); then
+        if [[ "$out" == *"already scheduled"* ]]; then
+          echo "quorum already reached: the upgrade is scheduled"
+          break
+        fi
+        echo "$out" >&2
+        exit 1
+      fi
+      echo "$out"
     done
     secs=$(( (at - now) * 4 ))
     echo "signalled. The switch happens at height $at, roughly $(( secs / 60 )) minutes from now."
