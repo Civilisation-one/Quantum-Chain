@@ -31,6 +31,7 @@ jobs:
           path: |
             target/release/tessarq
             target/release/tessarq-agent
+            target/release/tessarq-faucet
           if-no-files-found: error
   contracts:
     runs-on: ubuntu-latest

@@ -1,0 +1,42 @@
+name: Release
+# Push a tag like `v0.2.0-testnet.1` to publish Linux binaries as a GitHub Release. Tags with a
+# `-` suffix are marked as pre-releases.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  linux-x86_64:
+    # The oldest supported runner, so the binaries run on any glibc >= 2.35 (Ubuntu 22.04+,
+    # Debian 12+).
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        run: cargo test --workspace
+      - name: Build
+        run: cargo build --release -p tessarq-node --bins
+      - name: Package
+        run: |
+          set -euo pipefail
+          name="tessarq-${GITHUB_REF_NAME}-linux-x86_64"
+          mkdir -p "dist/$name"
+          cp target/release/tessarq target/release/tessarq-agent target/release/tessarq-faucet "dist/$name/"
+          cp -r deploy LICENSE README.md "dist/$name/"
+          cp genesis/economics.placeholder.json "dist/$name/"
+          "dist/$name/tessarq" --version
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          echo "ASSET=dist/$name.tar.gz" >> "$GITHUB_ENV"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pre=""
+          [[ "$GITHUB_REF_NAME" == *-* ]] && pre="--prerelease"
+          gh release create "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" $pre \
+            --title "Tessarq $GITHUB_REF_NAME" --generate-notes
