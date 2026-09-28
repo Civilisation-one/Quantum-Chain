@@ -15,7 +15,7 @@ These take weeks to come back, so start them now:
    your account, so nothing can be pushed or released. Fix the access or tell Claude where the
    code should live. With a working repo, the VMs update with `git pull` instead of archive uploads.
 2. **Book the audit** with [audit-outreach.md](audit-outreach.md). Add the bridge vault contract,
-   the bridge and the AMM to the scope.
+   the bridge, the relayer (`tessarq-bridge`) and the AMM to the scope.
 3. **Send counsel** [legal-questions.md](legal-questions.md), including the new bridge and exchange
    section.
 4. **Pick the committee:** 5 people you trust, each able to keep a key safe on their own machine.
@@ -60,39 +60,62 @@ VM doesn't come back after `install`, the script stops and says where to look: p
 
 This also completes mainnet gate A3 (an upgrade rehearsed on real machines).
 
-## Step 2: multiple assets and the bridge on Tessarq (protocol 3)
+## Step 2: committee keys and relayers installed (before protocol 3)
 
-1. **Committee keys.** Each of the 5 members makes two keys on their own machine and sends Claude
-   only the public halves:
-   - a Tessarq key: `tessarq keygen --encrypt --out bridge.enc.json`, then `tessarq export-pubkey`;
-   - an Ethereum key: a new address from a hardware wallet (or `cast wallet new` for testnet).
-2. **Release** with `signal 3`.
-3. **Approve the committee on-chain.** Claude writes a `committee.json` proposal with the 5 public
-   keys, the 5 Ethereum addresses, the 3-of-5 threshold and the vault address. Each validator
-   votes for it:
+The USDC side lives on **Base** (Base Sepolia for Testnet-0; design decision 2026-09-28). Each
+committee member runs the relayer, `tessarq-bridge`, with two keys made on its own machine. For
+Testnet-0 the 5 members are our 5 VMs (v1–v4 and tessarq-rpc), one each.
+
+1. **Install** (part of every release from now on): the release loop's `install` copies
+   `tessarq-bridge` to every VM. The first time, on each VM:
    ```sh
-   sudo -u tessarq env TESSARQ_KEY_PASSWORD_FILE=/etc/tessarq/key.password \
-     tessarq vote-bridge --key /etc/tessarq/key.enc.json --proposal committee.json
+   sudo ~/tessarq/deploy/bridge/install-bridge.sh ~/tessarq/target/release/tessarq-bridge
    ```
-   It takes effect when 3 of the 4 validators have voted (`tessarq get bridge` shows it).
-4. **List USDC** the same way with a `listing.json` (symbol, token address, supply cap and daily
-   limit), then check `tessarq get assets`.
+2. **Keys**, on each VM, exactly as in [deploy/bridge/README.md](../../deploy/bridge/README.md) §2:
+   a Tessarq member key (`member.enc.json`) and an Ethereum signer key (`eth.enc.json`), both
+   encrypted, plus `member.pub.json`. Paste each VM's two printed addresses and its
+   `member.pub.json` to Claude, **in VM order** (v1, v2, v3, v4, rpc). That order is the signer
+   order on both chains.
+3. **Fund them.** Send each member address 10 TSRQ with `tessarq transfer` from a funded account
+   (the faucet allows one claim per IP a day). Send each Ethereum address about 0.01 Base Sepolia ETH
+   from a Base Sepolia faucet.
 
-## Step 3: the Ethereum vault (Sepolia first)
+## Step 3: the vault on Base Sepolia (Claude, with your ETH)
 
-1. Put some Sepolia ETH on the deployer (`0x1Cbc…8fB7`).
-2. Run the deploy script Claude provides (`forge script …`). It deploys `TessarqVault` with the
-   committee's Ethereum addresses and the caps you chose (X6).
-3. Record the vault address in `docs/DEPLOYMENTS.md` (Claude does this from the output).
+1. Send about 0.02 Base Sepolia ETH to the deployer (`0x1Cbc…8fB7`, the same key as on Sepolia).
+2. Claude deploys `TessarqVault` with the 5 Ethereum addresses as signers, threshold 3, and the
+   caps you chose (X6). It holds Circle's test USDC on Base Sepolia
+   (`0x036CbD53842c5426634e7929541eC2318f3dCF7e`):
+   ```sh
+   cd contracts && SIGNERS=<5 addresses, VM order> THRESHOLD=3 VAULT_CAP=<…> DAILY_LIMIT=<…>      forge script script/DeployVault.s.sol --rpc-url https://sepolia.base.org --broadcast      --account qmc-deployer --password-file ~/.foundry/qmc-deployer.password --sender 0x1Cbc…8fB7
+   ```
+3. Claude records the vault address and its deployment block in `docs/DEPLOYMENTS.md`.
 
-## Step 4: bridge relayers
+## Step 4: bridge on Tessarq (protocol 3) and the relayers live
 
-Each committee member runs `tessarq-bridge` (a daemon like the faucet) with their two keys. It
-watches Ethereum and Tessarq and signs deposits and withdrawals. For Testnet-0, run all 5 on your
-VMs; Claude provides an install script and guide.
-
-**Test:** deposit test USDC into the Sepolia vault; it should appear on Tessarq within a few
-minutes. Withdraw it back.
+1. **Release** with `signal 3`.
+2. **Approve the committee.** Claude writes `committee.json` (the 5 public keys and the 5 Ethereum
+   addresses in VM order, threshold 3, `eth_chain_id` 84532, the vault) and `listing.json`
+   (USDC, 6 decimals, origin token = Circle's test USDC, supply cap and daily limit). Each
+   validator votes for both:
+   ```sh
+   sudo -u tessarq env TESSARQ_KEY_PASSWORD_FILE=/etc/tessarq/key.password      tessarq vote-bridge --key /etc/tessarq/key.enc.json --proposal committee.json
+   ```
+   Each takes effect when 3 of the 4 validators have voted (`tessarq get bridge`,
+   `tessarq get assets`).
+3. **Start the relayers.** On each VM, fill in `/etc/tessarq-bridge/bridge.json` from
+   `deploy/bridge/bridge.example.json`, using `https://sepolia.base.org`, the vault address and
+   deployment block, and the genesis hash, then `sudo systemctl enable --now tessarq-bridge`. The
+   log should show `bridge relayer started` and nothing idle.
+4. **Test, end to end.**
+   - Get test USDC from Circle's faucet (faucet.circle.com, Base Sepolia).
+   - Approve the vault and call `deposit(amount, 0x<your Tessarq address>)` (`cast send`; Claude
+     gives the exact commands).
+   - The USDC appears on Tessarq once the deposit's Base block is **finalized**, about 15–30
+     minutes (`tessarq get asset/<id>/balance/<address>`).
+   - Then `tessarq withdraw … --eth-recipient <your address>`: the USDC arrives on Base within a
+     minute or two.
+   - Every relayer's log shows the deposit and the release, and no `BRIDGE ALARM`.
 
 ## Step 5: the exchange (protocol 4)
 
@@ -119,4 +142,4 @@ swap, withdraw.
 3. Two 24-hour soaks and two genesis rehearsals.
 4. Go/no-go against the gates in [ROADMAP-LAUNCH.md](../ROADMAP-LAUNCH.md) and
    [mainnet-readiness.md](mainnet-readiness.md).
-5. **Mainnet genesis**, then the vault on Ethereum mainnet with low caps, then the first pool.
+5. **Mainnet genesis**, then the vault on Base mainnet with low caps, then the first pool.

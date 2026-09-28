@@ -4,6 +4,7 @@
 pub mod client;
 pub mod compact;
 pub mod config;
+pub mod eth;
 pub mod handshake;
 pub mod node;
 pub mod rpc;

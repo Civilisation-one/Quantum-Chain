@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           name="tessarq-${GITHUB_REF_NAME}-${{ matrix.platform }}"
           mkdir -p "dist/$name"
-          for b in tessarq tessarq-agent tessarq-faucet; do cp "target/release/$b${{ matrix.exe }}" "dist/$name/"; done
+          for b in tessarq tessarq-agent tessarq-faucet tessarq-bridge; do cp "target/release/$b${{ matrix.exe }}" "dist/$name/"; done
           cp -r deploy LICENSE README.md "dist/$name/"
           cp genesis/economics.placeholder.json "dist/$name/"
           "dist/$name/tessarq${{ matrix.exe }}" --version

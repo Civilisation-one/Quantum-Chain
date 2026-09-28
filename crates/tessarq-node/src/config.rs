@@ -131,6 +131,55 @@ fn derive_key(password: &str, salt: &[u8], m: u32, t: u32, p: u32) -> Result<[u8
     Ok(key)
 }
 
+/// Encrypt a 32-byte secret under `password`, bound to `aad` (the key's public identity) so the
+/// ciphertext can't be moved to another key file.
+pub fn encrypt_secret(secret: &[u8; 32], aad: &[u8], password: &str) -> Result<EncryptedSeed, String> {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    if password.len() < 12 {
+        return Err("key password must be at least 12 characters".into());
+    }
+    let salt: [u8; 16] = random_bytes();
+    let nonce: [u8; 24] = random_bytes();
+    let key = derive_key(password, &salt, KDF_M_COST_KIB, KDF_T_COST, 1)?;
+    let cipher = chacha20poly1305::XChaCha20Poly1305::new(&key.into());
+    let ciphertext = cipher.encrypt(&nonce.into(), Payload { msg: secret, aad }).map_err(|_| "encryption failed".to_string())?;
+    Ok(EncryptedSeed {
+        kdf: "argon2id".into(),
+        m_cost_kib: KDF_M_COST_KIB,
+        t_cost: KDF_T_COST,
+        p_cost: 1,
+        salt: hex::encode(salt),
+        cipher: "xchacha20poly1305".into(),
+        nonce: hex::encode(nonce),
+        ciphertext: hex::encode(ciphertext),
+    })
+}
+
+pub fn decrypt_secret(e: &EncryptedSeed, aad: &[u8], password: &str) -> Result<[u8; 32], String> {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    if e.kdf != "argon2id" || e.cipher != "xchacha20poly1305" {
+        return Err(format!("unsupported key encryption {}/{}", e.kdf, e.cipher));
+    }
+    let unhex = |h: &str| hex::decode(h).map_err(|_| "corrupt encrypted key file".to_string());
+    let (salt, nonce, ct) = (unhex(&e.salt)?, unhex(&e.nonce)?, unhex(&e.ciphertext)?);
+    let nonce: [u8; 24] = nonce.try_into().map_err(|_| "corrupt encrypted key file")?;
+    let key = derive_key(password, &salt, e.m_cost_kib, e.t_cost, e.p_cost)?;
+    let cipher = chacha20poly1305::XChaCha20Poly1305::new(&key.into());
+    let plain = cipher.decrypt(&nonce.into(), Payload { msg: &ct, aad }).map_err(|_| "wrong key password, or the key file was modified".to_string())?;
+    plain.try_into().map_err(|_| "corrupt encrypted key file".to_string())
+}
+
+/// Write a file holding a secret: owner-only on Unix.
+pub fn write_secret_file(path: &Path, contents: &str) -> Result<(), String> {
+    std::fs::write(path, contents).map_err(|e| format!("{}: {e}", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// On-disk key file. Either `seed` (plaintext, for local testnets only) or `encrypted_seed`.
 #[derive(Serialize, Deserialize)]
 pub struct KeyFile {
@@ -149,27 +198,9 @@ impl KeyFile {
     }
 
     pub fn encrypted(k: &Keypair, password: &str) -> Result<KeyFile, String> {
-        use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-        if password.len() < 12 {
-            return Err("key password must be at least 12 characters".into());
-        }
-        let salt: [u8; 16] = random_bytes();
-        let nonce: [u8; 24] = random_bytes();
-        let key = derive_key(password, &salt, KDF_M_COST_KIB, KDF_T_COST, 1)?;
-        let cipher = chacha20poly1305::XChaCha20Poly1305::new(&key.into());
-        let ciphertext = cipher.encrypt(&nonce.into(), Payload { msg: &k.seed(), aad: &k.public().0 }).map_err(|_| "encryption failed".to_string())?;
         Ok(KeyFile {
             seed: None,
-            encrypted_seed: Some(EncryptedSeed {
-                kdf: "argon2id".into(),
-                m_cost_kib: KDF_M_COST_KIB,
-                t_cost: KDF_T_COST,
-                p_cost: 1,
-                salt: hex::encode(salt),
-                cipher: "xchacha20poly1305".into(),
-                nonce: hex::encode(nonce),
-                ciphertext: hex::encode(ciphertext),
-            }),
+            encrypted_seed: Some(encrypt_secret(&k.seed(), &k.public().0, password)?),
             public_key: k.public().clone(),
             address: k.address().to_hex(),
         })
@@ -185,20 +216,8 @@ impl KeyFile {
         let seed: [u8; 32] = match (&self.seed, &self.encrypted_seed) {
             (Some(hexseed), None) => hex::decode(hexseed).ok().and_then(|b| b.try_into().ok()).ok_or("key seed must be 32 hex bytes")?,
             (None, Some(e)) => {
-                use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-                if e.kdf != "argon2id" || e.cipher != "xchacha20poly1305" {
-                    return Err(format!("unsupported key encryption {}/{}", e.kdf, e.cipher));
-                }
                 let password = password.ok_or("key file is encrypted: set key_password_file (node) or TESSARQ_KEY_PASSWORD_FILE (CLI)")?;
-                let unhex = |h: &str| hex::decode(h).map_err(|_| "corrupt encrypted key file".to_string());
-                let (salt, nonce, ct) = (unhex(&e.salt)?, unhex(&e.nonce)?, unhex(&e.ciphertext)?);
-                let nonce: [u8; 24] = nonce.try_into().map_err(|_| "corrupt encrypted key file")?;
-                let key = derive_key(password, &salt, e.m_cost_kib, e.t_cost, e.p_cost)?;
-                let cipher = chacha20poly1305::XChaCha20Poly1305::new(&key.into());
-                let plain = cipher
-                    .decrypt(&nonce.into(), Payload { msg: &ct, aad: &self.public_key.0 })
-                    .map_err(|_| "wrong key password, or the key file was modified".to_string())?;
-                plain.try_into().map_err(|_| "corrupt encrypted key file")?
+                decrypt_secret(e, &self.public_key.0, password)?
             }
             _ => return Err("key file must contain exactly one of `seed` or `encrypted_seed`".into()),
         };
@@ -222,14 +241,7 @@ impl KeyFile {
     }
 
     pub fn write(&self, path: &Path) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(self).unwrap();
-        std::fs::write(path, json).map_err(|e| format!("{}: {e}", path.display()))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        write_secret_file(path, &serde_json::to_string_pretty(self).unwrap())
     }
 }
 

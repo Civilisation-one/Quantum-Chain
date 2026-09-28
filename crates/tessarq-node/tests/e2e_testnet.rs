@@ -885,3 +885,207 @@ fn bridge_and_exchange_over_rpc_after_upgrading_to_protocol_4() {
     drop(net);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Foundry's `anvil`, `forge` and `cast`, from `FOUNDRY_BIN`, `~/.foundry/bin` or `PATH`.
+fn foundry(tool: &str) -> Option<PathBuf> {
+    let exe = format!("{tool}{}", std::env::consts::EXE_SUFFIX);
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| PathBuf::from(h).join(".foundry/bin"));
+    let path = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default();
+    std::env::var_os("FOUNDRY_BIN").map(PathBuf::from).into_iter().chain(home).chain(path).map(|d| d.join(&exe)).find(|p| p.is_file())
+}
+
+fn run_tool(tool: &Path, args: &[&str], dir: &Path) -> String {
+    let out = Command::new(tool).args(args).current_dir(dir).output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    assert!(out.status.success(), "{} {args:?} failed: {stdout}{}", tool.display(), String::from_utf8_lossy(&out.stderr));
+    stdout
+}
+
+/// The relayer against a real EVM: anvil runs the real `TessarqVault` and a mock USDC, and three
+/// committee members run `tessarq-bridge` against a four-validator testnet at protocol 3. A
+/// deposit on the EVM side is minted on Tessarq and a withdrawal is released on the EVM side with
+/// no manual step; then a release that Tessarq never recorded, forged by two signers, makes the
+/// relayers pause the vault and the asset. Skipped when Foundry isn't installed.
+#[test]
+fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
+    const BRIDGE: &str = env!("CARGO_BIN_EXE_tessarq-bridge");
+    let (Some(anvil), Some(forge), Some(cast)) = (foundry("anvil"), foundry("forge"), foundry("cast")) else {
+        eprintln!("skipped: Foundry (anvil, forge, cast) not found");
+        return;
+    };
+    let pid = std::process::id() as u16;
+    // Ranges no other test here uses, below Windows' reserved dynamic ports.
+    let (p2p_base, rpc_base, anvil_port) = (7000 + (pid % 190) * 5, 8000 + (pid % 190) * 5, 6500 + pid % 400);
+    let dir = std::env::temp_dir().join(format!("tessarq-relayer-{pid}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let d = dir.to_str().unwrap().to_string();
+    let contracts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts");
+    let eth_rpc = format!("http://127.0.0.1:{anvil_port}");
+
+    // Anvil's well-known development keys: 0 deploys and deposits, 1-3 are the committee signers.
+    const DEV: [&str; 4] = [
+        "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
+        "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+        "5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
+        "7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6",
+    ];
+    let anvil_log = std::fs::File::create(dir.join("anvil.log")).unwrap();
+    let anvil_proc =
+        Command::new(&anvil).args(["--port", &anvil_port.to_string(), "--chain-id", "84532"]).stdout(anvil_log).stderr(Stdio::null()).spawn().unwrap();
+    let mut procs: Vec<Option<Child>> = (0..4).map(|_| None).collect();
+    procs.push(Some(anvil_proc));
+    cli(&["testnet", "--validators", "4", "--dir", &d, "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()], Path::new("."));
+    let mut net = Net { dir: dir.clone(), rpc_base, procs };
+    for i in 0..4 {
+        net.start(i);
+    }
+    let started = Instant::now();
+    while std::net::TcpStream::connect(("127.0.0.1", anvil_port)).is_err() {
+        assert!(started.elapsed() < Duration::from_secs(30), "anvil didn't start");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    // Signer addresses, from the relayer's own key import.
+    let import = |i: usize| -> String {
+        use std::io::Write;
+        let mut child = Command::new(BRIDGE)
+            .args(["eth-import", "--plaintext", "--out", &format!("{d}/eth{i}.json")])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(DEV[i].as_bytes()).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    let user_eth = import(0);
+    let signers: Vec<String> = (1..4).map(import).collect();
+
+    let pk0 = format!("0x{}", DEV[0]);
+    let create = |args: &[&str]| -> String {
+        let mut a = vec!["create", "--rpc-url", &eth_rpc, "--private-key", &pk0, "--broadcast"];
+        a.extend_from_slice(args);
+        let out = run_tool(&forge, &a, &contracts);
+        out.lines().find_map(|l| l.strip_prefix("Deployed to: ")).expect("forge create output").trim().to_string()
+    };
+    let usdc = create(&["test/TessarqVault.t.sol:MockUSDC"]);
+    let signer_list = format!("[{}]", signers.join(","));
+    let vault = create(&["src/TessarqVault.sol:TessarqVault", "--constructor-args", &usdc, &signer_list, "2", "1000000000000", "1000000000000"]);
+    let cast_call = |to: &str, sig: &str, args: &[&str]| -> String {
+        let mut a = vec!["call", "--rpc-url", &eth_rpc, to, sig];
+        a.extend_from_slice(args);
+        run_tool(&cast, &a, &dir).split_whitespace().next().unwrap_or_default().to_string()
+    };
+    let cast_send = |key: &str, to: &str, sig: &str, args: &[&str]| {
+        let pk = format!("0x{key}");
+        let mut a = vec!["send", "--rpc-url", &eth_rpc, "--private-key", &pk, to, sig];
+        a.extend_from_slice(args);
+        run_tool(&cast, &a, &dir);
+    };
+
+    // Tessarq at protocol 3, with the committee naming the vault and USDC listed.
+    net.wait("chain past height 2", 90, || net.height(0) >= 2);
+    for version in [2u64, 3] {
+        let at = net.height(0) + 25;
+        for i in 0..3 {
+            cli(
+                &[
+                    "signal-upgrade",
+                    "--rpc",
+                    &net.rpc(i),
+                    "--key",
+                    &format!("{d}/node{i}/key.json"),
+                    "--version",
+                    &version.to_string(),
+                    "--height",
+                    &at.to_string(),
+                ],
+                &dir,
+            );
+        }
+        net.wait(&format!("protocol {version} active"), 120, || net.get(0, "status").unwrap()["protocol_version"] == version);
+    }
+    let rpc = net.rpc(0);
+    let key = |name: &str| cli(&["keygen", "--out", &format!("{d}/{name}.json")], &dir).trim().to_string();
+    let (m0, m1, m2, alice) = (key("m0"), key("m1"), key("m2"), key("alice"));
+    let tsrq = |who: &str| net.get(0, &format!("account/{who}")).and_then(|a| a["balance"].as_u64()).unwrap_or(0);
+    for who in [&m0, &m1, &m2, &alice] {
+        cli(&["transfer", "--rpc", &rpc, "--key", &format!("{d}/faucet.json"), "--to", who, "--amount", "1000000000"], &dir);
+        net.wait("account funded", 30, || tsrq(who) > 0);
+    }
+    let vote = |name: &str, proposal: Value| {
+        let file = format!("{d}/{name}.json");
+        std::fs::write(&file, proposal.to_string()).unwrap();
+        for i in 0..3 {
+            cli(&["vote-bridge", "--rpc", &net.rpc(i), "--key", &format!("{d}/node{i}/key.json"), "--proposal", &file], &dir);
+        }
+    };
+    let public_key = |name: &str| -> Value {
+        serde_json::from_str::<Value>(&std::fs::read_to_string(dir.join(format!("{name}.json"))).unwrap()).unwrap()["public_key"].clone()
+    };
+    vote(
+        "committee",
+        serde_json::json!({ "nonce": 0, "action": { "type": "set_committee", "committee": {
+            "members": [public_key("m0"), public_key("m1"), public_key("m2")],
+            "eth_signers": signers, "threshold": 2, "eth_chain_id": 84532, "vault": vault } } }),
+    );
+    net.wait("committee named", 30, || net.get(0, "bridge").is_some_and(|b| b["threshold"] == 2));
+    vote(
+        "listing",
+        serde_json::json!({ "nonce": 0, "action": { "type": "list_asset", "symbol": "USDC", "decimals": 6,
+            "origin_token": usdc, "supply_cap": 1_000_000_000_000u64, "daily_limit": 1_000_000_000u64 } }),
+    );
+    net.wait("USDC listed", 30, || net.get(0, "assets").is_some_and(|a| a.as_array().is_some_and(|a| a.len() == 1)));
+    let asset = net.get(0, "assets").unwrap()[0]["id"].as_str().unwrap().to_string();
+
+    // One relayer per member, each against its own validator's RPC.
+    for i in 0..3 {
+        let config = serde_json::json!({
+            "tessarq_key_file": format!("m{i}.json"), "eth_key_file": format!("eth{}.json", i + 1),
+            "rpc": net.rpc(i), "eth_rpc": eth_rpc, "vault": vault, "from_block": 0, "eth_head": "latest",
+            "poll_secs": 1, "state_file": format!("relayer{i}-state.json"),
+        });
+        std::fs::write(dir.join(format!("relayer{i}.json")), config.to_string()).unwrap();
+        let log = std::fs::File::create(dir.join(format!("relayer{i}.log"))).unwrap();
+        let child = Command::new(BRIDGE)
+            .args(["run", "--config", dir.join(format!("relayer{i}.json")).to_str().unwrap()])
+            .stdout(Stdio::null())
+            .stderr(log)
+            .spawn()
+            .unwrap();
+        net.procs.push(Some(child));
+    }
+
+    // Deposit on the EVM side: minted on Tessarq by the relayers.
+    cast_send(DEV[0], &usdc, "mint(address,uint256)", &[&user_eth, "10000000"]);
+    cast_send(DEV[0], &usdc, "approve(address,uint256)", &[&vault, "10000000"]);
+    cast_send(DEV[0], &vault, "deposit(uint256,bytes32)", &["5000000", &format!("0x{alice}")]);
+    let balance = |who: &str| net.get(0, &format!("asset/{asset}/balance/{who}")).and_then(|b| b["amount"].as_u64()).unwrap_or(0);
+    net.wait("deposit minted on Tessarq", 60, || balance(&alice) == 5_000_000);
+    assert_eq!(net.get(0, &format!("deposit/{asset}/0")).unwrap()["amount"], 5_000_000);
+
+    // Withdrawal on Tessarq: released on the EVM side by the relayers.
+    let recipient = format!("0x{}", "77".repeat(20));
+    cli(&["withdraw", "--rpc", &rpc, "--key", &format!("{d}/alice.json"), "--asset", &asset, "--amount", "2000000", "--eth-recipient", &recipient], &dir);
+    net.wait("withdrawal released on the EVM side", 60, || cast_call(&usdc, "balanceOf(address)(uint256)", &[&recipient]) == "2000000");
+    assert_eq!(cast_call(&vault, "released(uint64)(bool)", &["0"]), "true");
+    assert_eq!(cast_call(&usdc, "balanceOf(address)(uint256)", &[&vault]), "3000000");
+    assert_eq!(net.get(0, &format!("asset/{asset}")).unwrap()["supply"], 3_000_000);
+    for i in 0..3 {
+        assert!(!std::fs::read_to_string(dir.join(format!("relayer{i}.log"))).unwrap().contains("ALARM"));
+    }
+
+    // Two signers release withdrawal 5, which Tessarq never recorded: the relayers pause both sides.
+    let thief = format!("0x{}", "66".repeat(20));
+    for s in [DEV[1], DEV[2]] {
+        cast_send(s, &vault, "approveWithdrawal(uint64,address,uint256)", &["5", &thief, "1000000"]);
+    }
+    net.wait("vault paused by a relayer", 60, || cast_call(&vault, "paused()(bool)", &[]) == "true");
+    net.wait("asset paused on Tessarq", 60, || net.get(0, &format!("asset/{asset}")).is_some_and(|a| a["paused"] == true));
+    assert!(std::fs::read_to_string(dir.join("relayer0.log")).unwrap().contains("BRIDGE ALARM"));
+
+    drop(net);
+    let _ = std::fs::remove_dir_all(&dir);
+}

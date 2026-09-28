@@ -13,6 +13,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # anvil, forge and cast for the bridge relayer's end-to-end test (skipped where absent).
+      - uses: foundry-rs/foundry-toolchain@v1
+        if: matrix.os == 'ubuntu-latest'
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -32,6 +37,7 @@ jobs:
             target/release/tessarq
             target/release/tessarq-agent
             target/release/tessarq-faucet
+            target/release/tessarq-bridge
           if-no-files-found: error
   contracts:
     runs-on: ubuntu-latest

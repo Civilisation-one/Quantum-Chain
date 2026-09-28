@@ -48,6 +48,7 @@ install_on() {
     gcloud compute scp --zone="$ZONE" --recurse --quiet deploy "$host":~/tessarq/
     gcloud compute scp --zone="$ZONE" --quiet target/release/tessarq "$host":~/tessarq/target/release/
     [[ "$with_faucet" == yes ]] && gcloud compute scp --zone="$ZONE" --quiet target/release/tessarq-faucet "$host":~/tessarq/target/release/
+    [[ -x target/release/tessarq-bridge ]] && gcloud compute scp --zone="$ZONE" --quiet target/release/tessarq-bridge "$host":~/tessarq/target/release/
   fi
   # Copies land in ~/tessarq on other VMs; on this one, use the build directory itself.
   local dir='~/tessarq'
@@ -56,6 +57,10 @@ install_on() {
   wait_past "$host" "$before"
   if [[ "$with_faucet" == yes ]] && on "$host" 'systemctl is-enabled --quiet tessarq-faucet'; then
     on "$host" "sudo $dir/deploy/faucet/install-faucet.sh $dir/target/release/tessarq-faucet && sudo systemctl restart tessarq-faucet"
+  fi
+  # Bridge relayers (committee members) run on any VM; upgrade the ones that are set up.
+  if on "$host" 'systemctl is-enabled --quiet tessarq-bridge'; then
+    on "$host" "sudo $dir/deploy/bridge/install-bridge.sh $dir/target/release/tessarq-bridge && sudo systemctl restart tessarq-bridge"
   fi
 }
 

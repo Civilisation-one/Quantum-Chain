@@ -31,7 +31,7 @@ file "$bin/tessarq" | grep -q 'static' || { echo "the build is not statically li
 out=$(mktemp -d)
 pkg=$out/tessarq-linux-x86_64
 mkdir -p "$pkg"
-cp "$bin/tessarq" "$bin/tessarq-agent" "$bin/tessarq-faucet" LICENSE "$pkg/"
+cp "$bin/tessarq" "$bin/tessarq-agent" "$bin/tessarq-faucet" "$bin/tessarq-bridge" LICENSE "$pkg/"
 echo "$version" > "$pkg/VERSION"
 echo "$version" > "$out/VERSION"
 tar -C "$out" -czf "$out/tessarq-linux-x86_64.tar.gz" tessarq-linux-x86_64

@@ -18,6 +18,10 @@ path = "src/bin/tessarq-agent.rs"
 name = "tessarq-faucet"
 path = "src/bin/tessarq-faucet.rs"
 
+[[bin]]
+name = "tessarq-bridge"
+path = "src/bin/tessarq-bridge.rs"
+
 [dependencies]
 tessarq-core = { path = "../tessarq-core" }
 borsh.workspace = true
@@ -33,3 +37,5 @@ tracing-subscriber.workspace = true
 argon2.workspace = true
 chacha20poly1305.workspace = true
 getrandom.workspace = true
+k256.workspace = true
+sha3.workspace = true

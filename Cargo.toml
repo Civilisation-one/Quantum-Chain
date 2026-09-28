@@ -25,6 +25,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 argon2 = "0.5"
 chacha20poly1305 = "0.10"
+k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 
 # ML-DSA is slow unoptimised; keep dependency code fast in debug/test builds.
 [profile.dev.package."*"]

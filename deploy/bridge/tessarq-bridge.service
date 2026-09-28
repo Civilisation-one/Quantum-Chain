@@ -1,0 +1,43 @@
+# systemd unit for the Tessarq bridge relayer (one committee member). Installed by
+# deploy/bridge/install-bridge.sh as /etc/systemd/system/tessarq-bridge.service.
+[Unit]
+Description=Tessarq bridge relayer (one committee member)
+Documentation=https://github.com/Civilisation-one/Quantum-Chain/tree/main/deploy/bridge
+After=network-online.target tessarq.service
+Wants=network-online.target
+
+[Service]
+User=tessarq-bridge
+Group=tessarq-bridge
+ExecStart=/opt/tessarq/bin/tessarq-bridge run --config /etc/tessarq-bridge/bridge.json
+Environment=RUST_LOG=info
+Restart=on-failure
+RestartSec=10
+# Scan progress and pending deposits (/var/lib/tessarq-bridge), created and owned by the service user.
+StateDirectory=tessarq-bridge
+StateDirectoryMode=0700
+
+# Hardening: the relayer reads its config and keys, writes its progress file, and talks HTTP(S).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

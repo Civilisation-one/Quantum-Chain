@@ -67,6 +67,15 @@ invariants in `contracts/test/TessarqVault.t.sol`; deploy with `script/DeployVau
    confirmations need no off-chain signature gathering between members, and every confirmation is
    on the public record.)*
 
+**Relayer (built 2026-09-28):** `tessarq-bridge` (`crates/tessarq-node/src/bin/tessarq-bridge.rs`,
+Ethereum client in `src/eth.rs`, deploy kit in `deploy/bridge/`). Each member runs one with both
+keys. It confirms deposits once their Base block is finalized, approves withdrawals exactly as
+Tessarq recorded them (simulating each approval first), and watches both chains. A vault release
+with no matching Tessarq withdrawal, a minted deposit that differs from the vault's event, or a
+vault holding less than the Tessarq supply (seen twice) makes it pause the vault and the asset
+and stop. It is tested end to end against anvil running the real vault
+(`e2e_testnet::bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release`).
+
 **Withdrawals (Tessarq → Base).**
 1. `Withdraw { asset, amount, eth_recipient }` burns the asset on Tessarq and records a
    withdrawal with a sequential id (`GET /withdrawals/{asset}`).
@@ -205,16 +214,16 @@ Ordinary Ethereum wallets can't sign ML-DSA transactions, so users need a Tessar
 
 ## Build order and effort
 
-| Step | Protocol | What | Estimate |
-|---|---|---|---|
-| 1 | v3 | Multi-asset ledger, asset registry, `TransferAsset` | 3–4 days |
-| 2 | v3 | Bridge mint and burn on Tessarq, committee, caps, pause | 4–5 days |
-| 3 | — | `TessarqVault.sol` (Foundry, with fuzz and invariant tests) | 3–4 days |
-| 4 | — | `tessarq-bridge` relayer daemon for committee members | 4–5 days |
-| 5 | v4 | AMM pools, swaps, LP shares, TWAP | 5–6 days |
-| 6 | v4 | Protocol-owned liquidity (`SeedLiquidity`) | 2 days |
-| 7 | — | Web wallet (WASM ML-DSA) and explorer pages for pools | 8–10 days |
-| 8 | — | Testnet: Sepolia vault, test USDC, a live TSRQ/USDC pool on Testnet-0 | 2–3 days |
+| Step | Protocol | What | Estimate | Status |
+|---|---|---|---|---|
+| 1 | v3 | Multi-asset ledger, asset registry, `TransferAsset` | 3–4 days | ✅ built |
+| 2 | v3 | Bridge mint and burn on Tessarq, committee, caps, pause | 4–5 days | ✅ built |
+| 3 | — | `TessarqVault.sol` (Foundry, with fuzz and invariant tests) | 3–4 days | ✅ built |
+| 4 | — | `tessarq-bridge` relayer daemon for committee members | 4–5 days | ✅ built |
+| 5 | v4 | AMM pools, swaps, LP shares (one clearing price per block) | 5–6 days | ✅ built |
+| 6 | v4 | Protocol-owned liquidity (`SeedPool`) | 2 days | ✅ built |
+| 7 | — | Web wallet (WASM ML-DSA) and explorer pages for pools | 8–10 days | |
+| 8 | — | Testnet: Base Sepolia vault, test USDC, a live TSRQ/USDC pool on Testnet-0 | 2–3 days | |
 
 About **6–7 weeks of building**, in sequence, each step with adversarial tests and an upgrade on
 Testnet-0. **The audit scope grows** by the vault contract, the bridge and the AMM; add them to the
