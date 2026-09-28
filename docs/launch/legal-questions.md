@@ -53,3 +53,14 @@ advice.** It lists the questions; counsel provides the answers, which depend on 
 
 ### Timing
 13. What must be settled **before** genesis, given that the genesis allocation is permanent once the chain launches?
+
+## Added 2026-09-27: native exchange and bridge
+
+The owner chose a native exchange on Tessarq ([design](../design/native-exchange.md)): an AMM built
+into the protocol, trading TSRQ against USDC bridged in from Ethereum by a 3-of-5 committee that
+custodies the USDC in a vault contract, and seeded from the protocol's liquidity bucket.
+
+- Does operating (or having developed) the bridge committee make the entity or the members a custodian or money transmitter? Does it matter that the members are named individuals?
+- Is an automated market maker built into the chain's protocol treated as operating an exchange, and by whom (the developers, the validators, the liquidity committee)?
+- The liquidity committee sets the first price by seeding TSRQ from the protocol's bucket against USDC it deposits. Is that an offer or sale of TSRQ?
+- Are there restrictions on bridging USDC specifically (issuer terms, sanctions screening obligations for deposits and withdrawals)?

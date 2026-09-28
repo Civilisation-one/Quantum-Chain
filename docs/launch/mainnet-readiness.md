@@ -48,7 +48,7 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 
 | # | Item | Status | Who | Notes |
 |---|---|---|---|---|
-| B1 | **Fee market** | ✗ | O (decide), C (build) | `min_fee` is 10 base units (10⁻⁸ TSRQ) for a ≥ 5 KB transaction. That makes fee income, the 30/13/57 split and the burn effectively zero, and spam nearly free. Needs a size-based fee (per KB) at a level that's cheap for users but not dust |
+| B1 | **Fee market** | ◐ | O (decide), C (build) | `min_fee` is 10 base units (10⁻⁸ TSRQ) for a ≥ 5 KB transaction. That makes fee income, the 30/13/57 split and the burn effectively zero, and spam nearly free. Needs a size-based fee (per KB) at a level that's cheap for users but not dust |
 | B2 | **DePIN burn-and-release** (service payments) | ✗ | C | The main demand sink in TOKENOMICS.md. Needs the job/request model (Developer 8 tasks 8.15–8.17) |
 | B3 | At least one paying DePIN service at launch | ✗ | O | Even a small one: real payments, real burns, real operator rewards |
 | B4 | Physical DePIN nodes outside the dev environment | ✗ | O | T6 software is done |
@@ -88,10 +88,10 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 
 | Item | Decision | Still needed |
 |---|---|---|
-| B1 Fee model | **Size-based**: fee = per-KB price × transaction size, price adjustable only inside hard bounds | Starting price (proposed 0.001 TSRQ/KB, ≈ 0.005 TSRQ per transfer) |
+| B1 Fee model | **Size-based**, built as protocol version 2: fee = per-KB price × transaction size, price adjustable only inside hard bounds | Starting price (proposed 0.001 TSRQ/KB, ≈ 0.005 TSRQ per transfer) |
 | B5 Validator income | **Emissions from the rewards pool** to signing validators, tapering as their fee share grows | Year-1 size (proposed ~2% of the pool) and taper |
 | D1 Recipients | **Shrink the developer seats** to match the real team; reopens TOKENOMICS.md | Number of seats, what happens to the freed share, final addresses |
-| C1–C2 Market | Open: owner asked whether Tessarq can run its own market | See the answer in the session; decide between a self-seeded pool and a native DEX |
+| C1–C2 Market | **A native exchange on Tessarq** (option 2): an AMM built into the chain, TSRQ against assets bridged in | Design in [native-exchange.md](../design/native-exchange.md) |
 
 ## Recommended order
 
