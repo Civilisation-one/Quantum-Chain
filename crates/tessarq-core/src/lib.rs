@@ -7,6 +7,7 @@
 pub mod amm;
 pub mod bridge;
 pub mod chain;
+pub mod clearing;
 pub mod consensus;
 pub mod crypto;
 pub mod economics;
