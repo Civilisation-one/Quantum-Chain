@@ -32,6 +32,8 @@ four parts, each a protocol change shipped through the upgrade mechanism:
 
 ## 1. Multi-asset ledger (protocol version 3)
 
+Detailed transaction reference: [`RegisterAsset`](../protocol-v3-register-asset.md).
+
 - An **asset registry** in state: a domain-separated SHA3-256 ID derived from origin chain and
   origin contract, with symbol, decimals, outstanding Tessarq supply and a **supply cap**.
 - Balances of non-native assets live in their own sparse-Merkle leaves `(address, asset) →
