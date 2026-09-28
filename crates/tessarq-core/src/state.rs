@@ -835,7 +835,166 @@ impl State {
                 Ok(())
             }
             TxPayload::SignalUpgrade { plan } => self.signal_upgrade(sender, *plan, height),
+            TxPayload::TransferAsset { asset, to, amount } => self.transfer_asset(sender, asset, *to, *amount),
+            TxPayload::RegisterAsset { asset, approvals } => self.register_asset(asset, approvals),
+            TxPayload::BridgeMint { deposit_id, asset, to, amount, approvals } => {
+                self.bridge_mint(deposit_id, asset, *to, *amount, approvals, height)
+            }
+            TxPayload::BridgeBurn { asset, amount, eth_recipient } => self.bridge_burn(sender, asset, *amount, eth_recipient, height),
         }
+    }
+
+    fn validate_asset_definition(asset: &AssetDefinition) -> Result<(), TxError> {
+        if asset.origin_chain_id == 0 || asset.origin_contract.0.len() != 20 {
+            return Err(Rejected("asset origin must have a non-zero chain id and 20-byte contract"));
+        }
+        if asset.symbol.is_empty()
+            || asset.symbol.len() > 12
+            || !asset.symbol.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+        {
+            return Err(Rejected("asset symbol must be 1..=12 uppercase ASCII letters or digits"));
+        }
+        if asset.decimals > 18 || asset.supply_cap == 0 {
+            return Err(Rejected("asset decimals or supply cap invalid"));
+        }
+        Ok(())
+    }
+
+    fn verify_bridge_quorum(&self, context: &[u8], message: &[u8], approvals: &[BridgeApproval]) -> Result<(), TxError> {
+        let mut seen = BTreeSet::new();
+        let mut power = 0u64;
+        for approval in approvals {
+            if !seen.insert(approval.validator) {
+                return Err(Rejected("duplicate bridge approval"));
+            }
+            let validator = self.validators.get(&approval.validator).ok_or(Rejected("bridge approval from non-validator"))?;
+            if !crypto::verify(&validator.public_key, context, message, &approval.signature) {
+                return Err(Rejected("invalid bridge approval signature"));
+            }
+            power = power.checked_add(validator.power).ok_or(Rejected("bridge approval power overflow"))?;
+        }
+        if power < self.validators.quorum() {
+            return Err(Rejected("bridge approval quorum not reached"));
+        }
+        Ok(())
+    }
+
+    fn set_asset_balance(&mut self, owner: Address, asset: AssetId, amount: u64) {
+        let key = asset_balance_key(&owner, &asset);
+        if let Some(balance) = self.asset_balances.get_mut(&key) {
+            balance.amount = amount;
+        } else {
+            self.asset_balances.insert(key, AssetBalance { owner, asset, amount });
+        }
+    }
+
+    fn transfer_asset(&mut self, sender: Address, asset: &AssetId, to: Address, amount: u64) -> Result<(), TxError> {
+        self.require_protocol(3)?;
+        if amount == 0 {
+            return Err(Rejected("zero asset transfer"));
+        }
+        if !self.assets.contains_key(asset) {
+            return Err(Rejected("unknown asset"));
+        }
+        let from_balance = self.asset_balance(&sender, asset);
+        if from_balance < amount {
+            return Err(Rejected("insufficient asset balance"));
+        }
+        if to == sender {
+            return Ok(());
+        }
+        let to_balance = self.asset_balance(&to, asset);
+        let credited = to_balance.checked_add(amount).ok_or(Rejected("asset balance overflow"))?;
+        self.set_asset_balance(sender, *asset, from_balance - amount);
+        self.set_asset_balance(to, *asset, credited);
+        Ok(())
+    }
+
+    fn register_asset(&mut self, asset: &AssetDefinition, approvals: &[BridgeApproval]) -> Result<(), TxError> {
+        self.require_protocol(3)?;
+        Self::validate_asset_definition(asset)?;
+        let id = asset.id();
+        if self.assets.contains_key(&id) {
+            return Err(Rejected("asset already registered"));
+        }
+        let message = borsh::to_vec(&(&self.chain_id, asset)).unwrap();
+        self.verify_bridge_quorum(ctx::BRIDGE_ASSET, &message, approvals)?;
+        self.assets.insert(id, AssetRecord { id, definition: asset.clone(), supply: 0 });
+        Ok(())
+    }
+
+    fn bridge_mint(
+        &mut self,
+        deposit_id: &Hash32,
+        asset: &AssetId,
+        to: Address,
+        amount: u64,
+        approvals: &[BridgeApproval],
+        height: u64,
+    ) -> Result<(), TxError> {
+        self.require_protocol(3)?;
+        if *deposit_id == Hash32::ZERO || amount == 0 {
+            return Err(Rejected("invalid bridge deposit"));
+        }
+        if self.bridge_deposits.contains_key(deposit_id) {
+            return Err(Rejected("bridge deposit already minted"));
+        }
+        let current_supply = self.assets.get(asset).ok_or(Rejected("unknown asset"))?.supply;
+        let new_supply = current_supply.checked_add(amount).ok_or(Rejected("asset supply overflow"))?;
+        if new_supply > self.assets.get(asset).unwrap().definition.supply_cap {
+            return Err(Rejected("asset supply cap exceeded"));
+        }
+        let current_balance = self.asset_balance(&to, asset);
+        let new_balance = current_balance.checked_add(amount).ok_or(Rejected("asset balance overflow"))?;
+        let message = borsh::to_vec(&(&self.chain_id, deposit_id, asset, &to, amount)).unwrap();
+        self.verify_bridge_quorum(ctx::BRIDGE_MINT, &message, approvals)?;
+
+        self.assets.get_mut(asset).unwrap().supply = new_supply;
+        self.set_asset_balance(to, *asset, new_balance);
+        self.bridge_deposits.insert(*deposit_id, BridgeDepositRecord { deposit_id: *deposit_id, asset: *asset, to, amount, height });
+        Ok(())
+    }
+
+    fn bridge_burn(&mut self, sender: Address, asset: &AssetId, amount: u64, eth_recipient: &Bytes, height: u64) -> Result<(), TxError> {
+        self.require_protocol(3)?;
+        if amount == 0 || eth_recipient.0.len() != 20 {
+            return Err(Rejected("bridge withdrawal needs non-zero amount and 20-byte recipient"));
+        }
+        let current_supply = self.assets.get(asset).ok_or(Rejected("unknown asset"))?.supply;
+        if current_supply < amount {
+            return Err(Rejected("asset supply underflow"));
+        }
+        let current_balance = self.asset_balance(&sender, asset);
+        if current_balance < amount {
+            return Err(Rejected("insufficient asset balance"));
+        }
+        let withdrawal_id = self.next_bridge_withdrawal_id;
+        let next_id = withdrawal_id.checked_add(1).ok_or(Rejected("bridge withdrawal id overflow"))?;
+        let key = bridge_withdrawal_key(withdrawal_id);
+        if self.bridge_withdrawals.contains_key(&key) {
+            return Err(Rejected("bridge withdrawal id already used"));
+        }
+
+        self.assets.get_mut(asset).unwrap().supply = current_supply - amount;
+        self.set_asset_balance(sender, *asset, current_balance - amount);
+        self.bridge_withdrawals.insert(
+            key,
+            BridgeWithdrawalRecord { withdrawal_id, asset: *asset, from: sender, amount, eth_recipient: eth_recipient.clone(), height },
+        );
+        self.next_bridge_withdrawal_id = next_id;
+        Ok(())
+    }
+
+    pub fn audit_asset_supply(&self, asset: &AssetId) -> Result<(), String> {
+        let record = self.assets.get(asset).ok_or_else(|| "unknown asset".to_string())?;
+        let mut balances = 0u64;
+        for balance in self.asset_balances.values().filter(|b| b.asset == *asset) {
+            balances = balances.checked_add(balance.amount).ok_or_else(|| "asset balance sum overflow".to_string())?;
+        }
+        if balances != record.supply {
+            return Err(format!("asset supply mismatch: registry={}, balances={balances}", record.supply));
+        }
+        Ok(())
     }
 
     fn signal_upgrade(&mut self, sender: Address, plan: Option<UpgradePlan>, height: u64) -> Result<(), TxError> {
