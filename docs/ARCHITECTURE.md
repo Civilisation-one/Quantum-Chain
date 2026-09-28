@@ -52,7 +52,7 @@ The upstream ThinLine and HMCP repositories were not reachable when this was wri
 | `RecordExperiment` | any | Anchors ThinLine commitments; the claimed label must be `preliminary` or weaker |
 | `SignalUpgrade` | validators | Supports scheduling a protocol upgrade `{version, activation_height}`, or cancelling the scheduled one; takes effect at >2/3 power (§4.1) |
 
-Fees are collected during the block and split when it finishes (`State::finish_block`): 30% platform, 13% developers, and a variable 57% of which `57% × H²` is burned until the 850M floor, the rest going to the validators that signed the parent block's certificate (3% of it to the insurance fund). See [TOKENOMICS.md](TOKENOMICS.md). Execution is atomic per transaction: every handler validates everything before its first mutation, and a test asserts that a failed transaction leaves the state unchanged.
+Fees are collected during the block and split when it finishes (`State::finish_block`): 21% platform, 13% developers, and a variable 66% of which `66% × H²` is burned (30/13/57 before protocol 3) until the 850M floor, the rest going to the validators that signed the parent block's certificate (3% of it to the insurance fund). See [TOKENOMICS.md](TOKENOMICS.md). Execution is atomic per transaction: every handler validates everything before its first mutation, and a test asserts that a failed transaction leaves the state unchanged.
 
 ## 4. Consensus
 

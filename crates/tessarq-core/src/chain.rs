@@ -21,7 +21,8 @@ pub const MAX_PENDING_PER_SENDER: usize = 64;
 /// new version's rules; the chain switches only when a validator quorum schedules the upgrade.
 ///
 /// Version 2: size-based minimum fee (`economics::min_fee`).
-/// Version 3: bridged assets and the committee bridge (`crate::bridge`).
+/// Version 3: bridged assets and the committee bridge (`crate::bridge`), and the fee split
+/// 21/13/66 (`economics::PLATFORM_FEE_BPS_V3`).
 pub const PROTOCOL_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]

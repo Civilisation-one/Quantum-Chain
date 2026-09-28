@@ -463,6 +463,16 @@ impl State {
         if let Some(u) = self.scheduled_upgrade.filter(|u| height >= u.activation_height) {
             self.protocol_version = u.version;
             self.scheduled_upgrade = None;
+            self.migrate_to(u.version);
+        }
+    }
+
+    /// One-time state changes a protocol version makes when it activates, at the same height on
+    /// every replica.
+    fn migrate_to(&mut self, version: u32) {
+        if version == 3 {
+            // TOKENOMICS.md fee split 21/13/66 (was 30/13/57).
+            self.params.economics.platform_fee_bps = economics::PLATFORM_FEE_BPS_V3;
         }
     }
 

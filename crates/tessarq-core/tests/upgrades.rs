@@ -134,6 +134,33 @@ fn version_2_prices_fees_by_transaction_size() {
     assert_eq!(pay(2, 0).sign_with_min_fee(&user_key(0), s.params.min_fee, 1).tx.fee, 10, "version 1 keeps the flat minimum");
 }
 
+#[test]
+fn version_3_moves_the_fee_split_to_21_13_66_at_activation() {
+    use tessarq_core::economics::{self, UNIT};
+    // A chain whose genesis still has the earlier 30% platform share (as Testnet-0 does).
+    let mut g = genesis_with_lead(4, 2);
+    g.params.economics.platform_fee_bps = 3000;
+    let mut s = State::from_genesis(&g).unwrap();
+    // Scheduling by validator signals is covered above; here the upgrade is simply scheduled.
+    s.protocol_version = 2;
+    s.scheduled_upgrade = plan(3, 5);
+
+    let platform = s.params.economics.platform;
+    let pay = |s: &mut State, h: u64| {
+        let before = s.account(&platform).balance;
+        s.collected_fees = 1_000 * UNIT;
+        s.finish_block(h, T, validator_key(0).address(), None);
+        s.account(&platform).balance - before
+    };
+    s.begin_block(4);
+    assert_eq!(s.params.economics.platform_fee_bps, 3000, "unchanged before the activation height");
+    assert_eq!(pay(&mut s, 4), 300 * UNIT, "30% before");
+    s.begin_block(5);
+    assert_eq!((s.protocol_version, s.params.economics.platform_fee_bps), (3, economics::PLATFORM_FEE_BPS_V3));
+    assert_eq!(pay(&mut s, 5), 210 * UNIT, "21% from the activation height on");
+    assert_eq!(s.state_root(), s.state_root_from_scratch());
+}
+
 fn certify(block: Block) -> FinalizedBlock {
     let hash = block.hash();
     let precommits = (0..3).map(|i| Vote::new(&validator_key(i), CHAIN_ID, VoteKind::Precommit, block.header.height, 0, Some(hash))).collect();

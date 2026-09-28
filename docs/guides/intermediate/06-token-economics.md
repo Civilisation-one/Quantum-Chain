@@ -12,7 +12,7 @@ This guide explains the reasoning behind the TSRQ token design. Read it with one
 | Supply | ✅ **1,000,000,000 TSRQ**, fixed at genesis, never minted (genesis must allocate exactly this) | — |
 | Units | ✅ 9 decimals: 1 TSRQ = 10⁹ base units. CLI amounts and fees are in base units. | — |
 | Allocation and vesting | ✅ The table below; developer and platform vesting is enforced on spending | — |
-| Fees | ✅ Split at the end of each block: 30% platform, 13% developers, 57% burn/validator pool | Size-based fee market (open) |
+| Fees | ✅ Size-based (protocol 2), split at the end of each block: 21% platform, 13% developers, 66% burn/validator pool (protocol 3; 30/13/57 before) | Governance-adjustable fee price |
 | Floor | ✅ Burning stops at **850,000,000 TSRQ** | — |
 | DePIN rewards | ✅ Paid from the **genesis rewards pool** on acceptance | Burn-and-release for service payments; validator emissions |
 | Staking and slashing | None; the validator set is fixed in genesis | Bonded stake, 7% maximum slash dripped over 23 hours |
@@ -40,9 +40,9 @@ Where the 1B goes:
 Every transaction fee is split when its block is finalised:
 
 ```
-fee ─┬─ 30% ─► platform maintenance
+fee ─┬─ 21% ─► platform maintenance
      ├─ 13% ─► 13 developer accounts (1% each)
-     └─ 57% ─► variable pool ─┬─ burned      = 57% × H²
+     └─ 66% ─► variable pool ─┬─ burned      = 66% × H²
                               └─ validators  = the rest
 ```
 
@@ -57,17 +57,17 @@ Because `H` is squared, burning is **fast at first and then tails off**:
 
 | Burned so far | Burn share of each fee | Validator share of each fee |
 |---|---|---|
-| 0 | 57.0% | 0% |
-| 37.5M | 32.1% | 24.9% |
-| 75M | 14.3% | 42.7% |
-| 150M (floor) | 0% | 57% |
+| 0 | 66.0% | 0% |
+| 37.5M | 37.1% | 28.9% |
+| 75M | 16.5% | 49.5% |
+| 150M (floor) | 0% | 66% |
 
 Early on, validators earn little from fees. The rewards pool's emissions support them until the
 burn fades.
 
 Here's the arithmetic for a 100-unit fee when 75M has been burned: supply = 925M, H = 75/150 = 0.5,
-H² = 0.25. The platform gets 30, developers 13 (1 each), burned = 57 × 0.25 = 14.25, and
-validators get 42.75. In the real implementation all maths is integer, and rounding remainders go
+H² = 0.25. The platform gets 21, developers 13 (1 each), burned = 66 × 0.25 = 16.5, and
+validators get 49.5. In the real implementation all maths is integer, and rounding remainders go
 to validators.
 
 ## DePIN burn-and-release

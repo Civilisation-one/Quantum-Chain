@@ -19,6 +19,10 @@ pub const SUPPLY_FLOOR: u64 = 850_000_000 * UNIT;
 pub const DEVELOPER_COUNT: usize = 13;
 pub const YEAR_MS: u64 = 365 * 24 * 60 * 60 * 1000;
 pub const BPS: u64 = 10_000;
+/// Platform share of fees from protocol version 3 (21%; TOKENOMICS.md, decided 2026-09-28).
+/// With the developers' 13%, the variable pool (burn and validators) is 66%. Chains whose genesis
+/// set the earlier 30% switch at the v3 activation height (`State::begin_block`).
+pub const PLATFORM_FEE_BPS_V3: u64 = 2100;
 /// From protocol version 2, fees scale with size: base units per KiB of the signed transaction
 /// (0.001 TSRQ; a ~5.3 KB transfer pays ~0.0052 TSRQ). Post-quantum signatures make every
 /// transaction at least 5 KB, so a flat dust minimum would make fee income, the burn and spam
@@ -88,7 +92,7 @@ impl Vesting {
 pub struct Economics {
     pub platform: Address,
     pub developers: Vec<Address>,
-    /// Share of each block's fees to the platform account (3000 = 30%).
+    /// Share of each block's fees to the platform account (2100 = 21%).
     pub platform_fee_bps: u64,
     /// Share to the developers, split equally (1300 = 13%, 1% each).
     pub developer_fee_bps: u64,
@@ -103,7 +107,7 @@ impl Default for Economics {
         Economics {
             platform: protocol_address("placeholder/platform"),
             developers: (1..=DEVELOPER_COUNT).map(|i| protocol_address(&format!("placeholder/developer-{i:02}"))).collect(),
-            platform_fee_bps: 3000,
+            platform_fee_bps: PLATFORM_FEE_BPS_V3,
             developer_fee_bps: 1300,
             insurance_bps: 300,
             supply_floor: SUPPLY_FLOOR,
@@ -208,23 +212,32 @@ mod tests {
         assert_eq!(a.iter().map(|x| x.balance).sum::<u64>(), TOTAL_SUPPLY);
     }
 
-    #[test]
-    fn fee_split_reproduces_the_tokenomics_table() {
-        let e = Economics::default();
+    /// (burned so far in M TSRQ, burn %, validator % of each fee before insurance) for a platform
+    /// share, as in TOKENOMICS.md.
+    fn check_table(platform_bps: u64, rows: &[(f64, f64, f64)]) {
+        let e = Economics { platform_fee_bps: platform_bps, ..Economics::default() };
         let fees = 1_000_000 * UNIT; // large enough that rounding is negligible
-                                     // (burned so far in M TSRQ, burn %, validator % of each fee before insurance), TOKENOMICS.md.
-        for (burned_m, burn_pct, validator_pct) in
-            [(0.0, 57.0, 0.0), (37.5, 32.1, 24.9), (75.0, 14.3, 42.7), (112.5, 3.6, 53.4), (135.0, 0.57, 56.4), (150.0, 0.0, 57.0)]
-        {
+        for &(burned_m, burn_pct, validator_pct) in rows {
             let supply = TOTAL_SUPPLY - (burned_m * 1e6) as u64 * UNIT;
             let s = split_fees(fees, supply, &e);
             let pct = |x: u64| x as f64 * 100.0 / fees as f64;
             assert!((pct(s.burned) - burn_pct).abs() < 0.06, "burned {burned_m}M: {:.2}%", pct(s.burned));
             assert!((pct(s.validators + s.insurance) - validator_pct).abs() < 0.06, "burned {burned_m}M: validators {:.2}%", pct(s.validators + s.insurance));
-            assert_eq!(pct(s.platform), 30.0);
+            assert_eq!(pct(s.platform), platform_bps as f64 / 100.0);
             assert_eq!(pct(s.per_developer * 13), 13.0);
             assert_eq!(s.platform + s.per_developer * 13 + s.burned + s.insurance + s.validators, fees, "parts sum to the fees");
         }
+    }
+
+    #[test]
+    fn fee_split_reproduces_the_tokenomics_table() {
+        assert_eq!(Economics::default().platform_fee_bps, 2100);
+        check_table(2100, &[(0.0, 66.0, 0.0), (37.5, 37.1, 28.9), (75.0, 16.5, 49.5), (112.5, 4.1, 61.9), (135.0, 0.66, 65.3), (150.0, 0.0, 66.0)]);
+    }
+
+    #[test]
+    fn fee_split_before_protocol_3_used_30_percent() {
+        check_table(3000, &[(0.0, 57.0, 0.0), (37.5, 32.1, 24.9), (75.0, 14.3, 42.7), (112.5, 3.6, 53.4), (135.0, 0.57, 56.4), (150.0, 0.0, 57.0)]);
     }
 
     #[test]

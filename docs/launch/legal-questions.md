@@ -20,7 +20,7 @@ advice.** It lists the questions; counsel provides the answers, which depend on 
   | Early DePIN and testnet operators (1-year vesting) | 5% |
   | Delegator insurance fund | 2% |
 
-- **Ongoing fee flows** (per block, enforced by the protocol): 30% to the platform account and 1% to each of 13 developer accounts. The remaining 57% is split between burning and the validators who signed the block, with 3% of validator income going to an insurance fund.
+- **Ongoing fee flows** (per block, enforced by the protocol): 21% to the platform account and 1% to each of 13 developer accounts. The remaining 66% is split between burning and the validators who signed the block, with 3% of validator income going to an insurance fund.
 - **DePIN rewards:** operators of physical devices earn TSRQ from the rewards pool when validators accept their evidence of work.
 - **The bridge:** wTSRQ is an ERC-20 on Ethereum (currently the Sepolia testnet only), minted 1:1 against TSRQ locked on Tessarq, by a committee.
 - **Validators:** the Mainnet Beta has 7–10 identified, independent organisations (permissioned). Staking by the public comes later.
@@ -31,7 +31,7 @@ advice.** It lists the questions; counsel provides the answers, which depend on 
 
 ### Token classification and distribution
 1. How is TSRQ likely to be classified in our target jurisdictions (securities, commodities, payment tokens, utility tokens)? What features drive that?
-2. Do the genesis allocations to developer and platform accounts, and their ongoing 30% + 13% fee shares, create securities-law or disclosure obligations?
+2. Do the genesis allocations to developer and platform accounts, and their ongoing 21% + 13% fee shares, create securities-law or disclosure obligations?
 3. Can TSRQ be distributed to DePIN operators as rewards, and to testnet participants from the 5% bucket, without registration? Are there conditions (KYC, geographic restrictions)?
 4. What changes if TSRQ or wTSRQ is later listed on an exchange or used in liquidity pools (the 10% liquidity bucket)?
 

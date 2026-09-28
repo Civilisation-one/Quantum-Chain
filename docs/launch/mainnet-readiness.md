@@ -52,7 +52,7 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 | B2 | **DePIN burn-and-release** (service payments) | ✗ | C | The main demand sink in TOKENOMICS.md. Needs the job/request model (Developer 8 tasks 8.15–8.17) |
 | B3 | At least one paying DePIN service at launch | ✗ | O | Even a small one: real payments, real burns, real operator rewards |
 | B4 | Physical DePIN nodes outside the dev environment | ✗ | O | T6 software is done |
-| B5 | **Validator income** | ✗ | O (decide), C (build) | At launch the quadratic burn takes **all** of the 57% variable share (H = 1), so validators earn nothing from fees. Independent operators need an emission schedule from the rewards pool, or paid PoA contracts |
+| B5 | **Validator income** | ✗ | O (decide), C (build) | At launch the quadratic burn takes **all** of the variable share (66% from protocol 3) (H = 1), so validators earn nothing from fees. Independent operators need an emission schedule from the rewards pool, or paid PoA contracts |
 
 ### C. People can get TSRQ and trade it
 

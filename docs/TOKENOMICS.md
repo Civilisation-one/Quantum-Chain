@@ -28,9 +28,11 @@ v0.1's mint-on-acceptance DePIN reward is removed. All rewards are paid from a *
 
 Reasoning: the largest share backs DePIN work, because burn-and-release needs a deep pool before recycling starts at the 850M floor. Insiders (developers and platform, 23%) vest over years, so fee income and not token dumping is what pays them. Bootstrap delegations let the network launch with a decentralised validator set before organic stake arrives.
 
-## Fee distribution (decided)
+## Fee distribution (decided; 21/13/66 from 2026-09-28)
 
-Every transaction fee is split when its block is finalised:
+Every transaction fee is split when its block is finalised. The split below takes effect with
+**protocol version 3**: new chains start with it, and chains whose genesis has the earlier
+30/13/57 switch at the v3 activation height (`State::begin_block`).
 
 | Share | Recipient |
 |---|---|
@@ -43,18 +45,21 @@ Every transaction fee is split when its block is finalised:
 With circulating supply `S`, `F = 850M`, and headroom `H = (S − F) / (1B − F)`:
 
 ```
-burned     = pool × 57%-share × H²     (clamped so S never drops below F)
+burned     = pool × 66%-share × H²     (clamped so S never drops below F)
 validators = pool − burned              (to the block's validators, pro rata by signed power)
 ```
 
 | Burned so far | Supply | Burn, % of each fee | Validators, % of each fee |
 |---|---|---|---|
-| 0 | 1.000B | 57.0% | 0% |
-| 37.5M | 962.5M | 32.1% | 24.9% |
-| 75M | 925M | 14.3% | 42.7% |
-| 112.5M | 887.5M | 3.6% | 53.4% |
-| 135M | 865M | 0.57% | 56.4% |
-| 150M | 850M | 0 (burning over) | 57% |
+| 0 | 1.000B | 66.0% | 0% |
+| 37.5M | 962.5M | 37.1% | 28.9% |
+| 75M | 925M | 16.5% | 49.5% |
+| 112.5M | 887.5M | 4.1% | 61.9% |
+| 135M | 865M | 0.66% | 65.3% |
+| 150M | 850M | 0 (burning over) | 66% |
+
+Before protocol version 3 the split was 30/13/57, with a 57% variable pool (57.0% burned at 1B
+supply, falling to 0 at the floor). Both tables are reproduced by `economics.rs` tests.
 
 The burn is fast early and slows sharply. Validators' share of fees rises as the burn fades, and genesis-pool emissions (below) support validators during the early high-burn period. All arithmetic is integer (`u128` intermediates), and rounding remainders go to validators, so every replica computes the same result.
 
