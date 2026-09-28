@@ -18,21 +18,52 @@ transfers, fees and DePIN nodes without spending anything.
 
 ## 1. Get the `tessarq` CLI
 
-You need the CLI to make an address and to send TSRQ. Prebuilt downloads are coming; for now,
-build it from source (you need about 2 GB of free RAM):
+You need the CLI to make an address and to send TSRQ. Download it from
+**https://rpc.34-27-178-146.sslip.io/downloads/**.
+
+### Linux
 
 ```sh
-curl https://sh.rustup.rs -sSf | sh -s -- -y && . ~/.cargo/env     # Rust, if you don't have it
-git clone https://github.com/Civilisation-one/Quantum-Chain tessarq && cd tessarq
+curl -fsSLO https://rpc.34-27-178-146.sslip.io/downloads/tessarq-linux-x86_64.tar.gz
+curl -fsSLO https://rpc.34-27-178-146.sslip.io/downloads/tessarq-linux-x86_64.tar.gz.sha256
+sha256sum -c tessarq-linux-x86_64.tar.gz.sha256        # must say: OK
+tar xzf tessarq-linux-x86_64.tar.gz
+sudo install tessarq-linux-x86_64/tessarq /usr/local/bin/
+tessarq --version
+Q=tessarq
+```
+
+The build is statically linked, so it runs on any 64-bit Intel/AMD Linux distribution. No `sudo`?
+Use `install -D tessarq-linux-x86_64/tessarq ~/.local/bin/tessarq` with `~/.local/bin` on your
+`PATH`.
+
+### Windows: use WSL
+
+Windows runs the Linux build inside WSL (Windows Subsystem for Linux), which is built into
+Windows 10 (version 2004 or later) and Windows 11.
+
+1. Open **PowerShell as Administrator** and run `wsl --install`. This installs WSL with Ubuntu.
+   Restart when it asks.
+2. Open **Ubuntu** from the Start menu. The first time, choose a Linux username and password.
+3. In the Ubuntu window, run the **Linux** commands above. The `sudo` password is the one you just
+   chose.
+
+Everything else in this guide then runs in that Ubuntu window. Your key files live in your Linux
+home folder; Windows Explorer can see it at `\\wsl$\Ubuntu\home\<your Linux username>`. **Keep
+key files inside WSL**: don't copy them into OneDrive, Dropbox or other synced folders.
+
+Already have WSL? Run `wsl --update` in PowerShell, then follow the Linux steps in your
+distribution.
+
+### macOS, or ARM Linux (e.g. Raspberry Pi)
+
+No prebuilt download yet: build from source with Rust (https://rustup.rs) in a copy of the source
+code:
+
+```sh
 cargo build --release -p tessarq-node --bin tessarq
 Q=target/release/tessarq
 ```
-
-On Windows, install Rust from https://rustup.rs, run the same `git clone` and `cargo build` in
-PowerShell, and use `$Q = "target\release\tessarq.exe"`, then call it as `& $Q …`.
-
-Use a build from 2026-09-27 or later: older builds can't talk to `https://` endpoints and fail with
-`error sending request`.
 
 ## 2. Check you're on the right chain
 
