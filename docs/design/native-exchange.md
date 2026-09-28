@@ -16,8 +16,14 @@ becomes consensus logic.
 A market needs a second asset to trade TSRQ against. Tessarq has only TSRQ, so the exchange has
 four parts, each a protocol change shipped through the upgrade mechanism:
 
+**Where the USDC lives (decided 2026-09-28): Base.** USDC exists only on chains its issuer, Circle,
+supports, so real USDC can't be created on Tessarq; it's held by our own vault contract on Base
+(an Ethereum rollup where Circle issues native USDC, and fees are cents rather than dollars), and
+Tessarq holds a 1:1 bridged representation. Base is EVM, so everything below that says "Ethereum"
+applies to it unchanged: the committee's `eth_chain_id` is 8453 (Base Sepolia: 84532).
+
 ```
- Ethereum                               Tessarq
+ Base                                   Tessarq
  ┌──────────────┐   deposits    ┌───────────────────────────┐
  │ TessarqVault │ ────────────▶ │ 1. Multi-asset ledger     │
  │ (locks USDC) │ ◀──────────── │ 2. Bridge mint / burn     │
@@ -40,15 +46,19 @@ four parts, each a protocol change shipped through the upgrade mechanism:
 - Invariant, checked every block: the Tessarq supply of each bridged asset equals what the vault
   holds for it (minted − burned), and never exceeds its cap.
 
-## 2. Bridge (protocol version 3, plus an Ethereum contract)
+## 2. Bridge (protocol version 3, plus our vault contract on Base)
 
 **Built (2026-09-28):** the Tessarq side, as protocol version 3 (`crate::bridge`,
-`state/assets.rs`), with tests in `tests/bridge.rs` and a multi-process test in `e2e_testnet`.
+`state/assets.rs`), with tests in `tests/bridge.rs` and a multi-process test in `e2e_testnet`; and
+the vault, `contracts/src/TessarqVault.sol` (no owner, no admin key, no upgrade path; tests and
+invariants in `contracts/test/TessarqVault.t.sol`; deploy with `script/DeployVault.s.sol`).
 
-**Deposits (Ethereum → Tessarq).**
-1. A user calls `TessarqVault.deposit(token, amount, tessarqAddress)` on Ethereum, which locks the
-   tokens and emits `Deposit(id, token, amount, tessarqAddress)`.
-2. Committee members each watch Ethereum and wait for **finality** (not just confirmations).
+**Deposits (Base → Tessarq).**
+1. A user calls `TessarqVault.deposit(amount, tessarqRecipient)` on Base, which locks the USDC
+   (refusing anything above the vault cap) and emits `Deposit(id, from, tessarqRecipient, amount)`
+   with a sequential id.
+2. Committee members each watch Base and wait for **finality** (the L1 batch containing it is
+   final on Ethereum), not just a sequencer confirmation.
 3. Each member sends its own `ConfirmDeposit { asset, deposit_id, to, amount }` transaction. The
    asset is minted when `threshold` current members have confirmed **the same** deposit, recipient
    and amount; a member confirming different details starts a separate claim that never combines
@@ -57,12 +67,19 @@ four parts, each a protocol change shipped through the upgrade mechanism:
    confirmations need no off-chain signature gathering between members, and every confirmation is
    on the public record.)*
 
-**Withdrawals (Tessarq → Ethereum).**
+**Withdrawals (Tessarq → Base).**
 1. `Withdraw { asset, amount, eth_recipient }` burns the asset on Tessarq and records a
    withdrawal with a sequential id (`GET /withdrawals/{asset}`).
-2. Each member approves the withdrawal on Ethereum with its **ECDSA key**; the vault releases the
-   funds once `threshold` members have approved it, and marks the id used. Same pattern, no
-   signature gathering.
+2. Each signer calls `approveWithdrawal(id, recipient, amount)` on the vault with its **ECDSA
+   key**; the USDC is released once `threshold` signers have approved exactly the same details,
+   within the daily limit, and the id is marked used. Same pattern, no signature gathering.
+
+**The vault's own rules** mirror Tessarq's: the signer set, threshold and limits change only with
+`threshold` signer approvals of the exact change (approvals under a replaced signer set stop
+counting); any single signer can pause, and resuming takes `threshold`. It refuses fee-on-transfer
+tokens. **Known limit:** Circle can blacklist an address; a withdrawal to a blacklisted recipient
+can't be released and its USDC stays in the vault (there is no redirect, by design: nobody can
+change where a burned withdrawal goes).
 
 **Limits (in code, not policy):** a per-asset supply cap, separate per-UTC-day mint and
 withdrawal limits, and a pause that **any single member** can trigger (a false alarm costs only
