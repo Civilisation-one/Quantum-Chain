@@ -84,6 +84,15 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 | E4 | Terms of use, privacy notice (RPC, faucet, explorer) | ✗ | O (counsel), C (draft) | |
 | E5 | Public docs: whitepaper-level overview, honest limits | ◐ | C | ARCHITECTURE.md exists; needs a public-facing version |
 
+## Decisions (owner, 2026-09-27)
+
+| Item | Decision | Still needed |
+|---|---|---|
+| B1 Fee model | **Size-based**: fee = per-KB price × transaction size, price adjustable only inside hard bounds | Starting price (proposed 0.001 TSRQ/KB, ≈ 0.005 TSRQ per transfer) |
+| B5 Validator income | **Emissions from the rewards pool** to signing validators, tapering as their fee share grows | Year-1 size (proposed ~2% of the pool) and taper |
+| D1 Recipients | **Shrink the developer seats** to match the real team; reopens TOKENOMICS.md | Number of seats, what happens to the freed share, final addresses |
+| C1–C2 Market | Open: owner asked whether Tessarq can run its own market | See the answer in the session; decide between a self-seeded pool and a native DEX |
+
 ## Recommended order
 
 1. **This week (owner):** book the audit (A1), start counsel (E2), fix the repo (A14), start recruiting validators (A4). None of these depend on code, and all of them take weeks to come back.
