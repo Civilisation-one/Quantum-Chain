@@ -76,10 +76,7 @@ fn zero_dust_and_overflow_cases_fail_closed() {
     assert_eq!(swap_exact_in(reserves, SwapDirection::TsrqForAsset, 0, 0), Err(AmmError::ZeroAmount));
     assert_eq!(swap_exact_in(reserves, SwapDirection::TsrqForAsset, 1, 0), Err(AmmError::Dust));
 
-    assert_eq!(
-        swap_exact_in(PoolReserves { tsrq: u64::MAX, asset: u64::MAX }, SwapDirection::TsrqForAsset, 10_000, 0),
-        Err(AmmError::Overflow)
-    );
+    assert_eq!(swap_exact_in(PoolReserves { tsrq: u64::MAX, asset: u64::MAX }, SwapDirection::TsrqForAsset, 10_000, 0), Err(AmmError::Overflow));
 }
 
 #[test]
