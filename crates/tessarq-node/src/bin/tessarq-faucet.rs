@@ -27,7 +27,7 @@ use serde_json::{json, Value};
 use tessarq_core::crypto::{Address, Hash32, Keypair};
 use tessarq_core::economics::UNIT;
 use tessarq_core::state::Account;
-use tessarq_core::types::{Transaction, TxPayload};
+use tessarq_core::types::{SignedTx, Transaction, TxPayload};
 use tessarq_node::config::{password_from_env, read_password_file, KeyFile};
 use tessarq_node::node::now_ms;
 use tokio::sync::Mutex;
@@ -58,6 +58,7 @@ struct FaucetConfig {
     /// Base units per claim (1 TSRQ = 10^9).
     #[serde(default = "default_amount")]
     amount: u64,
+    /// Fee floor in base units; raised to the chain's size-based minimum when that's higher.
     #[serde(default = "default_fee")]
     fee: u64,
     /// How long an address or IP waits between claims.
@@ -146,6 +147,8 @@ struct Faucet {
     state_file: PathBuf,
     key: Keypair,
     chain_id: String,
+    /// The genesis flat minimum fee (`min_fee`).
+    flat_min_fee: u64,
     http: reqwest::Client,
     ledger: Mutex<Ledger>,
 }
@@ -182,16 +185,22 @@ impl Faucet {
         serde_json::from_value(self.get(&format!("account/{}", self.key.address())).await?).map_err(|e| e.to_string())
     }
 
-    /// Submit a transfer; `Err` carries the node's refusal.
-    async fn transfer(&self, to: Address, nonce: u64) -> Result<Value, String> {
-        let tx = Transaction {
+    /// Sign a transfer at the chain's minimum fee (at least the configured floor).
+    async fn sign_transfer(&self, to: Address, nonce: u64) -> Result<SignedTx, String> {
+        let version = tessarq_node::client::fee_protocol_version(&self.get("status").await?);
+        Ok(Transaction {
             chain_id: self.chain_id.clone(),
             sender_public_key: self.key.public().clone(),
             nonce,
             fee: self.cfg.fee,
             payload: TxPayload::Transfer { to, amount: self.cfg.amount },
         }
-        .sign(&self.key);
+        .sign_with_min_fee(&self.key, self.flat_min_fee, version))
+    }
+
+    /// Submit a transfer; `Err` carries the node's refusal.
+    async fn transfer(&self, to: Address, nonce: u64) -> Result<Value, String> {
+        let tx = self.sign_transfer(to, nonce).await?;
         let url = format!("{}/tx", self.cfg.rpc.trim_end_matches('/'));
         let resp = self.http.post(&url).json(&tx).send().await.map_err(|e| format!("{url}: {e}"))?;
         let ok = resp.status().is_success();
@@ -256,7 +265,14 @@ async fn claim(State(f): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers:
             return err(StatusCode::BAD_GATEWAY, "the chain is unreachable; try again shortly");
         }
     };
-    if acct.spendable(now) < f.cfg.amount + f.cfg.fee {
+    let fee = match f.sign_transfer(to, acct.nonce).await {
+        Ok(t) => t.tx.fee,
+        Err(e) => {
+            warn!("pricing the transfer: {e}");
+            return err(StatusCode::BAD_GATEWAY, "the chain is unreachable; try again shortly");
+        }
+    };
+    if acct.spendable(now) < f.cfg.amount + fee {
         error!(balance = acct.balance, "faucet is empty");
         return err(StatusCode::SERVICE_UNAVAILABLE, "the faucet is empty");
     }
@@ -328,7 +344,15 @@ async fn start(cli: &Cli) -> Result<(Arc<Faucet>, String), String> {
     claims.prune(now_ms(), cfg.cooldown_secs * 1000);
     let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|e| e.to_string())?;
     let listen = cfg.listen.clone();
-    let mut f = Faucet { cfg, state_file, key, chain_id: String::new(), http, ledger: Mutex::new(Ledger { claims, recent: VecDeque::new(), next_nonce: 0 }) };
+    let mut f = Faucet {
+        cfg,
+        state_file,
+        key,
+        chain_id: String::new(),
+        flat_min_fee: 0,
+        http,
+        ledger: Mutex::new(Ledger { claims, recent: VecDeque::new(), next_nonce: 0 }),
+    };
     let status = f.get("status").await?;
     if let Some(want) = f.cfg.genesis_hash {
         let got = status["genesis_hash"].as_str().unwrap_or_default();
@@ -337,6 +361,7 @@ async fn start(cli: &Cli) -> Result<(Arc<Faucet>, String), String> {
         }
     }
     f.chain_id = status["chain_id"].as_str().ok_or("RPC status has no chain_id")?.to_string();
+    f.flat_min_fee = f.get("genesis").await?["params"]["min_fee"].as_u64().ok_or("RPC genesis has no params.min_fee")?;
     let acct = f.account().await?;
     info!(faucet = %f.key.address(), chain = %f.chain_id, balance = %tsrq(acct.balance), per_claim = %tsrq(f.cfg.amount), "faucet started");
     Ok((Arc::new(f), listen))

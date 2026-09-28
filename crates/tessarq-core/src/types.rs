@@ -208,6 +208,19 @@ impl Transaction {
         let signature = key.sign(ctx::TX, &borsh::to_vec(&self).unwrap());
         SignedTx { tx: self, signature }
     }
+
+    /// Sign, raising `fee` to the minimum the chain requires for this transaction's size under
+    /// `protocol_version` (`economics::min_fee`). The fee is a fixed-width field, so changing it
+    /// doesn't change the size.
+    pub fn sign_with_min_fee(mut self, key: &Keypair, flat_min: u64, protocol_version: u32) -> SignedTx {
+        let probe = self.clone().sign(key);
+        let need = crate::economics::min_fee(flat_min, protocol_version, borsh::object_length(&probe).unwrap());
+        if self.fee >= need {
+            return probe;
+        }
+        self.fee = need;
+        self.sign(key)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]

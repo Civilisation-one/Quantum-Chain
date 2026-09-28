@@ -622,8 +622,9 @@ impl State {
         if tx.chain_id != self.chain_id {
             return Err(TxError::ChainId);
         }
-        if tx.fee < self.params.min_fee {
-            return Err(TxError::Fee(self.params.min_fee));
+        let required = economics::min_fee(self.params.min_fee, self.protocol_version, borsh::object_length(stx).unwrap_or(usize::MAX));
+        if tx.fee < required {
+            return Err(TxError::Fee(required));
         }
         let sender = tx.sender();
         let acct = self.account(&sender);

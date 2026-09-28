@@ -19,6 +19,21 @@ pub const SUPPLY_FLOOR: u64 = 850_000_000 * UNIT;
 pub const DEVELOPER_COUNT: usize = 13;
 pub const YEAR_MS: u64 = 365 * 24 * 60 * 60 * 1000;
 pub const BPS: u64 = 10_000;
+/// From protocol version 2, fees scale with size: base units per KiB of the signed transaction
+/// (0.001 TSRQ; a ~5.3 KB transfer pays ~0.0052 TSRQ). Post-quantum signatures make every
+/// transaction at least 5 KB, so a flat dust minimum would make fee income, the burn and spam
+/// resistance all negligible.
+pub const FEE_PER_KIB_V2: u64 = UNIT / 1000;
+
+/// Minimum fee for a signed transaction of `tx_bytes` (its borsh encoding) under
+/// `protocol_version`. Version 1 keeps the flat `min_fee`.
+pub fn min_fee(flat_min: u64, protocol_version: u32, tx_bytes: usize) -> u64 {
+    if protocol_version < 2 {
+        return flat_min;
+    }
+    let sized = (tx_bytes as u128 * FEE_PER_KIB_V2 as u128).div_ceil(1024);
+    flat_min.max(sized.min(u64::MAX as u128) as u64)
+}
 
 /// Address with no private key: funds there move only through protocol rules.
 /// (An address is SHA3 of a public key under a different domain, so no key can match it.)

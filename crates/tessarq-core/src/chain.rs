@@ -19,7 +19,9 @@ pub const MAX_PENDING_PER_SENDER: usize = 64;
 
 /// Highest protocol version this build implements. Raise it in the release that implements a
 /// new version's rules; the chain switches only when a validator quorum schedules the upgrade.
-pub const PROTOCOL_VERSION: u32 = 1;
+///
+/// Version 2: size-based minimum fee (`economics::min_fee`).
+pub const PROTOCOL_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct FinalizedBlock {

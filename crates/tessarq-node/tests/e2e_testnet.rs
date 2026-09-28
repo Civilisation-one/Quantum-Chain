@@ -443,12 +443,13 @@ fn upgrade_drill_old_binary_halts_new_binary_continues() {
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
         Path::new("."),
     );
-    let new_binary = ["--max-protocol-version", "2"];
+    // This build implements version 2; node3 plays the previous release.
+    let old_binary = ["--max-protocol-version", "1"];
     let mut net = Net { dir: dir.clone(), rpc_base, procs: (0..4).map(|_| None).collect() };
     for i in 0..3 {
-        net.start_with(i, &new_binary);
+        net.start(i);
     }
-    net.start(3);
+    net.start_with(3, &old_binary);
     net.wait("all nodes past height 3", 90, || (0..4).all(|i| net.height(i) >= 3));
     assert_eq!(net.get(3, "status").unwrap()["supported_protocol_version"], 1);
 
@@ -468,6 +469,14 @@ fn upgrade_drill_old_binary_halts_new_binary_continues() {
     }
     assert_eq!(net.get(0, &format!("block/{activation}")).unwrap()["block"]["header"]["protocol_version"], 2);
 
+    // Version 2 prices fees by size: the old flat fee is refused; the CLI's default pays enough.
+    let key0 = format!("{d}/node0/key.json");
+    let to = cli(&["keygen", "--out", &format!("{d}/payee.json")], &dir).trim().to_string();
+    let flat = Command::new(BIN).args(["transfer", "--rpc", &net.rpc(0), "--key", &key0, "--fee", "10", "--to", &to, "--amount", "1"]).output().unwrap();
+    assert!(!flat.status.success() && String::from_utf8_lossy(&flat.stderr).contains("fee below minimum"), "{flat:?}");
+    cli(&["transfer", "--rpc", &net.rpc(0), "--key", &key0, "--to", &to, "--amount", "1"], &dir);
+    net.wait("sized-fee transfer finalised", 30, || net.get(0, &format!("account/{to}")).unwrap()["balance"] == 1);
+
     // The old binary exited on its own, at the boundary, saying what to do.
     let t = Instant::now();
     let exit = loop {
@@ -483,7 +492,7 @@ fn upgrade_drill_old_binary_halts_new_binary_continues() {
     assert!(log.contains("halted for protocol upgrade") && log.contains(&format!("block {activation} requires protocol version 2")), "{log}");
 
     // Operator installs the new release: replay, sync, rejoin, same chain.
-    net.start_with(3, &new_binary);
+    net.start(3);
     net.wait("upgraded node3 rejoins past the boundary", 90, || net.height(3) >= activation + 3);
     for h in [activation - 1, activation, activation + 1] {
         assert_eq!(net.block_hash(3, h).unwrap(), net.block_hash(0, h).unwrap(), "node3 diverged at height {h}");

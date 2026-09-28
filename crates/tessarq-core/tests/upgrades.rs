@@ -88,6 +88,52 @@ fn state_activates_at_exactly_the_scheduled_height() {
     assert!(s.require_protocol(2).is_ok() && s.require_protocol(3).is_err());
 }
 
+#[test]
+fn version_2_prices_fees_by_transaction_size() {
+    use tessarq_core::economics::{self, UNIT};
+    // A user with enough for size-based fees (moved from the early-operators bucket).
+    let mut g = genesis_with_lead(4, 2);
+    let rich = user_key(0).address();
+    let top_up = UNIT;
+    g.accounts.iter_mut().find(|a| a.address == economics::early_operators()).unwrap().balance -= top_up;
+    g.accounts.iter_mut().find(|a| a.address == rich).unwrap().balance += top_up;
+    let mut s = State::from_genesis(&g).unwrap();
+    let pay = |nonce, fee| Transaction {
+        chain_id: CHAIN_ID.into(),
+        sender_public_key: user_key(0).public().clone(),
+        nonce,
+        fee,
+        payload: TxPayload::Transfer { to: user_key(1).address(), amount: 1 },
+    };
+
+    // Version 1: the flat minimum.
+    s.apply_tx(&pay(0, 10).sign(&user_key(0)), T, 1).unwrap();
+    for v in 0..3 {
+        s.apply_tx(&signal(v, 0, plan(2, 5)), T, 1).unwrap();
+    }
+    s.begin_block(5);
+    assert_eq!(s.protocol_version, 2);
+
+    // Version 2: ~0.001 TSRQ per KiB, so a ~5.3 KB transfer needs ~0.0052 TSRQ.
+    let cheap = pay(1, 10).sign(&user_key(0));
+    let size = borsh::object_length(&cheap).unwrap();
+    let need = economics::min_fee(s.params.min_fee, 2, size);
+    assert_eq!(need, (size as u64 * economics::FEE_PER_KIB_V2).div_ceil(1024));
+    assert!(need > 5 * UNIT / 1000 && need < 6 * UNIT / 1000, "{need}");
+    let before = s.clone();
+    assert_eq!(s.apply_tx(&cheap, T, 5), Err(TxError::Fee(need)));
+    assert_eq!(s, before, "a rejected fee leaves the state unchanged");
+    assert_eq!(s.apply_tx(&pay(1, need - 1).sign(&user_key(0)), T, 5), Err(TxError::Fee(need)));
+
+    // The client helper prices it exactly.
+    let priced = pay(1, 0).sign_with_min_fee(&user_key(0), s.params.min_fee, 2);
+    assert_eq!(priced.tx.fee, need);
+    let balance = s.account(&rich).balance;
+    s.apply_tx(&priced, T, 5).unwrap();
+    assert_eq!(s.account(&rich).balance, balance - need - 1);
+    assert_eq!(pay(2, 0).sign_with_min_fee(&user_key(0), s.params.min_fee, 1).tx.fee, 10, "version 1 keeps the flat minimum");
+}
+
 fn certify(block: Block) -> FinalizedBlock {
     let hash = block.hash();
     let precommits = (0..3).map(|i| Vote::new(&validator_key(i), CHAIN_ID, VoteKind::Precommit, block.header.height, 0, Some(hash))).collect();
@@ -117,6 +163,7 @@ fn headers_carry_the_required_version_and_old_binaries_halt() {
     let (mut proposer, mut replica) = (upgraded(0), upgraded(1));
     let mut old = Chain::new(g.clone(), validator_key(3).address()).unwrap();
     assert_eq!(old.max_protocol_version, PROTOCOL_VERSION);
+    old.max_protocol_version = 1; // the previous release
 
     proposer.now_ms = T;
     for v in 0..3 {
@@ -163,6 +210,7 @@ fn network_upgrades_without_forking_and_stragglers_halt() {
     for i in 0..3 {
         sim.nodes[i].chain.max_protocol_version = 2;
     }
+    sim.nodes[3].chain.max_protocol_version = 1; // the previous release
     sim.start();
     assert!(sim.run_until(60_000, |s| s.min_height(false) >= 2));
     let activation = sim.nodes[0].chain.height() + 8;
@@ -190,8 +238,8 @@ fn network_upgrades_without_forking_and_stragglers_halt() {
 fn chain_halts_rather_than_forks_when_too_few_validators_upgrade() {
     let g = genesis_with_lead(4, 3);
     let mut sim = Sim::with_genesis(g, 43);
-    for i in 0..2 {
-        sim.nodes[i].chain.max_protocol_version = 2;
+    for i in 0..4 {
+        sim.nodes[i].chain.max_protocol_version = if i < 2 { 2 } else { 1 };
     }
     sim.start();
     assert!(sim.run_until(60_000, |s| s.min_height(false) >= 2));

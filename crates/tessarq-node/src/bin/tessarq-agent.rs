@@ -60,6 +60,7 @@ struct AgentConfig {
     /// offline (default: every 3 minutes with a 10-minute lease).
     #[serde(default = "default_renew_every_ms")]
     renew_every_ms: u64,
+    /// Fee floor in base units; raised to the chain's size-based minimum when that's higher.
     #[serde(default = "default_fee")]
     fee: u64,
     /// If this file exists, heartbeats report `degraded` instead of `healthy` (a hook for the
@@ -114,6 +115,8 @@ struct Agent {
     base: PathBuf,
     key: Keypair,
     chain_id: String,
+    /// The genesis flat minimum fee (`min_fee`).
+    flat_min_fee: u64,
     http: reqwest::Client,
     /// Index of the endpoint that last answered.
     current: usize,
@@ -167,14 +170,7 @@ impl Agent {
     async fn beat(&mut self) -> Result<u64, Stop> {
         let view = self.view().await?;
         let acct: Account = serde_json::from_value(self.get(&format!("account/{}", self.key.address())).await?).map_err(|e| e.to_string())?;
-        if acct.balance < self.cfg.fee {
-            return Err(Stop::Retry(format!(
-                "node account {} holds {} but a heartbeat costs {}: the operator must fund it with a transfer",
-                self.key.address(),
-                acct.balance,
-                self.cfg.fee
-            )));
-        }
+        let version = tessarq_node::client::fee_protocol_version(&self.get("status").await?);
         let sequence = view.heartbeat_sequence + 1;
         let heartbeat = HeartbeatPayload {
             chain_id: self.chain_id.clone(),
@@ -192,7 +188,15 @@ impl Agent {
             fee: self.cfg.fee,
             payload: TxPayload::Heartbeat { heartbeat, node_signature },
         }
-        .sign(&self.key);
+        .sign_with_min_fee(&self.key, self.flat_min_fee, version);
+        if acct.balance < tx.tx.fee {
+            return Err(Stop::Retry(format!(
+                "node account {} holds {} but a heartbeat costs {}: the operator must fund it with a transfer",
+                self.key.address(),
+                acct.balance,
+                tx.tx.fee
+            )));
+        }
         self.request(|http, base| http.post(format!("{base}/tx")).json(&tx)).await.map_err(|e| format!("heartbeat {sequence} refused: {e}"))?;
 
         let deadline = tokio::time::Instant::now() + CONFIRM_TIMEOUT;
@@ -221,7 +225,7 @@ async fn start(cli: &Cli) -> Result<Agent, String> {
     if kf.seed.is_some() {
         warn!("node key {} is stored in plaintext; encrypt it with `tessarq key-encrypt`", key_path.display());
     }
-    let mut agent = Agent { cfg, base, key, chain_id: String::new(), http: reqwest::Client::new(), current: 0 };
+    let mut agent = Agent { cfg, base, key, chain_id: String::new(), flat_min_fee: 0, http: reqwest::Client::new(), current: 0 };
     let status = agent.get("status").await?;
     if let Some(want) = agent.cfg.genesis_hash {
         let got = status["genesis_hash"].as_str().unwrap_or_default();
@@ -230,6 +234,7 @@ async fn start(cli: &Cli) -> Result<Agent, String> {
         }
     }
     agent.chain_id = status["chain_id"].as_str().ok_or("RPC status has no chain_id")?.to_string();
+    agent.flat_min_fee = agent.get("genesis").await?["params"]["min_fee"].as_u64().ok_or("RPC genesis has no params.min_fee")?;
     info!(node = %agent.key.address(), chain = %agent.chain_id, lease_ms = agent.cfg.lease_ms, renew_every_ms = agent.cfg.renew_every_ms, "agent started");
     Ok(agent)
 }

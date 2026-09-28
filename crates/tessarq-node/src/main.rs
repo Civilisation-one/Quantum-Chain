@@ -41,8 +41,9 @@ struct TxArgs {
     /// Sender key file.
     #[arg(long)]
     key: PathBuf,
-    #[arg(long, default_value_t = 10)]
-    fee: u64,
+    /// Fee in base units. Default: the minimum the chain requires for this transaction's size.
+    #[arg(long)]
+    fee: Option<u64>,
 }
 
 #[derive(Subcommand)]
@@ -289,7 +290,14 @@ async fn send(args: &TxArgs, payload: TxPayload) -> Result<Value, String> {
     let key = KeyFile::load(&args.key)?;
     let genesis: Genesis = get_as(&args.rpc, "genesis").await?;
     let acct: Account = get_as(&args.rpc, &format!("account/{}", key.address())).await?;
-    let tx = Transaction { chain_id: genesis.chain_id, sender_public_key: key.public().clone(), nonce: acct.nonce, fee: args.fee, payload }.sign(&key);
+    let unsigned = Transaction { chain_id: genesis.chain_id, sender_public_key: key.public().clone(), nonce: acct.nonce, fee: args.fee.unwrap_or(0), payload };
+    let tx = match args.fee {
+        Some(_) => unsigned.sign(&key),
+        None => {
+            let version = tessarq_node::client::fee_protocol_version(&get_json(&args.rpc, "status").await?);
+            unsigned.sign_with_min_fee(&key, genesis.params.min_fee, version)
+        }
+    };
     let url = format!("{}/tx", args.rpc.trim_end_matches('/'));
     let resp = reqwest::Client::new().post(&url).json(&tx).send().await.map_err(|e| e.to_string())?;
     let ok = resp.status().is_success();
