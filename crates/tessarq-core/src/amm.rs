@@ -134,25 +134,14 @@ pub fn initial_liquidity(tsrq: u64, asset: u64, min_provider_shares: u64) -> Res
         return Err(AmmError::Slippage);
     }
 
-    Ok(InitialLiquidity {
-        provider_shares,
-        locked_shares: MINIMUM_LIQUIDITY,
-        total_shares,
-        reserves: PoolReserves { tsrq, asset },
-    })
+    Ok(InitialLiquidity { provider_shares, locked_shares: MINIMUM_LIQUIDITY, total_shares, reserves: PoolReserves { tsrq, asset } })
 }
 
 /// Quote a proportional deposit into an existing pool.
 ///
 /// The quote consumes at most the desired amounts and returns the excess instead of silently
 /// donating it to existing LPs. LP shares are rounded down, always in the pool's favour.
-pub fn add_liquidity(
-    reserves: PoolReserves,
-    total_shares: u64,
-    tsrq_desired: u64,
-    asset_desired: u64,
-    min_shares: u64,
-) -> Result<AddLiquidityQuote, AmmError> {
+pub fn add_liquidity(reserves: PoolReserves, total_shares: u64, tsrq_desired: u64, asset_desired: u64, min_shares: u64) -> Result<AddLiquidityQuote, AmmError> {
     if reserves.is_empty() || total_shares <= MINIMUM_LIQUIDITY {
         return Err(AmmError::EmptyPool);
     }
@@ -201,13 +190,7 @@ pub fn add_liquidity(
 /// Quote burning LP shares for the corresponding fraction of both reserves.
 ///
 /// The permanently locked minimum shares can never be removed through this function.
-pub fn remove_liquidity(
-    reserves: PoolReserves,
-    total_shares: u64,
-    shares: u64,
-    min_tsrq: u64,
-    min_asset: u64,
-) -> Result<RemoveLiquidityQuote, AmmError> {
+pub fn remove_liquidity(reserves: PoolReserves, total_shares: u64, shares: u64, min_tsrq: u64, min_asset: u64) -> Result<RemoveLiquidityQuote, AmmError> {
     if reserves.is_empty() || total_shares <= MINIMUM_LIQUIDITY {
         return Err(AmmError::EmptyPool);
     }
@@ -231,10 +214,7 @@ pub fn remove_liquidity(
         tsrq_out,
         asset_out,
         new_total_shares: total_shares - shares,
-        new_reserves: PoolReserves {
-            tsrq: reserves.tsrq - tsrq_out,
-            asset: reserves.asset - asset_out,
-        },
+        new_reserves: PoolReserves { tsrq: reserves.tsrq - tsrq_out, asset: reserves.asset - asset_out },
     })
 }
 
@@ -242,12 +222,7 @@ pub fn remove_liquidity(
 ///
 /// Pricing uses the input amount after the fee, rounded down. The full input is added to reserves,
 /// so the fee remains in the pool and the constant product cannot decrease.
-pub fn swap_exact_in(
-    reserves: PoolReserves,
-    direction: SwapDirection,
-    amount_in: u64,
-    min_out: u64,
-) -> Result<SwapQuote, AmmError> {
+pub fn swap_exact_in(reserves: PoolReserves, direction: SwapDirection, amount_in: u64, min_out: u64) -> Result<SwapQuote, AmmError> {
     if reserves.is_empty() {
         return Err(AmmError::EmptyPool);
     }
@@ -276,24 +251,16 @@ pub fn swap_exact_in(
     }
 
     let new_reserves = match direction {
-        SwapDirection::TsrqForAsset => PoolReserves {
-            tsrq: reserves.tsrq.checked_add(amount_in).ok_or(AmmError::Overflow)?,
-            asset: reserves.asset - amount_out,
-        },
-        SwapDirection::AssetForTsrq => PoolReserves {
-            tsrq: reserves.tsrq - amount_out,
-            asset: reserves.asset.checked_add(amount_in).ok_or(AmmError::Overflow)?,
-        },
+        SwapDirection::TsrqForAsset => {
+            PoolReserves { tsrq: reserves.tsrq.checked_add(amount_in).ok_or(AmmError::Overflow)?, asset: reserves.asset - amount_out }
+        }
+        SwapDirection::AssetForTsrq => {
+            PoolReserves { tsrq: reserves.tsrq - amount_out, asset: reserves.asset.checked_add(amount_in).ok_or(AmmError::Overflow)? }
+        }
     };
 
     let effective_amount_in = to_u64(effective)?;
-    Ok(SwapQuote {
-        amount_in,
-        effective_amount_in,
-        fee_amount: amount_in - effective_amount_in,
-        amount_out,
-        new_reserves,
-    })
+    Ok(SwapQuote { amount_in, effective_amount_in, fee_amount: amount_in - effective_amount_in, amount_out, new_reserves })
 }
 
 #[cfg(test)]
