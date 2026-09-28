@@ -116,7 +116,7 @@ fn round(reserves: PoolReserves, orders: &[&Order]) -> Round {
         (pool_out as u128, 0u128)
     } else {
         let y_payout = (x_total - net_in) as u128;
-        let x_payout = if y_payout == 0 { 0 } else { (x_total as u128 * y_total as u128 / y_payout).min(y_total as u128 + pool_out as u128) };
+        let x_payout = (x_total as u128 * y_total as u128).checked_div(y_payout).map_or(0, |p| p.min(y_total as u128 + pool_out as u128));
         (x_payout, y_payout)
     };
     let (x_sum, y_sum) = (x_total as u128, y_total as u128);
