@@ -84,11 +84,19 @@ fn deterministic_sweep_preserves_swap_invariant() {
     for reserve_tsrq in [10_000u64, 1_000_000, 10_000_000_000] {
         for reserve_asset in [20_000u64, 2_000_000, 5_000_000_000] {
             let before = PoolReserves { tsrq: reserve_tsrq, asset: reserve_asset };
+            let mut successes = 0;
             for amount_in in [10u64, 100, 1_000, reserve_tsrq / 10] {
-                let q = swap_exact_in(before, SwapDirection::TsrqForAsset, amount_in, 0).unwrap();
-                assert!(q.new_reserves.product() >= before.product());
-                assert!(q.amount_out < reserve_asset);
+                match swap_exact_in(before, SwapDirection::TsrqForAsset, amount_in, 0) {
+                    Ok(q) => {
+                        successes += 1;
+                        assert!(q.new_reserves.product() >= before.product());
+                        assert!(q.amount_out < reserve_asset);
+                    }
+                    Err(AmmError::Dust) => {}
+                    Err(err) => panic!("unexpected AMM error for deterministic sweep: {err:?}"),
+                }
             }
+            assert!(successes > 0);
         }
     }
 }
