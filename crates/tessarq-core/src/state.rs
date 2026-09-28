@@ -18,7 +18,10 @@ use crate::merkle;
 use crate::recogniser::{self, FieldAssessment};
 use crate::smt::Smt;
 use crate::thinline::{EvidenceLabel, ExperimentRecord};
-use crate::types::{AssetDefinition, AssetId, BridgeApproval, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, SignedTx, TxPayload, UpgradePlan, Verdict};
+use crate::types::{
+    AssetDefinition, AssetId, BridgeApproval, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, SignedTx,
+    TxPayload, UpgradePlan, Verdict,
+};
 
 /// Protocol version every chain starts at.
 pub const GENESIS_PROTOCOL_VERSION: u32 = 1;
@@ -837,9 +840,7 @@ impl State {
             TxPayload::SignalUpgrade { plan } => self.signal_upgrade(sender, *plan, height),
             TxPayload::TransferAsset { asset, to, amount } => self.transfer_asset(sender, asset, *to, *amount),
             TxPayload::RegisterAsset { asset, approvals } => self.register_asset(asset, approvals),
-            TxPayload::BridgeMint { deposit_id, asset, to, amount, approvals } => {
-                self.bridge_mint(deposit_id, asset, *to, *amount, approvals, height)
-            }
+            TxPayload::BridgeMint { deposit_id, asset, to, amount, approvals } => self.bridge_mint(deposit_id, asset, *to, *amount, approvals, height),
             TxPayload::BridgeBurn { asset, amount, eth_recipient } => self.bridge_burn(sender, asset, *amount, eth_recipient, height),
         }
     }
@@ -848,10 +849,7 @@ impl State {
         if asset.origin_chain_id == 0 || asset.origin_contract.0.len() != 20 {
             return Err(Rejected("asset origin must have a non-zero chain id and 20-byte contract"));
         }
-        if asset.symbol.is_empty()
-            || asset.symbol.len() > 12
-            || !asset.symbol.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-        {
+        if asset.symbol.is_empty() || asset.symbol.len() > 12 || !asset.symbol.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
             return Err(Rejected("asset symbol must be 1..=12 uppercase ASCII letters or digits"));
         }
         if asset.decimals > 18 || asset.supply_cap == 0 {
@@ -977,10 +975,8 @@ impl State {
 
         self.assets.get_mut(asset).unwrap().supply = current_supply - amount;
         self.set_asset_balance(sender, *asset, current_balance - amount);
-        self.bridge_withdrawals.insert(
-            key,
-            BridgeWithdrawalRecord { withdrawal_id, asset: *asset, from: sender, amount, eth_recipient: eth_recipient.clone(), height },
-        );
+        self.bridge_withdrawals
+            .insert(key, BridgeWithdrawalRecord { withdrawal_id, asset: *asset, from: sender, amount, eth_recipient: eth_recipient.clone(), height });
         self.next_bridge_withdrawal_id = next_id;
         Ok(())
     }
