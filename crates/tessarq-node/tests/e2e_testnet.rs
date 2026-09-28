@@ -723,3 +723,141 @@ fn faucet_sends_once_per_address_and_ip() {
     drop(net);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Protocol v3 over real processes: the network upgrades v1 → v2 → v3 in place, validators name
+/// a bridge committee and list an asset with `vote-bridge`, two of three members confirm a
+/// deposit, and the minted asset is withdrawn, all through the CLI and RPC.
+#[test]
+fn bridge_over_rpc_after_upgrading_to_protocol_3() {
+    let pid = std::process::id() as u16;
+    // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
+    let (p2p_base, rpc_base) = (48900 + (pid % 50) * 5, 9000 + (pid % 200) * 5);
+    let dir = std::env::temp_dir().join(format!("tessarq-bridge-{pid}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    cli(
+        &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
+        Path::new("."),
+    );
+    let mut net = Net { dir: dir.clone(), rpc_base, procs: (0..4).map(|_| None).collect() };
+    for i in 0..4 {
+        net.start(i);
+    }
+    net.wait("chain past height 2", 90, || net.height(0) >= 2);
+    let d = dir.to_str().unwrap();
+    let rpc = net.rpc(0);
+    let status = |k: &str| net.get(0, "status").unwrap()[k].clone();
+
+    for version in [2u64, 3] {
+        let at = net.height(0) + 25; // local testnets need a 20-block lead
+        for i in 0..3 {
+            cli(
+                &[
+                    "signal-upgrade",
+                    "--rpc",
+                    &net.rpc(i),
+                    "--key",
+                    &format!("{d}/node{i}/key.json"),
+                    "--version",
+                    &version.to_string(),
+                    "--height",
+                    &at.to_string(),
+                ],
+                &dir,
+            );
+        }
+        net.wait(&format!("protocol {version} active"), 120, || status("protocol_version") == version);
+    }
+
+    // Committee members and a user, funded from the local faucet one transfer at a time (the CLI
+    // takes the nonce from finalised state).
+    let key = |name: &str| cli(&["keygen", "--out", &format!("{d}/{name}.json")], &dir).trim().to_string();
+    let (m0, m1, m2, alice) = (key("m0"), key("m1"), key("m2"), key("alice"));
+    let tsrq = |who: &str| net.get(0, &format!("account/{who}")).and_then(|a| a["balance"].as_u64()).unwrap_or(0);
+    for who in [&m0, &m1, &m2, &alice] {
+        cli(&["transfer", "--rpc", &rpc, "--key", &format!("{d}/faucet.json"), "--to", who, "--amount", "1000000000"], &dir);
+        net.wait("member funded", 30, || tsrq(who) > 0);
+    }
+
+    let vote = |name: &str, proposal: Value| {
+        let file = format!("{d}/{name}.json");
+        std::fs::write(&file, proposal.to_string()).unwrap();
+        for i in 0..3 {
+            cli(&["vote-bridge", "--rpc", &net.rpc(i), "--key", &format!("{d}/node{i}/key.json"), "--proposal", &file], &dir);
+        }
+    };
+    let public_key = |name: &str| -> Value {
+        serde_json::from_str::<Value>(&std::fs::read_to_string(dir.join(format!("{name}.json"))).unwrap()).unwrap()["public_key"].clone()
+    };
+    vote(
+        "committee",
+        serde_json::json!({ "nonce": 0, "action": { "type": "set_committee", "committee": {
+            "members": [public_key("m0"), public_key("m1"), public_key("m2")],
+            "eth_signers": [format!("0x{}", "41".repeat(20)), format!("0x{}", "42".repeat(20)), format!("0x{}", "43".repeat(20))],
+            "threshold": 2, "eth_chain_id": 11155111, "vault": format!("0x{}", "aa".repeat(20)) } } }),
+    );
+    net.wait("committee named", 30, || net.get(0, "bridge").is_some_and(|b| b["threshold"] == 2));
+    vote(
+        "listing",
+        serde_json::json!({ "nonce": 0, "action": { "type": "list_asset", "symbol": "USDC", "decimals": 6,
+            "origin_token": format!("0x{}", "1c".repeat(20)), "supply_cap": 1_000_000_000_000u64, "daily_limit": 1_000_000_000u64 } }),
+    );
+    net.wait("USDC listed", 30, || net.get(0, "assets").is_some_and(|a| a.as_array().is_some_and(|a| a.len() == 1)));
+    let usdc = net.get(0, "assets").unwrap()[0]["id"].as_str().unwrap().to_string();
+
+    // Two of three members confirm deposit 0: minted once.
+    let balance = |who: &str| net.get(0, &format!("asset/{usdc}/balance/{who}")).and_then(|b| b["amount"].as_u64()).unwrap_or(0);
+    for m in ["m0", "m1"] {
+        cli(
+            &[
+                "confirm-deposit",
+                "--rpc",
+                &rpc,
+                "--key",
+                &format!("{d}/{m}.json"),
+                "--asset",
+                &usdc,
+                "--deposit-id",
+                "0",
+                "--to",
+                &alice,
+                "--amount",
+                "5000000",
+            ],
+            &dir,
+        );
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    net.wait("deposit minted", 30, || balance(&alice) == 5_000_000);
+    assert_eq!(net.get(0, &format!("deposit/{usdc}/0")).unwrap()["amount"], 5_000_000);
+    let late = Command::new(BIN)
+        .args([
+            "confirm-deposit",
+            "--rpc",
+            &rpc,
+            "--key",
+            &format!("{d}/m2.json"),
+            "--asset",
+            &usdc,
+            "--deposit-id",
+            "0",
+            "--to",
+            &alice,
+            "--amount",
+            "5000000",
+        ])
+        .output()
+        .unwrap();
+    assert!(!late.status.success() && String::from_utf8_lossy(&late.stderr).contains("already minted"), "{late:?}");
+
+    // Withdraw part of it to Ethereum: burned on Tessarq, queued for the committee.
+    let eth = format!("0x{}", "77".repeat(20));
+    cli(&["withdraw", "--rpc", &rpc, "--key", &format!("{d}/alice.json"), "--asset", &usdc, "--amount", "2000000", "--eth-recipient", &eth], &dir);
+    net.wait("withdrawal recorded", 30, || net.get(0, &format!("withdrawals/{usdc}")).is_some_and(|w| w.as_array().is_some_and(|w| w.len() == 1)));
+    let w = &net.get(0, &format!("withdrawals/{usdc}")).unwrap()[0];
+    assert_eq!((w["amount"].as_u64(), w["eth_recipient"].as_str()), (Some(2_000_000), Some(eth.as_str())));
+    assert_eq!(balance(&alice), 3_000_000);
+    assert_eq!(net.get(0, &format!("asset/{usdc}")).unwrap()["supply"], 3_000_000);
+
+    drop(net);
+    let _ = std::fs::remove_dir_all(&dir);
+}

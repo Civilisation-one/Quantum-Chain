@@ -10,6 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
+mod assets;
+
+use crate::bridge::{AssetBalance, AssetInfo, BridgeCommittee, DepositClaim, DepositRecord, ProposalVotes, Withdrawal};
 use crate::consensus::{CommitCertificate, ValidatorSet};
 use crate::crypto::{self, address_of, ctx, Address, Hash32, PublicKey};
 use crate::economics::{self, Economics, Vesting};
@@ -279,6 +282,11 @@ impl<V> Tracked<V> {
         self.map.insert(k, v)
     }
 
+    pub fn remove(&mut self, k: &Hash32) -> Option<V> {
+        self.dirty.insert(*k);
+        self.map.remove(k)
+    }
+
     pub fn entry_or_default(&mut self, k: Hash32) -> &mut V
     where
         V: Default,
@@ -330,13 +338,30 @@ pub struct State {
     pub scheduled_upgrade: Option<UpgradePlan>,
     /// Each validator's current upgrade signal: `Some(plan)` to schedule, `None` to cancel.
     pub upgrade_signals: BTreeMap<Address, Option<UpgradePlan>>,
-    /// Authenticated index of the four entry maps, kept in step after every transaction.
+    /// Protocol version 3: bridged assets and the committee bridge (`crate::bridge`). Empty on
+    /// chains that never used them, so they add nothing to the state tree until then.
+    pub assets: Tracked<AssetInfo>,
+    /// Keyed by `bridge::balance_key(owner, asset)`.
+    pub asset_balances: Tracked<AssetBalance>,
+    /// At most one entry, under `bridge::committee_key()`.
+    pub bridge: Tracked<BridgeCommittee>,
+    /// Validator votes on open bridge proposals, keyed by proposal id.
+    pub bridge_proposals: Tracked<ProposalVotes>,
+    /// Height at which each decided bridge proposal took effect, keyed by proposal id.
+    pub bridge_decided: Tracked<u64>,
+    /// Committee confirmations of deposits not yet minted, keyed by `bridge::claim_key`.
+    pub deposit_claims: Tracked<DepositClaim>,
+    /// Minted deposits, keyed by `bridge::deposit_key`: a deposit is minted at most once.
+    pub deposits: Tracked<DepositRecord>,
+    /// Burns waiting for release from the vault, keyed by `bridge::withdrawal_key`.
+    pub withdrawals: Tracked<Withdrawal>,
+    /// Authenticated index of the entry maps, kept in step after every transaction.
     tree: Smt,
 }
 
 const SNAPSHOT_MAGIC: &[u8; 8] = b"TSRQSNAP";
 /// Raise whenever `State`'s snapshot body changes; nodes then fall back to replaying the log.
-pub const SNAPSHOT_FORMAT: u32 = 2;
+pub const SNAPSHOT_FORMAT: u32 = 3;
 const SNAPSHOT_DOMAIN: &[u8] = b"tessarq/snapshot/v1";
 const SNAPSHOT_HEADER_LEN: usize = 8 + 4 + 32;
 
@@ -345,6 +370,14 @@ const TAG_ACCOUNT: u8 = 1;
 const TAG_NODE: u8 = 2;
 const TAG_CONTRIBUTION: u8 = 3;
 const TAG_EXPERIMENT: u8 = 4;
+const TAG_ASSET: u8 = 5;
+const TAG_ASSET_BALANCE: u8 = 6;
+const TAG_BRIDGE: u8 = 7;
+const TAG_BRIDGE_PROPOSAL: u8 = 8;
+const TAG_BRIDGE_DECIDED: u8 = 9;
+const TAG_DEPOSIT_CLAIM: u8 = 10;
+const TAG_DEPOSIT: u8 = 11;
+const TAG_WITHDRAWAL: u8 = 12;
 
 pub fn state_leaf<V: BorshSerialize>(tag: u8, key: &[u8], value: &V) -> Hash32 {
     merkle::leaf_hash(&borsh::to_vec(&(tag, key, value)).unwrap())
@@ -404,6 +437,14 @@ impl State {
             protocol_version: GENESIS_PROTOCOL_VERSION,
             scheduled_upgrade: None,
             upgrade_signals: BTreeMap::new(),
+            assets: Tracked::default(),
+            asset_balances: Tracked::default(),
+            bridge: Tracked::default(),
+            bridge_proposals: Tracked::default(),
+            bridge_decided: Tracked::default(),
+            deposit_claims: Tracked::default(),
+            deposits: Tracked::default(),
+            withdrawals: Tracked::default(),
             tree,
         })
     }
@@ -490,15 +531,56 @@ impl State {
         sync(&mut self.tree, TAG_NODE, &mut self.nodes);
         sync(&mut self.tree, TAG_CONTRIBUTION, &mut self.contributions);
         sync(&mut self.tree, TAG_EXPERIMENT, &mut self.experiments);
+        sync(&mut self.tree, TAG_ASSET, &mut self.assets);
+        sync(&mut self.tree, TAG_ASSET_BALANCE, &mut self.asset_balances);
+        sync(&mut self.tree, TAG_BRIDGE, &mut self.bridge);
+        sync(&mut self.tree, TAG_BRIDGE_PROPOSAL, &mut self.bridge_proposals);
+        sync(&mut self.tree, TAG_BRIDGE_DECIDED, &mut self.bridge_decided);
+        sync(&mut self.tree, TAG_DEPOSIT_CLAIM, &mut self.deposit_claims);
+        sync(&mut self.tree, TAG_DEPOSIT, &mut self.deposits);
+        sync(&mut self.tree, TAG_WITHDRAWAL, &mut self.withdrawals);
+    }
+
+    fn is_flushed(&self) -> bool {
+        self.accounts.dirty.is_empty()
+            && self.nodes.dirty.is_empty()
+            && self.contributions.dirty.is_empty()
+            && self.experiments.dirty.is_empty()
+            && self.assets.dirty.is_empty()
+            && self.asset_balances.dirty.is_empty()
+            && self.bridge.dirty.is_empty()
+            && self.bridge_proposals.dirty.is_empty()
+            && self.bridge_decided.dirty.is_empty()
+            && self.deposit_claims.dirty.is_empty()
+            && self.deposits.dirty.is_empty()
+            && self.withdrawals.dirty.is_empty()
+    }
+
+    /// Every (tree key, leaf) pair of the state, for rebuilding the tree from the maps.
+    fn all_leaves(&self) -> Vec<(Hash32, Hash32)> {
+        fn leaves<V: BorshSerialize>(out: &mut Vec<(Hash32, Hash32)>, tag: u8, m: &Tracked<V>) {
+            out.extend(m.iter().map(|(k, v)| (tree_key(tag, k), state_leaf(tag, &k.0, v))));
+        }
+        let mut entries = Vec::new();
+        leaves(&mut entries, TAG_ACCOUNT, &self.accounts);
+        leaves(&mut entries, TAG_NODE, &self.nodes);
+        leaves(&mut entries, TAG_CONTRIBUTION, &self.contributions);
+        leaves(&mut entries, TAG_EXPERIMENT, &self.experiments);
+        leaves(&mut entries, TAG_ASSET, &self.assets);
+        leaves(&mut entries, TAG_ASSET_BALANCE, &self.asset_balances);
+        leaves(&mut entries, TAG_BRIDGE, &self.bridge);
+        leaves(&mut entries, TAG_BRIDGE_PROPOSAL, &self.bridge_proposals);
+        leaves(&mut entries, TAG_BRIDGE_DECIDED, &self.bridge_decided);
+        leaves(&mut entries, TAG_DEPOSIT_CLAIM, &self.deposit_claims);
+        leaves(&mut entries, TAG_DEPOSIT, &self.deposits);
+        leaves(&mut entries, TAG_WITHDRAWAL, &self.withdrawals);
+        entries
     }
 
     /// O(1): the tree is kept current after every transaction; only the small metadata leaf is
     /// hashed here.
     pub fn state_root(&self) -> Hash32 {
-        debug_assert!(
-            self.accounts.dirty.is_empty() && self.nodes.dirty.is_empty() && self.contributions.dirty.is_empty() && self.experiments.dirty.is_empty(),
-            "state tree not flushed"
-        );
+        debug_assert!(self.is_flushed(), "state tree not flushed");
         state_root_from(&self.meta_leaf(), &self.tree.root())
     }
 
@@ -516,12 +598,7 @@ impl State {
 
     /// Recompute the root from the maps alone (test and audit use): must equal `state_root`.
     pub fn state_root_from_scratch(&self) -> Hash32 {
-        let mut entries = Vec::new();
-        entries.extend(self.accounts.iter().map(|(k, v)| (tree_key(TAG_ACCOUNT, k), state_leaf(TAG_ACCOUNT, &k.0, v))));
-        entries.extend(self.nodes.iter().map(|(k, v)| (tree_key(TAG_NODE, k), state_leaf(TAG_NODE, &k.0, v))));
-        entries.extend(self.contributions.iter().map(|(k, v)| (tree_key(TAG_CONTRIBUTION, k), state_leaf(TAG_CONTRIBUTION, &k.0, v))));
-        entries.extend(self.experiments.iter().map(|(k, v)| (tree_key(TAG_EXPERIMENT, k), state_leaf(TAG_EXPERIMENT, &k.0, v))));
-        state_root_from(&self.meta_leaf(), &Smt::from_entries(entries).root())
+        state_root_from(&self.meta_leaf(), &Smt::from_entries(self.all_leaves()).root())
     }
 
     /// Serialise the state between blocks for an on-disk snapshot: `SNAPSHOT_MAGIC`, the format
@@ -533,6 +610,10 @@ impl State {
             (&self.chain_id, self.height, &self.last_block_hash, self.last_time_ms, &self.params, &self.validators),
             (&self.accounts.map, &self.nodes.map, &self.contributions.map, &self.experiments.map),
             (self.total_supply, self.burned, self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals),
+            (
+                (&self.assets.map, &self.asset_balances.map, &self.bridge.map, &self.bridge_proposals.map),
+                (&self.bridge_decided.map, &self.deposit_claims.map, &self.deposits.map, &self.withdrawals.map),
+            ),
         ))
         .expect("borsh encoding into Vec cannot fail");
         let mut out = Vec::with_capacity(SNAPSHOT_HEADER_LEN + body.len());
@@ -561,11 +642,16 @@ impl State {
             (String, u64, Hash32, u64, ChainParams, ValidatorSet),
             (BTreeMap<Hash32, Account>, BTreeMap<Hash32, NodeRecord>, BTreeMap<Hash32, ContributionRecord>, BTreeMap<Hash32, ExperimentEntry>),
             (u64, u64, u32, Option<UpgradePlan>, BTreeMap<Address, Option<UpgradePlan>>),
+            (
+                (BTreeMap<Hash32, AssetInfo>, BTreeMap<Hash32, AssetBalance>, BTreeMap<Hash32, BridgeCommittee>, BTreeMap<Hash32, ProposalVotes>),
+                (BTreeMap<Hash32, u64>, BTreeMap<Hash32, DepositClaim>, BTreeMap<Hash32, DepositRecord>, BTreeMap<Hash32, Withdrawal>),
+            ),
         );
         let (
             (chain_id, height, last_block_hash, last_time_ms, params, validators),
             (accounts, nodes, contributions, experiments),
             (total_supply, burned, protocol_version, scheduled_upgrade, upgrade_signals),
+            ((assets, asset_balances, bridge, bridge_proposals), (bridge_decided, deposit_claims, deposits, withdrawals)),
         ): Body = borsh::from_slice(body).map_err(|e| format!("corrupt snapshot: {e}"))?;
         let mut s = State {
             chain_id,
@@ -584,6 +670,14 @@ impl State {
             protocol_version,
             scheduled_upgrade,
             upgrade_signals,
+            assets: Tracked::from(assets),
+            asset_balances: Tracked::from(asset_balances),
+            bridge: Tracked::from(bridge),
+            bridge_proposals: Tracked::from(bridge_proposals),
+            bridge_decided: Tracked::from(bridge_decided),
+            deposit_claims: Tracked::from(deposit_claims),
+            deposits: Tracked::from(deposits),
+            withdrawals: Tracked::from(withdrawals),
             tree: Smt::default(),
         };
         s.rebuild_tree();
@@ -591,15 +685,7 @@ impl State {
     }
 
     fn rebuild_tree(&mut self) {
-        fn leaves<V: BorshSerialize>(out: &mut Vec<(Hash32, Hash32)>, tag: u8, m: &Tracked<V>) {
-            out.extend(m.iter().map(|(k, v)| (tree_key(tag, k), state_leaf(tag, &k.0, v))));
-        }
-        let mut entries = Vec::new();
-        leaves(&mut entries, TAG_ACCOUNT, &self.accounts);
-        leaves(&mut entries, TAG_NODE, &self.nodes);
-        leaves(&mut entries, TAG_CONTRIBUTION, &self.contributions);
-        leaves(&mut entries, TAG_EXPERIMENT, &self.experiments);
-        self.tree = Smt::from_entries(entries);
+        self.tree = Smt::from_entries(self.all_leaves());
     }
 
     pub fn account(&self, a: &Address) -> Account {
@@ -736,6 +822,11 @@ impl State {
                 Ok(())
             }
             TxPayload::SignalUpgrade { plan } => self.signal_upgrade(sender, *plan, height),
+            TxPayload::TransferAsset { asset, to, amount } => self.transfer_asset(sender, asset, to, *amount),
+            TxPayload::ConfirmDeposit { asset, deposit_id, to, amount } => self.confirm_deposit(sender, asset, *deposit_id, to, *amount, now, height),
+            TxPayload::Withdraw { asset, amount, eth_recipient } => self.withdraw(sender, asset, *amount, eth_recipient, now, height),
+            TxPayload::PauseAsset { asset } => self.pause_asset(sender, asset),
+            TxPayload::VoteBridge { proposal } => self.vote_bridge(sender, proposal, height),
         }
     }
 

@@ -5,6 +5,7 @@
 //! and SHA3-256 commitments. See `docs/ARCHITECTURE.md`.
 
 pub mod amm;
+pub mod bridge;
 pub mod chain;
 pub mod consensus;
 pub mod crypto;

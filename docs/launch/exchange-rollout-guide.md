@@ -67,8 +67,16 @@ This also completes mainnet gate A3 (an upgrade rehearsed on real machines).
    - a Tessarq key: `tessarq keygen --encrypt --out bridge.enc.json`, then `tessarq export-pubkey`;
    - an Ethereum key: a new address from a hardware wallet (or `cast wallet new` for testnet).
 2. **Release** with `signal 3`.
-3. **Approve the committee on-chain.** Each validator runs one command (Claude gives it with the
-   release) naming the 5 members and the 3-of-5 threshold.
+3. **Approve the committee on-chain.** Claude writes a `committee.json` proposal with the 5 public
+   keys, the 5 Ethereum addresses, the 3-of-5 threshold and the vault address. Each validator
+   votes for it:
+   ```sh
+   sudo -u tessarq env TESSARQ_KEY_PASSWORD_FILE=/etc/tessarq/key.password \
+     tessarq vote-bridge --key /etc/tessarq/key.enc.json --proposal committee.json
+   ```
+   It takes effect when 3 of the 4 validators have voted (`tessarq get bridge` shows it).
+4. **List USDC** the same way with a `listing.json` (symbol, token address, supply cap and daily
+   limit), then check `tessarq get assets`.
 
 ## Step 3: the Ethereum vault (Sepolia first)
 

@@ -123,6 +123,64 @@ async fn experiment(State(s): S, Path(id): Path<String>) -> Response {
     }
 }
 
+/// Bridged assets (protocol v3): every listed asset with its supply, caps and limits.
+async fn assets(State(s): S) -> Json<Value> {
+    Json(json!(s.chain.read().unwrap().state.assets.values().collect::<Vec<_>>()))
+}
+
+async fn asset(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.assets.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn asset_balance(State(s): S, Path((asset, owner)): Path<(String, String)>) -> Response {
+    match (hash_arg(&asset), hash_arg(&owner)) {
+        (Ok(asset), Ok(owner)) => {
+            Json(json!({ "asset": asset, "owner": owner, "amount": s.chain.read().unwrap().state.asset_balance(&owner, &asset) })).into_response()
+        }
+        (Err(e), _) | (_, Err(e)) => e,
+    }
+}
+
+/// The bridge committee, threshold and vault.
+async fn bridge_committee(State(s): S) -> Response {
+    found(s.chain.read().unwrap().state.committee().cloned())
+}
+
+#[derive(serde::Deserialize)]
+struct Page {
+    from: Option<u64>,
+    limit: Option<u64>,
+}
+
+/// Withdrawals of an asset in id order, starting at `from` (at most 100): what the bridge
+/// committee releases from the vault.
+async fn withdrawals(State(s): S, Path(asset): Path<String>, Query(q): Query<Page>) -> Response {
+    let asset = match hash_arg(&asset) {
+        Ok(a) => a,
+        Err(e) => return e,
+    };
+    let c = s.chain.read().unwrap();
+    let from = q.from.unwrap_or(0);
+    let rows: Vec<_> = (from..from.saturating_add(q.limit.unwrap_or(100).min(100)))
+        .map_while(|id| c.state.withdrawals.get(&tessarq_core::bridge::withdrawal_key(&asset, id)).cloned())
+        .collect();
+    Json(json!(rows)).into_response()
+}
+
+/// Whether a vault deposit has been minted (404 until it has).
+async fn deposit(State(s): S, Path((asset, id)): Path<(String, u64)>) -> Response {
+    let asset = match hash_arg(&asset) {
+        Ok(a) => a,
+        Err(e) => return e,
+    };
+    let c = s.chain.read().unwrap();
+    let record = c.state.committee().and_then(|b| c.state.deposits.get(&tessarq_core::bridge::deposit_key(&b.vault, &asset, id)).cloned());
+    found(record)
+}
+
 #[derive(serde::Deserialize)]
 struct Recent {
     limit: Option<u64>,
@@ -235,6 +293,12 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
         .route("/experiment/{id}", get(experiment))
         .route("/validators", get(validators))
         .route("/genesis", get(genesis))
+        .route("/assets", get(assets))
+        .route("/asset/{id}", get(asset))
+        .route("/asset/{id}/balance/{owner}", get(asset_balance))
+        .route("/bridge", get(bridge_committee))
+        .route("/withdrawals/{asset}", get(withdrawals))
+        .route("/deposit/{asset}/{id}", get(deposit))
         .route("/tx", post(submit))
         .with_state(shared)
         .layer(middleware::from_fn_with_state(limits, rate_limit));

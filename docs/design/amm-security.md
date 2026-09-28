@@ -172,12 +172,17 @@ To be explicit about what can't be removed:
    the only fix.
 6. **Residual bugs**, bounded by the limits in §5.
 
-## 9. Decisions needed
+## 9. Decisions (2026-09-28)
 
-| # | Decision | Proposal |
-|---|---|---|
-| S1 | Sequential swaps (A) or one clearing price per block (B) | **B**, built in from the start |
-| S2 | Outflow breaker | 10% of a reserve per hour |
-| S3 | Per-swap price impact cap | 5% |
-| S4 | Launch TVL cap and step-up schedule | $250k; double after each 30 days without incident |
-| S5 | Who can pause | Any 3 of the 5 committee members, or >2/3 of validators; exits always stay open |
+The owner delegated these to engineering, with the brief "fair and viable for everyone". Each
+choice favours users and liquidity providers over the operators of the chain.
+
+| # | Decision | Chosen | Why it's the fair choice |
+|---|---|---|---|
+| S1 | Sequential swaps or one clearing price per block | **One clearing price per block (B)** | Nobody, including the block proposer, can profit from transaction order; every trader in a block gets the same price |
+| S2 | Outflow breaker | **10% of a reserve per hour** | A drain becomes visible and stoppable long before it's total; ordinary users never hit it |
+| S3 | Per-swap price impact cap | **5%** | A single trade can't sweep a pool or wreck the price for others |
+| S4 | Launch size cap | **$250k of the stablecoin side, doubled after each 30 days without incident** | The worst case is known and small while the code is new |
+| S5 | Who can pause | **Bridge: any single member, lifted only by validators (built in v3). Pools: >2/3 of validators or 3 of 5 members. Exits always open** | Stopping an attack must be fast; resuming needs broad agreement; a pause never traps anyone's funds |
+| S6 | Swap fee | **0.30%, all of it to liquidity providers** | The people taking the risk get the reward. The 0.05% burn cut is dropped: the chain already burns through transaction fees, and a cut would make the protocol's own liquidity a fee collector |
+| S7 | Who can provide liquidity | **Anyone**, on the same terms as the protocol's own liquidity | No privileged LPs; protocol-owned liquidity has no special rights except that its shares can't leave the bucket |

@@ -42,27 +42,38 @@ four parts, each a protocol change shipped through the upgrade mechanism:
 
 ## 2. Bridge (protocol version 3, plus an Ethereum contract)
 
+**Built (2026-09-28):** the Tessarq side, as protocol version 3 (`crate::bridge`,
+`state/assets.rs`), with tests in `tests/bridge.rs` and a multi-process test in `e2e_testnet`.
+
 **Deposits (Ethereum → Tessarq).**
 1. A user calls `TessarqVault.deposit(token, amount, tessarqAddress)` on Ethereum, which locks the
    tokens and emits `Deposit(id, token, amount, tessarqAddress)`.
-2. Committee members each watch Ethereum, wait for **finality** (not just confirmations), and
-   sign the deposit with their ML-DSA bridge key.
-3. Anyone submits `BridgeMint { deposit_id, asset, to, amount, signatures }`. The chain checks
-   ≥ k of n committee signatures, that `deposit_id` was never minted, and the asset cap, then
-   credits `to`.
+2. Committee members each watch Ethereum and wait for **finality** (not just confirmations).
+3. Each member sends its own `ConfirmDeposit { asset, deposit_id, to, amount }` transaction. The
+   asset is minted when `threshold` current members have confirmed **the same** deposit, recipient
+   and amount; a member confirming different details starts a separate claim that never combines
+   with the others. A minted deposit (keyed by vault, asset and id) can never be minted again.
+   *(Changed from the first draft's single transaction carrying k signatures: separate
+   confirmations need no off-chain signature gathering between members, and every confirmation is
+   on the public record.)*
 
 **Withdrawals (Tessarq → Ethereum).**
-1. `BridgeBurn { asset, amount, eth_recipient }` burns the asset on Tessarq and records a
-   withdrawal with a sequential id.
-2. Committee members sign the withdrawal with their **Ethereum (ECDSA) keys**. The vault releases
-   funds against k-of-n ECDSA signatures and marks the id used.
+1. `Withdraw { asset, amount, eth_recipient }` burns the asset on Tessarq and records a
+   withdrawal with a sequential id (`GET /withdrawals/{asset}`).
+2. Each member approves the withdrawal on Ethereum with its **ECDSA key**; the vault releases the
+   funds once `threshold` members have approved it, and marks the id used. Same pattern, no
+   signature gathering.
 
-**Limits (in code, not policy):** a per-asset supply cap, a per-day mint and withdrawal limit, and
-a pause that any committee member can trigger and only a k-of-n quorum can lift.
+**Limits (in code, not policy):** a per-asset supply cap, separate per-UTC-day mint and
+withdrawal limits, and a pause that **any single member** can trigger (a false alarm costs only
+delay, while a real one must be stopped fast) and only a **validator quorum** can lift. A pause
+stops minting and withdrawing; transfers between Tessarq accounts continue, so nobody's balance
+is frozen.
 
-**The committee** is named at genesis: n members with separate ML-DSA (Tessarq) and ECDSA
-(Ethereum) keys, on separate machines run by separate people. Proposed: **3-of-5** to start.
-Changing members needs a quorum of the current members (later: governance).
+**The committee, listings and limits are decided by validators** (`VoteBridge`, >2/3 of power):
+n members (1–16) with separate ML-DSA (Tessarq) and ECDSA (Ethereum) keys, on separate machines
+run by separate people, and a threshold that must be a strict majority. Proposed: **3-of-5**. When
+the committee is replaced, confirmations from removed members stop counting.
 
 **Honest trust statement.** This is a **custodial, committee-secured bridge**. If k members
 collude or are compromised, they can steal what's in the vault. Bridges are the most attacked

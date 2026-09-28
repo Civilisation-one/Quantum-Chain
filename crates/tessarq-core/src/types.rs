@@ -3,6 +3,7 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
+use crate::bridge::{AssetId, BridgeProposal, EthAddress};
 use crate::consensus::CommitCertificate;
 use crate::crypto::{self, address_of, ctx, hash_borsh, Address, Hash32, Keypair, PublicKey, Signature};
 use crate::merkle;
@@ -187,6 +188,35 @@ pub enum TxPayload {
     /// the scheduled one. Takes effect once signals for the same target reach >2/3 of power.
     SignalUpgrade {
         plan: Option<UpgradePlan>,
+    },
+    /// Protocol v3. Move a bridged asset between Tessarq accounts.
+    TransferAsset {
+        asset: AssetId,
+        to: Address,
+        amount: u64,
+    },
+    /// Protocol v3, bridge committee members only: confirm a deposit into the vault. The asset is
+    /// minted to `to` once `threshold` members have confirmed the same deposit, recipient and amount.
+    ConfirmDeposit {
+        asset: AssetId,
+        deposit_id: u64,
+        to: Address,
+        amount: u64,
+    },
+    /// Protocol v3. Burn a bridged asset for release from the vault to `eth_recipient`.
+    Withdraw {
+        asset: AssetId,
+        amount: u64,
+        eth_recipient: EthAddress,
+    },
+    /// Protocol v3, any single bridge committee member: stop minting and withdrawing an asset.
+    /// Only a validator quorum can resume it.
+    PauseAsset {
+        asset: AssetId,
+    },
+    /// Protocol v3, validators only: vote for a bridge proposal; it takes effect at >2/3 of power.
+    VoteBridge {
+        proposal: BridgeProposal,
     },
 }
 

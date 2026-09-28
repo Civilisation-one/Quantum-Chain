@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use serde_json::Value;
+use tessarq_core::bridge::{BridgeProposal, EthAddress};
 use tessarq_core::chain::{NodeProof, ReceiptProof};
 use tessarq_core::crypto::{address_of, ctx, Address, Hash32, Keypair, PublicKey, Signature};
 use tessarq_core::economics::{self, Economics, UNIT};
@@ -132,6 +133,57 @@ enum Cmd {
         to: String,
         #[arg(long)]
         amount: u64,
+    },
+    /// Send a bridged asset (protocol v3). Amounts are in the asset's base units.
+    AssetTransfer {
+        #[command(flatten)]
+        tx: TxArgs,
+        /// Asset id (`tessarq get assets`).
+        #[arg(long)]
+        asset: String,
+        #[arg(long)]
+        to: String,
+        #[arg(long)]
+        amount: u64,
+    },
+    /// Burn a bridged asset so the bridge committee releases it to an Ethereum address.
+    Withdraw {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        asset: String,
+        #[arg(long)]
+        amount: u64,
+        /// Ethereum address (0x…) to receive the tokens from the vault.
+        #[arg(long)]
+        eth_recipient: String,
+    },
+    /// Bridge committee members: confirm a vault deposit (minted once enough members confirm).
+    ConfirmDeposit {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        asset: String,
+        #[arg(long)]
+        deposit_id: u64,
+        #[arg(long)]
+        to: String,
+        #[arg(long)]
+        amount: u64,
+    },
+    /// Bridge committee members: pause minting and withdrawing an asset.
+    PauseAsset {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        asset: String,
+    },
+    /// Validators: vote for a bridge proposal (a JSON file: `{"action": {...}, "nonce": 0}`).
+    VoteBridge {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        proposal: PathBuf,
     },
     /// Enroll a DePIN node (sender = operator; node key co-signs).
     Enroll {
@@ -481,6 +533,27 @@ async fn real_main() -> Result<(), String> {
         Cmd::Transfer { tx, to, amount } => {
             let to = Hash32::from_hex(&to)?;
             println!("{}", send(&tx, TxPayload::Transfer { to, amount }).await?);
+        }
+        Cmd::AssetTransfer { tx, asset, to, amount } => {
+            let payload = TxPayload::TransferAsset { asset: Hash32::from_hex(&asset)?, to: Hash32::from_hex(&to)?, amount };
+            println!("{}", send(&tx, payload).await?);
+        }
+        Cmd::Withdraw { tx, asset, amount, eth_recipient } => {
+            let payload = TxPayload::Withdraw { asset: Hash32::from_hex(&asset)?, amount, eth_recipient: EthAddress::from_hex(&eth_recipient)? };
+            println!("{}", send(&tx, payload).await?);
+        }
+        Cmd::ConfirmDeposit { tx, asset, deposit_id, to, amount } => {
+            let payload = TxPayload::ConfirmDeposit { asset: Hash32::from_hex(&asset)?, deposit_id, to: Hash32::from_hex(&to)?, amount };
+            println!("{}", send(&tx, payload).await?);
+        }
+        Cmd::PauseAsset { tx, asset } => {
+            println!("{}", send(&tx, TxPayload::PauseAsset { asset: Hash32::from_hex(&asset)? }).await?);
+        }
+        Cmd::VoteBridge { tx, proposal } => {
+            let text = std::fs::read_to_string(&proposal).map_err(|e| format!("{}: {e}", proposal.display()))?;
+            let proposal: BridgeProposal = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", proposal.display()))?;
+            println!("proposal {}", proposal.id());
+            println!("{}", send(&tx, TxPayload::VoteBridge { proposal }).await?);
         }
         Cmd::Enroll { tx, node_key, resource, capability, class, simulated } => {
             let node = KeyFile::load(&node_key)?;
