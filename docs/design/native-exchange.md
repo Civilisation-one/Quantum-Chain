@@ -4,6 +4,13 @@
 exchange built into the protocol, not a pool on another chain (see
 [mainnet-readiness.md](../launch/mainnet-readiness.md), C1–C2).
 
+**AMM implementation status (2026-09-28):** the deterministic constant-product arithmetic and LP-share
+math now live in `tessarq-core::amm`, with invariant/adversarial tests. It is intentionally **not**
+wired into chain state or exposed as transactions yet: protocol v3's multi-asset ledger and bridged
+asset balances must land first. The proposed 0.05%-of-volume TSRQ burn is also not implemented in
+the arithmetic core because its exact denomination for both swap directions must be fixed before it
+becomes consensus logic.
+
 ## What it takes
 
 A market needs a second asset to trade TSRQ against. Tessarq has only TSRQ, so the exchange has
@@ -88,6 +95,32 @@ A constant-product market maker (`x · y = k`), the model Uniswap v2 proved out.
 - **Ordering (MEV).** The block proposer orders transactions and could sandwich swaps. Under PoA
   the validators are identified and bound by contract; `min_out` caps the damage. Encrypted or
   batch-auction ordering is a later improvement.
+
+### LP-share arithmetic now implemented
+
+For the first deposit `(x, y)`:
+
+```text
+total_shares    = floor(sqrt(x * y))
+locked_shares   = 1,000
+provider_shares = total_shares - locked_shares
+```
+
+For later proportional deposits:
+
+```text
+shares = min(
+    tsrq_in  * total_shares / tsrq_reserve,
+    asset_in * total_shares / asset_reserve
+)
+```
+
+Excess input on the non-limiting side is returned, rather than donated to existing LPs. Removing
+liquidity burns shares and returns the same floor-rounded fraction of both reserves. The 1,000
+locked shares cannot be burned.
+
+The swap core uses the 0.30% LP fee and exact-input constant-product pricing. The fee stays in the
+pool, and tests assert that the reserve product never decreases after a swap.
 
 ## 4. Protocol-owned liquidity from the liquidity bucket
 
