@@ -72,6 +72,8 @@ depends on ECDSA like everything else on Ethereum.
 
 ## 3. AMM (protocol version 4)
 
+Security analysis, design rules and loss limits: [amm-security.md](amm-security.md).
+
 A constant-product market maker (`x · y = k`), the model Uniswap v2 proved out.
 
 | Transaction | Effect |
