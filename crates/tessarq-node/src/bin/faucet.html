@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tessarq Faucet</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e3e3e0;
+    --accent: #4b3fb8; --ok: #1f7a4d; --bad: #b3261e; --code: #f0f0ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121214; --panel: #1b1b1f; --text: #ececf0; --muted: #9a9aa3; --line: #2c2c33;
+      --accent: #a99bff; --ok: #5ccf94; --bad: #ff8a80; --code: #232329;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: var(--muted); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; }
+  input { flex: 1 1 280px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: 14px ui-monospace, "SF Mono", Consolas, monospace; }
+  button { padding: 10px 16px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  #result { margin-top: 12px; overflow-wrap: anywhere; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  code, .mono { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tessarq Faucet</h1>
+  <p>Free testnet TSRQ for trying the chain. Testnet tokens have no value, and the testnet may be reset.</p>
+
+  <section>
+    <form id="f">
+      <input id="addr" placeholder="your address (64 hex characters)" autocomplete="off" spellcheck="false" required>
+      <button id="go" type="submit">Send me TSRQ</button>
+    </form>
+    <div id="result" role="status"></div>
+  </section>
+
+  <section>
+    <dl>
+      <dt>Per claim</dt><dd id="amount">…</dd>
+      <dt>Once every</dt><dd id="cooldown">…</dd>
+      <dt>Chain</dt><dd id="chain" class="mono">…</dd>
+      <dt>Faucet balance</dt><dd id="balance">…</dd>
+    </dl>
+  </section>
+
+  <section>
+    <p style="margin:0">No address yet? Install the <code>tessarq</code> CLI and run
+      <code>tessarq keygen --out me.json</code>. It prints your address. Keep <code>me.json</code> safe: it is your key.</p>
+  </section>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const UNIT = 1e9;
+  const fmt = (base) => (base / UNIT).toLocaleString(undefined, { maximumFractionDigits: 9 }) + " TSRQ";
+  const hours = (s) => s % 3600 === 0 ? (s / 3600) + " hours" : Math.round(s / 60) + " minutes";
+
+  async function loadInfo() {
+    try {
+      const i = await (await fetch("info")).json();
+      $("amount").textContent = fmt(i.amount);
+      $("cooldown").textContent = hours(i.cooldown_secs);
+      $("chain").textContent = i.chain_id;
+      $("balance").textContent = i.balance == null ? "unavailable" : fmt(i.balance);
+    } catch (e) {
+      $("balance").textContent = "unavailable";
+    }
+  }
+
+  $("f").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const out = $("result");
+    const address = $("addr").value.trim().replace(/^0x/, "");
+    if (!/^[0-9a-fA-F]{64}$/.test(address)) {
+      out.className = "bad";
+      out.textContent = "That doesn't look like an address: it should be 64 hex characters.";
+      return;
+    }
+    $("go").disabled = true;
+    out.className = "";
+    out.textContent = "Sending…";
+    try {
+      const r = await fetch("claim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address }) });
+      const v = await r.json();
+      if (r.ok) {
+        out.className = "ok";
+        out.textContent = "Sent " + v.amount_tsrq + " TSRQ. Transaction " + v.hash + ". It is final within a few seconds.";
+        loadInfo();
+      } else {
+        out.className = "bad";
+        out.textContent = v.error || ("Error " + r.status);
+      }
+    } catch (e) {
+      out.className = "bad";
+      out.textContent = "Couldn't reach the faucet. Try again shortly.";
+    } finally {
+      $("go").disabled = false;
+    }
+  });
+
+  loadInfo();
+</script>
+</body>
+</html>

@@ -10,6 +10,7 @@ use serde_json::Value;
 
 const BIN: &str = env!("CARGO_BIN_EXE_tessarq");
 const AGENT: &str = env!("CARGO_BIN_EXE_tessarq-agent");
+const FAUCET: &str = env!("CARGO_BIN_EXE_tessarq-faucet");
 
 struct Net {
     dir: PathBuf,
@@ -611,5 +612,105 @@ fn genesis_from_exported_public_keys() {
         .output()
         .unwrap();
     assert!(!bad.status.success());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Minimal HTTP POST of a JSON body with an `X-Forwarded-For` header; returns (status, body).
+fn http_post(port: u16, path: &str, body: &str, forwarded_for: &str) -> (u16, Value) {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(
+        s,
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nX-Forwarded-For: {forwarded_for}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    let status = out[9..12].parse().unwrap();
+    let json = out.split_once("\r\n\r\n").map_or("null", |(_, b)| b);
+    (status, serde_json::from_str(json).unwrap_or(Value::Null))
+}
+
+#[test]
+fn faucet_sends_once_per_address_and_ip() {
+    let pid = std::process::id() as u16;
+    // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
+    let (p2p_base, rpc_base) = (46300 + (pid % 250) * 5, 47600 + (pid % 250) * 5);
+    let faucet_port = rpc_base + 4;
+    let dir = std::env::temp_dir().join(format!("tessarq-faucet-{pid}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    cli(
+        &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
+        Path::new("."),
+    );
+    let mut net = Net { dir: dir.clone(), rpc_base, procs: (0..4).map(|_| None).collect() };
+    for i in 0..4 {
+        net.start(i);
+    }
+    net.wait("chain past height 2", 90, || net.height(0) >= 2);
+
+    // node0's validator account (1,000 TSRQ for fees) stands in for the faucet key.
+    let unit = 1_000_000_000u64;
+    let cfg = serde_json::json!({
+        "key_file": dir.join("node0/key.json"),
+        "rpc": net.rpc(0),
+        "listen": format!("127.0.0.1:{faucet_port}"),
+        "amount": unit,
+        "cooldown_secs": 3600,
+        "state_file": "faucet-state.json",
+        "trust_forwarded_for": true,
+    });
+    std::fs::write(dir.join("faucet.json"), cfg.to_string()).unwrap();
+    let spawn = || {
+        let log = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("faucet.log")).unwrap();
+        Command::new(FAUCET).args(["--config", dir.join("faucet.json").to_str().unwrap()]).stdout(Stdio::null()).stderr(log).spawn().unwrap()
+    };
+    let up = || std::net::TcpStream::connect(("127.0.0.1", faucet_port)).is_ok();
+    let mut faucet = spawn();
+    net.wait("faucet listening", 30, up);
+    assert!(http_get(faucet_port, "/").contains("Tessarq Faucet"));
+    let info: Value = serde_json::from_str(http_get(faucet_port, "/info").split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(info["amount"], unit);
+
+    let d = dir.to_str().unwrap();
+    let addr = |name: &str| cli(&["keygen", "--out", &format!("{d}/{name}.json")], &dir).trim().to_string();
+    let (a, b, c) = (addr("a"), addr("b"), addr("c"));
+    let claim = |to: &str, ip: &str| http_post(faucet_port, "/claim", &format!(r#"{{"address":"{to}"}}"#), ip);
+
+    // Two claims back to back: the second uses the next nonce while the first is still pending.
+    let (s, v) = claim(&a, "198.51.100.1");
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["amount"], unit);
+    let (s, v) = claim(&b, "198.51.100.2");
+    assert_eq!(s, 200, "{v}");
+
+    // Once per address and once per IP; malformed addresses are refused.
+    let (s, v) = claim(&a, "198.51.100.3");
+    assert_eq!(s, 429, "same address again: {v}");
+    assert!(v["retry_after_secs"].as_u64().unwrap() > 3500);
+    let (s, _) = claim(&c, "198.51.100.1");
+    assert_eq!(s, 429, "same IP again");
+    let (s, _) = claim("not-an-address", "198.51.100.4");
+    assert_eq!(s, 400);
+
+    let balance = |who: &str| net.get(0, &format!("account/{who}")).and_then(|v| v["balance"].as_u64()).unwrap_or(0);
+    net.wait("both claims finalised", 60, || balance(&a) == unit && balance(&b) == unit);
+
+    // The claim record survives a restart.
+    faucet.kill().unwrap();
+    faucet.wait().unwrap();
+    net.wait("faucet stopped", 10, || !up());
+    let mut faucet = spawn();
+    net.wait("faucet back", 30, up);
+    let (s, _) = claim(&a, "198.51.100.5");
+    assert_eq!(s, 429, "cooldown remembered across restarts");
+    let (s, v) = claim(&c, "198.51.100.6");
+    assert_eq!(s, 200, "{v}");
+    net.wait("third claim finalised", 60, || balance(&c) == unit);
+
+    faucet.kill().unwrap();
+    let _ = faucet.wait();
+    drop(net);
     let _ = std::fs::remove_dir_all(&dir);
 }

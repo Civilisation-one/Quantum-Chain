@@ -122,8 +122,12 @@ one node (`--rpc http://127.0.0.1:8650` on that server), using the faucet key.
 ## 7. Optional: a public RPC node
 
 Run a fifth, non-validator node for the public. Give it its own key (step 3), add its address to
-every validator's `trusted_peers`, set its `rpc_listen` to `0.0.0.0:8650` behind a TLS reverse
-proxy, and restart the validators. The RPC already rate-limits per client IP.
+every validator's `trusted_peers`, and restart the validators one at a time. Keep its
+`rpc_listen` on `127.0.0.1:8650` and put a TLS reverse proxy (Caddy) on the same server in front
+of it. The RPC rate-limits per client IP, but behind a local proxy every client shares the
+proxy's address, so the limit applies to all public traffic together.
+
+To hand out testnet TSRQ from the same server, run the faucet: see [`faucet/README.md`](faucet/README.md).
 
 ## Operating
 

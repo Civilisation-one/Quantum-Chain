@@ -2,5 +2,5 @@ docs/audits/** -text
 
 # Scripts and units run on Linux: always LF.
 *.sh text eol=lf
-deploy/tessarq.service text eol=lf
+*.service text eol=lf
 deploy/*.example text eol=lf

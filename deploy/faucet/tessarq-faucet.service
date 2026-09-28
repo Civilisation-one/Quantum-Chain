@@ -1,0 +1,43 @@
+# systemd unit for the Tessarq testnet faucet. Installed by deploy/faucet/install-faucet.sh as
+# /etc/systemd/system/tessarq-faucet.service.
+[Unit]
+Description=Tessarq testnet faucet
+Documentation=https://github.com/Civilisation-one/Quantum-Chain/tree/main/deploy/faucet
+After=network-online.target tessarq.service
+Wants=network-online.target
+
+[Service]
+User=tessarq-faucet
+Group=tessarq-faucet
+ExecStart=/opt/tessarq/bin/tessarq-faucet --config /etc/tessarq-faucet/faucet.json
+Environment=RUST_LOG=info
+Restart=on-failure
+RestartSec=10
+# The claim record (/var/lib/tessarq-faucet), created and owned by the service user.
+StateDirectory=tessarq-faucet
+StateDirectoryMode=0700
+
+# Hardening: the faucet reads its config and key, writes its claim record, and talks HTTP.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

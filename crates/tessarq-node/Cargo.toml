@@ -14,6 +14,10 @@ path = "src/main.rs"
 name = "tessarq-agent"
 path = "src/bin/tessarq-agent.rs"
 
+[[bin]]
+name = "tessarq-faucet"
+path = "src/bin/tessarq-faucet.rs"
+
 [dependencies]
 tessarq-core = { path = "../tessarq-core" }
 borsh.workspace = true
