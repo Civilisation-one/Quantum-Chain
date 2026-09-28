@@ -531,6 +531,16 @@ impl State {
 
     fn meta_leaf(&self) -> Hash32 {
         // last_block_hash is excluded: a header cannot commit to its own hash.
+        //
+        // A v3-capable binary must reproduce v1/v2 state roots exactly before activation. The
+        // bridge withdrawal sequence therefore enters consensus metadata only once v3 is active.
+        if self.protocol_version < 3 {
+            let meta = (
+                (&self.chain_id, self.height, self.last_time_ms, &self.params, &self.validators, self.total_supply, self.burned, self.collected_fees),
+                (self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals),
+            );
+            return state_leaf(TAG_META, b"meta", &meta);
+        }
         let meta = (
             (&self.chain_id, self.height, self.last_time_ms, &self.params, &self.validators, self.total_supply, self.burned, self.collected_fees),
             (self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals, self.next_bridge_withdrawal_id),
