@@ -38,6 +38,7 @@ tar -C "$out" -czf "$out/tessarq-linux-x86_64.tar.gz" tessarq-linux-x86_64
 cp "$out/tessarq-linux-x86_64.tar.gz" "$out/tessarq-$version-linux-x86_64.tar.gz"
 (cd "$out" && sha256sum tessarq-linux-x86_64.tar.gz > tessarq-linux-x86_64.tar.gz.sha256 \
   && sha256sum "tessarq-$version-linux-x86_64.tar.gz" > "tessarq-$version-linux-x86_64.tar.gz.sha256")
+rm -rf "$pkg"   # only the packaged files are uploaded
 cp deploy/downloads/index.html "$out/"
 
 # Publish into /var/www/downloads on the RPC VM (Caddy serves it).
