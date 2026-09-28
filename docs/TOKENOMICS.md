@@ -34,9 +34,9 @@ Every transaction fee is split when its block is finalised:
 
 | Share | Recipient |
 |---|---|
-| 30% | Platform maintenance account |
+| 21% | Platform maintenance account |
 | 13% | 13 developer accounts, **1% each** |
-| 57% | Variable pool, split between **burning** and **validators** (below) |
+| 66% | Variable pool, split between **burning** and **validators** (below) |
 
 ### Variable pool: quadratic burn (decided)
 
