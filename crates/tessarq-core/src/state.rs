@@ -11,14 +11,14 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
 use crate::consensus::{CommitCertificate, ValidatorSet};
-use crate::crypto::{self, address_of, ctx, Address, Hash32, PublicKey};
+use crate::crypto::{self, address_of, ctx, Address, Bytes, Hash32, PublicKey};
 use crate::economics::{self, Economics, Vesting};
 use crate::genesis::Genesis;
 use crate::merkle;
 use crate::recogniser::{self, FieldAssessment};
 use crate::smt::Smt;
 use crate::thinline::{EvidenceLabel, ExperimentRecord};
-use crate::types::{ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, SignedTx, TxPayload, UpgradePlan, Verdict};
+use crate::types::{AssetDefinition, AssetId, BridgeApproval, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, SignedTx, TxPayload, UpgradePlan, Verdict};
 
 /// Protocol version every chain starts at.
 pub const GENESIS_PROTOCOL_VERSION: u32 = 1;
@@ -90,6 +90,40 @@ impl Account {
     pub fn spendable(&self, now_ms: u64) -> u64 {
         self.balance.saturating_sub(self.vesting.map_or(0, |v| v.unvested(now_ms)))
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct AssetRecord {
+    pub id: AssetId,
+    pub definition: AssetDefinition,
+    /// Outstanding bridged units on Tessarq. This changes only on bridge mint/burn.
+    pub supply: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct AssetBalance {
+    pub owner: Address,
+    pub asset: AssetId,
+    pub amount: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct BridgeDepositRecord {
+    pub deposit_id: Hash32,
+    pub asset: AssetId,
+    pub to: Address,
+    pub amount: u64,
+    pub height: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct BridgeWithdrawalRecord {
+    pub withdrawal_id: u64,
+    pub asset: AssetId,
+    pub from: Address,
+    pub amount: u64,
+    pub eth_recipient: Bytes,
+    pub height: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
@@ -320,6 +354,11 @@ pub struct State {
     pub nodes: Tracked<NodeRecord>,
     pub contributions: Tracked<ContributionRecord>,
     pub experiments: Tracked<ExperimentEntry>,
+    pub assets: Tracked<AssetRecord>,
+    pub asset_balances: Tracked<AssetBalance>,
+    pub bridge_deposits: Tracked<BridgeDepositRecord>,
+    pub bridge_withdrawals: Tracked<BridgeWithdrawalRecord>,
+    pub next_bridge_withdrawal_id: u64,
     pub total_supply: u64,
     pub burned: u64,
     /// Fees collected in the current block, split at `finish_block` (always 0 between blocks).
@@ -330,13 +369,13 @@ pub struct State {
     pub scheduled_upgrade: Option<UpgradePlan>,
     /// Each validator's current upgrade signal: `Some(plan)` to schedule, `None` to cancel.
     pub upgrade_signals: BTreeMap<Address, Option<UpgradePlan>>,
-    /// Authenticated index of the four entry maps, kept in step after every transaction.
+    /// Authenticated index of all consensus entry maps, kept in step after every transaction.
     tree: Smt,
 }
 
 const SNAPSHOT_MAGIC: &[u8; 8] = b"TSRQSNAP";
 /// Raise whenever `State`'s snapshot body changes; nodes then fall back to replaying the log.
-pub const SNAPSHOT_FORMAT: u32 = 2;
+pub const SNAPSHOT_FORMAT: u32 = 3;
 const SNAPSHOT_DOMAIN: &[u8] = b"tessarq/snapshot/v1";
 const SNAPSHOT_HEADER_LEN: usize = 8 + 4 + 32;
 
@@ -345,6 +384,10 @@ const TAG_ACCOUNT: u8 = 1;
 const TAG_NODE: u8 = 2;
 const TAG_CONTRIBUTION: u8 = 3;
 const TAG_EXPERIMENT: u8 = 4;
+const TAG_ASSET: u8 = 5;
+const TAG_ASSET_BALANCE: u8 = 6;
+const TAG_BRIDGE_DEPOSIT: u8 = 7;
+const TAG_BRIDGE_WITHDRAWAL: u8 = 8;
 
 pub fn state_leaf<V: BorshSerialize>(tag: u8, key: &[u8], value: &V) -> Hash32 {
     merkle::leaf_hash(&borsh::to_vec(&(tag, key, value)).unwrap())
@@ -366,6 +409,14 @@ pub fn contribution_leaf(record: &ContributionRecord) -> Hash32 {
 /// Tree position of a contribution record.
 pub fn contribution_key(event_id: &Hash32) -> Hash32 {
     tree_key(TAG_CONTRIBUTION, event_id)
+}
+
+pub fn asset_balance_key(owner: &Address, asset: &AssetId) -> Hash32 {
+    crypto::hash_borsh(b"tessarq/asset-balance-key/v1", &(owner, asset))
+}
+
+fn bridge_withdrawal_key(withdrawal_id: u64) -> Hash32 {
+    crypto::hash_borsh(b"tessarq/bridge-withdrawal-key/v1", &withdrawal_id)
 }
 
 impl State {
@@ -398,6 +449,11 @@ impl State {
             nodes: Tracked::default(),
             contributions: Tracked::default(),
             experiments: Tracked::default(),
+            assets: Tracked::default(),
+            asset_balances: Tracked::default(),
+            bridge_deposits: Tracked::default(),
+            bridge_withdrawals: Tracked::default(),
+            next_bridge_withdrawal_id: 0,
             total_supply,
             burned: 0,
             collected_fees: 0,
@@ -474,7 +530,7 @@ impl State {
         // last_block_hash is excluded: a header cannot commit to its own hash.
         let meta = (
             (&self.chain_id, self.height, self.last_time_ms, &self.params, &self.validators, self.total_supply, self.burned, self.collected_fees),
-            (self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals),
+            (self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals, self.next_bridge_withdrawal_id),
         );
         state_leaf(TAG_META, b"meta", &meta)
     }
@@ -490,13 +546,24 @@ impl State {
         sync(&mut self.tree, TAG_NODE, &mut self.nodes);
         sync(&mut self.tree, TAG_CONTRIBUTION, &mut self.contributions);
         sync(&mut self.tree, TAG_EXPERIMENT, &mut self.experiments);
+        sync(&mut self.tree, TAG_ASSET, &mut self.assets);
+        sync(&mut self.tree, TAG_ASSET_BALANCE, &mut self.asset_balances);
+        sync(&mut self.tree, TAG_BRIDGE_DEPOSIT, &mut self.bridge_deposits);
+        sync(&mut self.tree, TAG_BRIDGE_WITHDRAWAL, &mut self.bridge_withdrawals);
     }
 
     /// O(1): the tree is kept current after every transaction; only the small metadata leaf is
     /// hashed here.
     pub fn state_root(&self) -> Hash32 {
         debug_assert!(
-            self.accounts.dirty.is_empty() && self.nodes.dirty.is_empty() && self.contributions.dirty.is_empty() && self.experiments.dirty.is_empty(),
+            self.accounts.dirty.is_empty()
+                && self.nodes.dirty.is_empty()
+                && self.contributions.dirty.is_empty()
+                && self.experiments.dirty.is_empty()
+                && self.assets.dirty.is_empty()
+                && self.asset_balances.dirty.is_empty()
+                && self.bridge_deposits.dirty.is_empty()
+                && self.bridge_withdrawals.dirty.is_empty(),
             "state tree not flushed"
         );
         state_root_from(&self.meta_leaf(), &self.tree.root())
@@ -521,6 +588,10 @@ impl State {
         entries.extend(self.nodes.iter().map(|(k, v)| (tree_key(TAG_NODE, k), state_leaf(TAG_NODE, &k.0, v))));
         entries.extend(self.contributions.iter().map(|(k, v)| (tree_key(TAG_CONTRIBUTION, k), state_leaf(TAG_CONTRIBUTION, &k.0, v))));
         entries.extend(self.experiments.iter().map(|(k, v)| (tree_key(TAG_EXPERIMENT, k), state_leaf(TAG_EXPERIMENT, &k.0, v))));
+        entries.extend(self.assets.iter().map(|(k, v)| (tree_key(TAG_ASSET, k), state_leaf(TAG_ASSET, &k.0, v))));
+        entries.extend(self.asset_balances.iter().map(|(k, v)| (tree_key(TAG_ASSET_BALANCE, k), state_leaf(TAG_ASSET_BALANCE, &k.0, v))));
+        entries.extend(self.bridge_deposits.iter().map(|(k, v)| (tree_key(TAG_BRIDGE_DEPOSIT, k), state_leaf(TAG_BRIDGE_DEPOSIT, &k.0, v))));
+        entries.extend(self.bridge_withdrawals.iter().map(|(k, v)| (tree_key(TAG_BRIDGE_WITHDRAWAL, k), state_leaf(TAG_BRIDGE_WITHDRAWAL, &k.0, v))));
         state_root_from(&self.meta_leaf(), &Smt::from_entries(entries).root())
     }
 
@@ -532,7 +603,8 @@ impl State {
         let body = borsh::to_vec(&(
             (&self.chain_id, self.height, &self.last_block_hash, self.last_time_ms, &self.params, &self.validators),
             (&self.accounts.map, &self.nodes.map, &self.contributions.map, &self.experiments.map),
-            (self.total_supply, self.burned, self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals),
+            (&self.assets.map, &self.asset_balances.map, &self.bridge_deposits.map, &self.bridge_withdrawals.map),
+            (self.next_bridge_withdrawal_id, self.total_supply, self.burned, self.protocol_version, &self.scheduled_upgrade, &self.upgrade_signals),
         ))
         .expect("borsh encoding into Vec cannot fail");
         let mut out = Vec::with_capacity(SNAPSHOT_HEADER_LEN + body.len());
@@ -560,12 +632,14 @@ impl State {
         type Body = (
             (String, u64, Hash32, u64, ChainParams, ValidatorSet),
             (BTreeMap<Hash32, Account>, BTreeMap<Hash32, NodeRecord>, BTreeMap<Hash32, ContributionRecord>, BTreeMap<Hash32, ExperimentEntry>),
-            (u64, u64, u32, Option<UpgradePlan>, BTreeMap<Address, Option<UpgradePlan>>),
+            (BTreeMap<Hash32, AssetRecord>, BTreeMap<Hash32, AssetBalance>, BTreeMap<Hash32, BridgeDepositRecord>, BTreeMap<Hash32, BridgeWithdrawalRecord>),
+            (u64, u64, u64, u32, Option<UpgradePlan>, BTreeMap<Address, Option<UpgradePlan>>),
         );
         let (
             (chain_id, height, last_block_hash, last_time_ms, params, validators),
             (accounts, nodes, contributions, experiments),
-            (total_supply, burned, protocol_version, scheduled_upgrade, upgrade_signals),
+            (assets, asset_balances, bridge_deposits, bridge_withdrawals),
+            (next_bridge_withdrawal_id, total_supply, burned, protocol_version, scheduled_upgrade, upgrade_signals),
         ): Body = borsh::from_slice(body).map_err(|e| format!("corrupt snapshot: {e}"))?;
         let mut s = State {
             chain_id,
@@ -578,6 +652,11 @@ impl State {
             nodes: Tracked::from(nodes),
             contributions: Tracked::from(contributions),
             experiments: Tracked::from(experiments),
+            assets: Tracked::from(assets),
+            asset_balances: Tracked::from(asset_balances),
+            bridge_deposits: Tracked::from(bridge_deposits),
+            bridge_withdrawals: Tracked::from(bridge_withdrawals),
+            next_bridge_withdrawal_id,
             total_supply,
             burned,
             collected_fees: 0,
@@ -599,11 +678,31 @@ impl State {
         leaves(&mut entries, TAG_NODE, &self.nodes);
         leaves(&mut entries, TAG_CONTRIBUTION, &self.contributions);
         leaves(&mut entries, TAG_EXPERIMENT, &self.experiments);
+        leaves(&mut entries, TAG_ASSET, &self.assets);
+        leaves(&mut entries, TAG_ASSET_BALANCE, &self.asset_balances);
+        leaves(&mut entries, TAG_BRIDGE_DEPOSIT, &self.bridge_deposits);
+        leaves(&mut entries, TAG_BRIDGE_WITHDRAWAL, &self.bridge_withdrawals);
         self.tree = Smt::from_entries(entries);
     }
 
     pub fn account(&self, a: &Address) -> Account {
         self.accounts.get(a).cloned().unwrap_or_default()
+    }
+
+    pub fn asset(&self, asset: &AssetId) -> Option<&AssetRecord> {
+        self.assets.get(asset)
+    }
+
+    pub fn asset_balance(&self, owner: &Address, asset: &AssetId) -> u64 {
+        self.asset_balances.get(&asset_balance_key(owner, asset)).map_or(0, |b| b.amount)
+    }
+
+    pub fn bridge_deposit(&self, deposit_id: &Hash32) -> Option<&BridgeDepositRecord> {
+        self.bridge_deposits.get(deposit_id)
+    }
+
+    pub fn bridge_withdrawal(&self, withdrawal_id: u64) -> Option<&BridgeWithdrawalRecord> {
+        self.bridge_withdrawals.get(&bridge_withdrawal_key(withdrawal_id))
     }
 
     /// Validate and apply one transaction atomically: on `Err` the state is unchanged.
