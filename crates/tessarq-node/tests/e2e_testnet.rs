@@ -724,11 +724,12 @@ fn faucet_sends_once_per_address_and_ip() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Protocol v3 over real processes: the network upgrades v1 → v2 → v3 in place, validators name
-/// a bridge committee and list an asset with `vote-bridge`, two of three members confirm a
-/// deposit, and the minted asset is withdrawn, all through the CLI and RPC.
+/// Protocols v3 and v4 over real processes: the network upgrades v1 → v2 → v3 in place, validators
+/// name a bridge committee and list an asset with `vote-bridge`, two of three members confirm a
+/// deposit, the minted asset is withdrawn; then v4, a pool seeded from the liquidity bucket, and a
+/// swap. All through the CLI and RPC.
 #[test]
-fn bridge_over_rpc_after_upgrading_to_protocol_3() {
+fn bridge_and_exchange_over_rpc_after_upgrading_to_protocol_4() {
     let pid = std::process::id() as u16;
     // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
     let (p2p_base, rpc_base) = (48900 + (pid % 50) * 5, 9000 + (pid % 200) * 5);
@@ -857,6 +858,29 @@ fn bridge_over_rpc_after_upgrading_to_protocol_3() {
     assert_eq!((w["amount"].as_u64(), w["eth_recipient"].as_str()), (Some(2_000_000), Some(eth.as_str())));
     assert_eq!(balance(&alice), 3_000_000);
     assert_eq!(net.get(0, &format!("asset/{usdc}")).unwrap()["supply"], 3_000_000);
+
+    // Protocol v4: validators seed a pool from the liquidity bucket, then a swap clears at the end
+    // of its block.
+    let at = net.height(0) + 25;
+    for i in 0..3 {
+        cli(&["signal-upgrade", "--rpc", &net.rpc(i), "--key", &format!("{d}/node{i}/key.json"), "--version", "4", "--height", &at.to_string()], &dir);
+    }
+    net.wait("protocol 4 active", 120, || status("protocol_version") == 4);
+    let bucket = tessarq_core::economics::liquidity_bridge().to_string();
+    cli(&["asset-transfer", "--rpc", &rpc, "--key", &format!("{d}/alice.json"), "--asset", &usdc, "--to", &bucket, "--amount", "2000000"], &dir);
+    net.wait("bucket funded", 30, || balance(&bucket) == 2_000_000);
+    vote(
+        "seed",
+        serde_json::json!({ "nonce": 0, "action": { "type": "seed_pool", "asset": usdc, "tsrq": 2_000_000_000u64, "asset_amount": 2_000_000u64, "max_asset_reserve": 1_000_000_000u64 } }),
+    );
+    net.wait("pool seeded", 30, || net.get(0, &format!("pool/{usdc}")).is_some_and(|p| p["asset_reserve"] == 2_000_000));
+    let out =
+        cli(&["swap", "--rpc", &rpc, "--key", &format!("{d}/m0.json"), "--asset", &usdc, "--direction", "tsrq-for-asset", "--amount-in", "10000000"], &dir);
+    assert!(out.contains("min_out"), "{out}");
+    net.wait("swap filled", 30, || balance(&m0) > 0);
+    let pool = net.get(0, &format!("pool/{usdc}")).unwrap();
+    assert_eq!(pool["tsrq_reserve"], 2_010_000_000u64);
+    assert_eq!(pool["asset_reserve"].as_u64().unwrap(), 2_000_000 - balance(&m0));
 
     drop(net);
     let _ = std::fs::remove_dir_all(&dir);

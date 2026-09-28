@@ -11,11 +11,13 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
 mod assets;
+mod pools;
 
 use crate::bridge::{AssetBalance, AssetInfo, BridgeCommittee, DepositClaim, DepositRecord, ProposalVotes, Withdrawal};
 use crate::consensus::{CommitCertificate, ValidatorSet};
 use crate::crypto::{self, address_of, ctx, Address, Hash32, PublicKey};
 use crate::economics::{self, Economics, Vesting};
+use crate::exchange::{LpPosition, PendingOrder, Pool};
 use crate::genesis::Genesis;
 use crate::merkle;
 use crate::recogniser::{self, FieldAssessment};
@@ -355,6 +357,13 @@ pub struct State {
     pub deposits: Tracked<DepositRecord>,
     /// Burns waiting for release from the vault, keyed by `bridge::withdrawal_key`.
     pub withdrawals: Tracked<Withdrawal>,
+    /// Protocol version 4: exchange pools keyed by asset, and LP positions keyed by
+    /// `exchange::position_key`.
+    pub pools: Tracked<Pool>,
+    pub lp_positions: Tracked<LpPosition>,
+    /// Swap orders of the current block, cleared in `finish_block` (always empty between blocks,
+    /// so not part of the state tree).
+    pub pending_orders: Vec<PendingOrder>,
     /// Authenticated index of the entry maps, kept in step after every transaction.
     tree: Smt,
 }
@@ -378,6 +387,8 @@ const TAG_BRIDGE_DECIDED: u8 = 9;
 const TAG_DEPOSIT_CLAIM: u8 = 10;
 const TAG_DEPOSIT: u8 = 11;
 const TAG_WITHDRAWAL: u8 = 12;
+const TAG_POOL: u8 = 13;
+const TAG_LP_POSITION: u8 = 14;
 
 pub fn state_leaf<V: BorshSerialize>(tag: u8, key: &[u8], value: &V) -> Hash32 {
     merkle::leaf_hash(&borsh::to_vec(&(tag, key, value)).unwrap())
@@ -445,6 +456,9 @@ impl State {
             deposit_claims: Tracked::default(),
             deposits: Tracked::default(),
             withdrawals: Tracked::default(),
+            pools: Tracked::default(),
+            lp_positions: Tracked::default(),
+            pending_orders: Vec::new(),
             tree,
         })
     }
@@ -481,6 +495,7 @@ impl State {
     /// to the signers of `last_commit` (the parent block's certificate) pro rata by power, or to
     /// the whole set at height 1; every rounding remainder goes to the proposer.
     pub fn finish_block(&mut self, height: u64, time_ms: u64, proposer: Address, last_commit: Option<&CommitCertificate>) {
+        self.clear_orders(time_ms);
         let fees = std::mem::take(&mut self.collected_fees);
         if fees > 0 {
             let e = self.params.economics.clone();
@@ -549,6 +564,8 @@ impl State {
         sync(&mut self.tree, TAG_DEPOSIT_CLAIM, &mut self.deposit_claims);
         sync(&mut self.tree, TAG_DEPOSIT, &mut self.deposits);
         sync(&mut self.tree, TAG_WITHDRAWAL, &mut self.withdrawals);
+        sync(&mut self.tree, TAG_POOL, &mut self.pools);
+        sync(&mut self.tree, TAG_LP_POSITION, &mut self.lp_positions);
     }
 
     fn is_flushed(&self) -> bool {
@@ -564,6 +581,8 @@ impl State {
             && self.deposit_claims.dirty.is_empty()
             && self.deposits.dirty.is_empty()
             && self.withdrawals.dirty.is_empty()
+            && self.pools.dirty.is_empty()
+            && self.lp_positions.dirty.is_empty()
     }
 
     /// Every (tree key, leaf) pair of the state, for rebuilding the tree from the maps.
@@ -584,6 +603,8 @@ impl State {
         leaves(&mut entries, TAG_DEPOSIT_CLAIM, &self.deposit_claims);
         leaves(&mut entries, TAG_DEPOSIT, &self.deposits);
         leaves(&mut entries, TAG_WITHDRAWAL, &self.withdrawals);
+        leaves(&mut entries, TAG_POOL, &self.pools);
+        leaves(&mut entries, TAG_LP_POSITION, &self.lp_positions);
         entries
     }
 
@@ -615,7 +636,7 @@ impl State {
     /// version, a SHA3 checksum of the body, then the body. The state tree isn't stored; it's
     /// rebuilt from the maps on load.
     pub fn encode_snapshot(&self) -> Vec<u8> {
-        assert_eq!(self.collected_fees, 0, "snapshots are taken between blocks");
+        assert!(self.collected_fees == 0 && self.pending_orders.is_empty(), "snapshots are taken between blocks");
         let body = borsh::to_vec(&(
             (&self.chain_id, self.height, &self.last_block_hash, self.last_time_ms, &self.params, &self.validators),
             (&self.accounts.map, &self.nodes.map, &self.contributions.map, &self.experiments.map),
@@ -624,6 +645,7 @@ impl State {
                 (&self.assets.map, &self.asset_balances.map, &self.bridge.map, &self.bridge_proposals.map),
                 (&self.bridge_decided.map, &self.deposit_claims.map, &self.deposits.map, &self.withdrawals.map),
             ),
+            (&self.pools.map, &self.lp_positions.map),
         ))
         .expect("borsh encoding into Vec cannot fail");
         let mut out = Vec::with_capacity(SNAPSHOT_HEADER_LEN + body.len());
@@ -656,12 +678,14 @@ impl State {
                 (BTreeMap<Hash32, AssetInfo>, BTreeMap<Hash32, AssetBalance>, BTreeMap<Hash32, BridgeCommittee>, BTreeMap<Hash32, ProposalVotes>),
                 (BTreeMap<Hash32, u64>, BTreeMap<Hash32, DepositClaim>, BTreeMap<Hash32, DepositRecord>, BTreeMap<Hash32, Withdrawal>),
             ),
+            (BTreeMap<Hash32, Pool>, BTreeMap<Hash32, LpPosition>),
         );
         let (
             (chain_id, height, last_block_hash, last_time_ms, params, validators),
             (accounts, nodes, contributions, experiments),
             (total_supply, burned, protocol_version, scheduled_upgrade, upgrade_signals),
             ((assets, asset_balances, bridge, bridge_proposals), (bridge_decided, deposit_claims, deposits, withdrawals)),
+            (pools, lp_positions),
         ): Body = borsh::from_slice(body).map_err(|e| format!("corrupt snapshot: {e}"))?;
         let mut s = State {
             chain_id,
@@ -688,6 +712,9 @@ impl State {
             deposit_claims: Tracked::from(deposit_claims),
             deposits: Tracked::from(deposits),
             withdrawals: Tracked::from(withdrawals),
+            pools: Tracked::from(pools),
+            lp_positions: Tracked::from(lp_positions),
+            pending_orders: Vec::new(),
             tree: Smt::default(),
         };
         s.rebuild_tree();
@@ -751,6 +778,9 @@ impl State {
             TxPayload::Transfer { to, amount } => {
                 if *amount == 0 {
                     return Err(Rejected("zero transfer"));
+                }
+                if *to == crate::exchange::vault() && self.protocol_version >= 4 {
+                    return Err(Rejected("the exchange vault only receives tokens through pool transactions"));
                 }
                 if spendable < *amount {
                     return Err(TxError::Balance);
@@ -837,6 +867,13 @@ impl State {
             TxPayload::Withdraw { asset, amount, eth_recipient } => self.withdraw(sender, asset, *amount, eth_recipient, now, height),
             TxPayload::PauseAsset { asset } => self.pause_asset(sender, asset),
             TxPayload::VoteBridge { proposal } => self.vote_bridge(sender, proposal, height),
+            TxPayload::Swap { asset, direction, amount_in, min_out, expires_at_height } => {
+                self.swap(sender, spendable, asset, *direction, *amount_in, *min_out, *expires_at_height, height)
+            }
+            TxPayload::AddLiquidity { asset, tsrq, asset_amount, min_shares } => {
+                self.add_liquidity(sender, spendable, asset, *tsrq, *asset_amount, *min_shares)
+            }
+            TxPayload::RemoveLiquidity { asset, shares, min_tsrq, min_asset } => self.remove_liquidity(sender, asset, *shares, *min_tsrq, *min_asset),
         }
     }
 

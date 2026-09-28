@@ -149,6 +149,48 @@ async fn bridge_committee(State(s): S) -> Response {
     found(s.chain.read().unwrap().state.committee().cloned())
 }
 
+/// Exchange pools (protocol v4).
+async fn pools(State(s): S) -> Json<Value> {
+    Json(json!(s.chain.read().unwrap().state.pools.values().collect::<Vec<_>>()))
+}
+
+async fn pool(State(s): S, Path(asset): Path<String>) -> Response {
+    match hash_arg(&asset) {
+        Ok(a) => found(s.chain.read().unwrap().state.pools.get(&a).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn lp_position(State(s): S, Path((asset, owner)): Path<(String, String)>) -> Response {
+    match (hash_arg(&asset), hash_arg(&owner)) {
+        (Ok(asset), Ok(owner)) => {
+            Json(json!({ "asset": asset, "owner": owner, "shares": s.chain.read().unwrap().state.lp_shares(&owner, &asset) })).into_response()
+        }
+        (Err(e), _) | (_, Err(e)) => e,
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct QuoteQuery {
+    direction: tessarq_core::amm::SwapDirection,
+    amount_in: u64,
+}
+
+/// What a swap would get if it were the only order in its block. Orders in the same block share
+/// one price, so the fill can differ; set `min_out` a little below this.
+async fn quote(State(s): S, Path(asset): Path<String>, Query(q): Query<QuoteQuery>) -> Response {
+    let asset = match hash_arg(&asset) {
+        Ok(a) => a,
+        Err(e) => return e,
+    };
+    let c = s.chain.read().unwrap();
+    let Some(p) = c.state.pools.get(&asset) else { return err(StatusCode::NOT_FOUND, "no such pool") };
+    match tessarq_core::amm::swap_exact_in(p.reserves(), q.direction, q.amount_in, 0) {
+        Ok(v) => Json(json!({ "amount_in": v.amount_in, "amount_out": v.amount_out, "fee": v.fee_amount })).into_response(),
+        Err(e) => err(StatusCode::BAD_REQUEST, e.to_string()),
+    }
+}
+
 #[derive(serde::Deserialize)]
 struct Page {
     from: Option<u64>,
@@ -299,6 +341,10 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
         .route("/bridge", get(bridge_committee))
         .route("/withdrawals/{asset}", get(withdrawals))
         .route("/deposit/{asset}/{id}", get(deposit))
+        .route("/pools", get(pools))
+        .route("/pool/{asset}", get(pool))
+        .route("/pool/{asset}/position/{owner}", get(lp_position))
+        .route("/pool/{asset}/quote", get(quote))
         .route("/tx", post(submit))
         .with_state(shared)
         .layer(middleware::from_fn_with_state(limits, rate_limit));

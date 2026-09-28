@@ -3,6 +3,7 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
+use crate::amm::SwapDirection;
 use crate::bridge::{AssetId, BridgeProposal, EthAddress};
 use crate::consensus::CommitCertificate;
 use crate::crypto::{self, address_of, ctx, hash_borsh, Address, Hash32, Keypair, PublicKey, Signature};
@@ -217,6 +218,30 @@ pub enum TxPayload {
     /// Protocol v3, validators only: vote for a bridge proposal; it takes effect at >2/3 of power.
     VoteBridge {
         proposal: BridgeProposal,
+    },
+    /// Protocol v4. A swap order: `amount_in` is held until the end of the block, when every order
+    /// on the pool fills at one price (or is refunded in full if it would get less than `min_out`).
+    Swap {
+        asset: AssetId,
+        direction: SwapDirection,
+        amount_in: u64,
+        min_out: u64,
+        /// The order is refused if included after this height.
+        expires_at_height: u64,
+    },
+    /// Protocol v4. Deposit both sides at the pool's ratio; unused amounts stay with the sender.
+    AddLiquidity {
+        asset: AssetId,
+        tsrq: u64,
+        asset_amount: u64,
+        min_shares: u64,
+    },
+    /// Protocol v4. Burn LP shares for both sides. Always allowed, even when the pool is paused.
+    RemoveLiquidity {
+        asset: AssetId,
+        shares: u64,
+        min_tsrq: u64,
+        min_asset: u64,
     },
 }
 

@@ -11,6 +11,7 @@ pub mod clearing;
 pub mod consensus;
 pub mod crypto;
 pub mod economics;
+pub mod exchange;
 pub mod genesis;
 pub mod merkle;
 pub mod recogniser;

@@ -85,29 +85,47 @@ depends on ECDSA like everything else on Ethereum.
 
 Security analysis, design rules and loss limits: [amm-security.md](amm-security.md).
 
-A constant-product market maker (`x · y = k`), the model Uniswap v2 proved out.
+**Built (2026-09-28)** as protocol version 4: MarekK's pool arithmetic (`amm.rs`), one clearing
+price per block (`clearing.rs`), pools and LP positions in state (`exchange.rs`,
+`state/pools.rs`). Tests: `tests/exchange.rs`, `clearing` unit tests (including 3,000 randomised
+rounds) and the multi-process `e2e_testnet` run from v1 to v4.
+
+A constant-product market maker (`x · y = k`), the model Uniswap v2 proved out, with every swap in
+a block filled at **one price** (amm-security.md §4, option B).
 
 | Transaction | Effect |
 |---|---|
-| `CreatePool { asset }` | A TSRQ/`asset` pool; one pool per asset |
-| `AddLiquidity { pool, tsrq, asset_amount, min_shares }` | Deposit both sides at the current ratio; receive LP shares |
-| `RemoveLiquidity { pool, shares, min_tsrq, min_asset }` | Burn shares; receive both sides |
-| `Swap { pool, give, amount_in, min_out, expires_at_height }` | Trade one side for the other |
+| `SeedPool` (validator decision, §4) | The only way a pool is created; one pool per asset |
+| `AddLiquidity { asset, tsrq, asset_amount, min_shares }` | Deposit both sides at the current ratio; receive LP shares. Anyone, on equal terms |
+| `RemoveLiquidity { asset, shares, min_tsrq, min_asset }` | Burn shares; receive both sides. **Always allowed**, even when paused |
+| `Swap { asset, direction, amount_in, min_out, expires_at_height }` | An order: its input is held by the vault until the end of the block, then it fills at the block's price or is refunded in full |
 
-- **Swap fee 0.30%**, kept in the pool (paid to liquidity providers). Proposed: **0.05% of that
-  goes to the TSRQ burn**, so exchange volume also reduces supply toward the floor (owner decision).
+- **One price per block.** Buys and sells are matched against each other; only the net imbalance
+  trades against the curve. Everyone in the block gets the same price, so transaction order is
+  worth nothing and sandwiching is impossible. Nobody does worse than their whole side would have
+  trading alone against the pool, and the smaller side does better.
+- **Swap fee 0.30% on the net amount the pool absorbs, all to liquidity providers.** (The proposed
+  burn cut was dropped: decision S6 in amm-security.md.) Orders matched against each other pay no
+  pool fee.
+- **Loss limits (refund, never partial fill):** an order is refunded in full if it would get less
+  than its `min_out`, if the block's net trade would take in more than 2.47% of a reserve (about a
+  5% price move), or if the pool would pay out more than 10% of a reserve in the hour.
+- **Pause:** pausing an asset (any one bridge committee member) also stops its pool's swaps and
+  deposits; orders already in the block are refunded; withdrawals of liquidity stay open. Resuming
+  needs a validator decision.
+- **Size cap** per pool (`max_asset_reserve`), set when it's created and changed by validators
+  (`SetPoolLimits`, which also sets the impact and outflow bounds).
+- **No donation attack:** every pool's tokens sit in one keyless vault account, and reserves are
+  tracked in each pool's record; transfers to the vault are refused.
 - **Integer math only** (`u128`), rounding always in the pool's favour, so every replica agrees and
   no rounding can drain a pool.
 - **First-deposit protection:** the first 1,000 LP share units are locked forever, which blocks the
   known share-inflation attack on empty pools.
 - **Slippage and staleness:** every swap carries `min_out` and an expiry height; it fails instead of
   filling at a worse price.
-- **Price history:** each pool keeps cumulative-price accumulators, so a time-weighted average
-  price (TWAP) is available on-chain for later features. The spot price must never be used as an
+- **Price history (not built yet):** cumulative-price accumulators for a time-weighted average
+  price. Nothing on-chain reads a pool's price today, and the spot price must never be used as an
   oracle.
-- **Ordering (MEV).** The block proposer orders transactions and could sandwich swaps. Under PoA
-  the validators are identified and bound by contract; `min_out` caps the damage. Encrypted or
-  batch-auction ordering is a later improvement.
 
 ### LP-share arithmetic now implemented
 
@@ -136,6 +154,11 @@ The swap core uses the 0.30% LP fee and exact-input constant-product pricing. Th
 pool, and tests assert that the reserve product never decreases after a swap.
 
 ## 4. Protocol-owned liquidity from the liquidity bucket
+
+**Built** as validator decisions (`SeedPool`, `UnseedPool`, >2/3 of power) rather than a separate
+liquidity committee: the validators already decide the bridge, and one decision process is simpler
+to secure. USDC to pair with the bucket's TSRQ is first sent to the bucket's address
+(`asset-transfer` to `economics::liquidity_bridge()`), where it becomes protocol-owned.
 
 The 100M TSRQ liquidity-and-bridge bucket sits at a keyless address. Version 4 adds exactly one
 way to move it:

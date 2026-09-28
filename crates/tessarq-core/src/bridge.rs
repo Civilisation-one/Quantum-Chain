@@ -199,6 +199,28 @@ pub enum BridgeAction {
     Unpause {
         asset: AssetId,
     },
+    /// Protocol v4. Move TSRQ and the asset from the liquidity bucket into the asset's pool,
+    /// creating the pool if needed (the only way a pool is created). The LP shares belong to the
+    /// bucket, so the protocol's liquidity can only ever go back to the bucket.
+    /// `max_asset_reserve` sets the pool's size cap when it's created.
+    SeedPool {
+        asset: AssetId,
+        tsrq: u64,
+        asset_amount: u64,
+        max_asset_reserve: u64,
+    },
+    /// Protocol v4. Return some of the bucket's LP shares to the bucket.
+    UnseedPool {
+        asset: AssetId,
+        shares: u64,
+    },
+    /// Protocol v4. A pool's size cap, per-block price-impact bound and hourly outflow limit.
+    SetPoolLimits {
+        asset: AssetId,
+        max_asset_reserve: u64,
+        max_net_in_bps: u64,
+        outflow_bps_per_hour: u64,
+    },
 }
 
 /// A bridge decision put to the validators. `nonce` makes otherwise identical proposals distinct,

@@ -17,7 +17,7 @@ impl State {
     }
 
     /// Zero balances are removed, so the state tree only holds accounts that own something.
-    fn set_asset_balance(&mut self, owner: Address, asset: AssetId, amount: u64) {
+    pub(super) fn set_asset_balance(&mut self, owner: Address, asset: AssetId, amount: u64) {
         let key = bridge::balance_key(&owner, &asset);
         if amount == 0 {
             self.asset_balances.remove(&key);
@@ -26,7 +26,7 @@ impl State {
         }
     }
 
-    fn listed(&self, asset: &AssetId) -> Result<AssetInfo, TxError> {
+    pub(super) fn listed(&self, asset: &AssetId) -> Result<AssetInfo, TxError> {
         self.assets.get(asset).cloned().ok_or(Rejected("unknown asset"))
     }
 
@@ -35,6 +35,9 @@ impl State {
         self.listed(asset)?;
         if amount == 0 {
             return Err(Rejected("zero transfer"));
+        }
+        if *to == crate::exchange::vault() && self.protocol_version >= 4 {
+            return Err(Rejected("the exchange vault only receives tokens through pool transactions"));
         }
         let from_balance = self.asset_balance(&sender, asset);
         if from_balance < amount {
@@ -201,6 +204,18 @@ impl State {
                 true => Ok(()),
                 false => Err(Rejected("asset is not paused")),
             },
+            BridgeAction::SeedPool { asset, tsrq, asset_amount, max_asset_reserve } => {
+                self.check_seed(asset, *tsrq, *asset_amount, *max_asset_reserve).map(|_| ())
+            }
+            BridgeAction::UnseedPool { asset, shares } => self.check_unseed(asset, *shares).map(|_| ()),
+            BridgeAction::SetPoolLimits { asset, max_net_in_bps, outflow_bps_per_hour, .. } => {
+                self.require_protocol(4)?;
+                self.pools.get(asset).ok_or(Rejected("no such pool"))?;
+                if !(1..=crate::amm::BPS).contains(max_net_in_bps) || !(1..=crate::amm::BPS).contains(outflow_bps_per_hour) {
+                    return Err(Rejected("pool bounds must be 1..=10000 bps"));
+                }
+                Ok(())
+            }
         }
     }
 
@@ -237,6 +252,12 @@ impl State {
                 (a.supply_cap, a.daily_limit) = (*supply_cap, *daily_limit);
             }
             BridgeAction::Unpause { asset } => self.assets.get_mut(asset).expect("checked").paused = false,
+            BridgeAction::SeedPool { asset, tsrq, asset_amount, max_asset_reserve } => self.execute_seed(asset, *tsrq, *asset_amount, *max_asset_reserve),
+            BridgeAction::UnseedPool { asset, shares } => self.execute_unseed(asset, *shares),
+            BridgeAction::SetPoolLimits { asset, max_asset_reserve, max_net_in_bps, outflow_bps_per_hour } => {
+                let p = self.pools.get_mut(asset).expect("checked");
+                (p.max_asset_reserve, p.max_net_in_bps, p.outflow_bps_per_hour) = (*max_asset_reserve, *max_net_in_bps, *outflow_bps_per_hour);
+            }
         }
     }
 }

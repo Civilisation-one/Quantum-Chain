@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use serde_json::Value;
+use tessarq_core::amm::SwapDirection;
 use tessarq_core::bridge::{BridgeProposal, EthAddress};
 use tessarq_core::chain::{NodeProof, ReceiptProof};
 use tessarq_core::crypto::{address_of, ctx, Address, Hash32, Keypair, PublicKey, Signature};
@@ -178,6 +179,50 @@ enum Cmd {
         #[arg(long)]
         asset: String,
     },
+    /// Swap on an exchange pool (protocol v4). Every swap in a block fills at one price at the end of
+    /// the block, or is refunded in full if it would get less than --min-out.
+    Swap {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        asset: String,
+        /// `tsrq-for-asset` or `asset-for-tsrq`.
+        #[arg(long, value_parser = parse_direction)]
+        direction: SwapDirection,
+        #[arg(long)]
+        amount_in: u64,
+        /// Refund instead of filling below this. Default: the quote less --slippage-bps.
+        #[arg(long)]
+        min_out: Option<u64>,
+        #[arg(long, default_value_t = 50)]
+        slippage_bps: u64,
+    },
+    /// Deposit both sides into a pool at its current ratio (unused amounts stay with you).
+    AddLiquidity {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        asset: String,
+        #[arg(long)]
+        tsrq: u64,
+        #[arg(long)]
+        asset_amount: u64,
+        #[arg(long, default_value_t = 0)]
+        min_shares: u64,
+    },
+    /// Withdraw liquidity (always allowed, even when the pool is paused).
+    RemoveLiquidity {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        asset: String,
+        #[arg(long)]
+        shares: u64,
+        #[arg(long, default_value_t = 0)]
+        min_tsrq: u64,
+        #[arg(long, default_value_t = 0)]
+        min_asset: u64,
+    },
     /// Validators: vote for a bridge proposal (a JSON file: `{"action": {...}, "nonce": 0}`).
     VoteBridge {
         #[command(flatten)]
@@ -320,6 +365,14 @@ enum Cmd {
 
 fn parse_enum<T: serde::de::DeserializeOwned>(s: &str, what: &str) -> Result<T, String> {
     serde_json::from_value(Value::String(s.to_string())).map_err(|_| format!("invalid {what} `{s}`"))
+}
+
+fn parse_direction(s: &str) -> Result<SwapDirection, String> {
+    match s {
+        "tsrq-for-asset" => Ok(SwapDirection::TsrqForAsset),
+        "asset-for-tsrq" => Ok(SwapDirection::AssetForTsrq),
+        _ => Err("use tsrq-for-asset or asset-for-tsrq".into()),
+    }
 }
 
 async fn get_json(rpc: &str, path: &str) -> Result<Value, String> {
@@ -549,6 +602,30 @@ async fn real_main() -> Result<(), String> {
         Cmd::PauseAsset { tx, asset } => {
             println!("{}", send(&tx, TxPayload::PauseAsset { asset: Hash32::from_hex(&asset)? }).await?);
         }
+        Cmd::Swap { tx, asset, direction, amount_in, min_out, slippage_bps } => {
+            let min_out = match min_out {
+                Some(m) => m,
+                None => {
+                    let d = match direction {
+                        SwapDirection::TsrqForAsset => "tsrq_for_asset",
+                        SwapDirection::AssetForTsrq => "asset_for_tsrq",
+                    };
+                    let q = get_json(&tx.rpc, &format!("pool/{asset}/quote?direction={d}&amount_in={amount_in}")).await?;
+                    let out = q["amount_out"].as_u64().ok_or("quote has no amount_out")?;
+                    (out as u128 * 10_000u128.saturating_sub(slippage_bps as u128) / 10_000) as u64
+                }
+            };
+            let height = get_json(&tx.rpc, "status").await?["height"].as_u64().unwrap_or(0);
+            let payload = TxPayload::Swap { asset: Hash32::from_hex(&asset)?, direction, amount_in, min_out, expires_at_height: height + 20 };
+            println!("min_out {min_out}");
+            println!("{}", send(&tx, payload).await?);
+        }
+        Cmd::AddLiquidity { tx, asset, tsrq, asset_amount, min_shares } => {
+            println!("{}", send(&tx, TxPayload::AddLiquidity { asset: Hash32::from_hex(&asset)?, tsrq, asset_amount, min_shares }).await?);
+        }
+        Cmd::RemoveLiquidity { tx, asset, shares, min_tsrq, min_asset } => {
+            println!("{}", send(&tx, TxPayload::RemoveLiquidity { asset: Hash32::from_hex(&asset)?, shares, min_tsrq, min_asset }).await?);
+        }
         Cmd::VoteBridge { tx, proposal } => {
             let text = std::fs::read_to_string(&proposal).map_err(|e| format!("{}: {e}", proposal.display()))?;
             let proposal: BridgeProposal = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", proposal.display()))?;
@@ -721,7 +798,9 @@ async fn main() {
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .with_writer(std::io::stderr)
         .init();
-    if let Err(e) = real_main().await {
+    // Boxed: with every subcommand's state in one future, it outgrows the 1 MB main-thread stack
+    // that Windows gives unoptimised builds.
+    if let Err(e) = Box::pin(real_main()).await {
         eprintln!("error: {e}");
         // 3 = halted for a protocol upgrade: supervisors must not restart it (systemd:
         // RestartPreventExitStatus=3) until the operator installs the new release.

@@ -97,10 +97,13 @@ minutes. Withdraw it back.
 ## Step 5: the exchange (protocol 4)
 
 1. **Release** with `signal 4`.
-2. **Seed the first pool.** The liquidity committee deposits test USDC, then 3 of the 5 sign
-   `SeedLiquidity` to put TSRQ from the liquidity bucket against it. The ratio sets the starting
-   price (X5).
-3. **Test:** swap TSRQ for USDC and back with the CLI; add and remove liquidity.
+2. **Seed the first pool.** Send the test USDC to the liquidity bucket's address
+   (`tessarq asset-transfer … --to <bucket>`; Claude gives the address), then each validator votes
+   for a `seed_pool` proposal naming how much TSRQ from the bucket goes against it and the pool's
+   size cap. The ratio sets the starting price (X5).
+3. **Test:** `tessarq swap --asset <id> --direction tsrq-for-asset --amount-in …` (it sets
+   `min_out` from `GET /pool/<id>/quote` less 0.5%), swap back, then `add-liquidity` and
+   `remove-liquidity`.
 
 ## Step 6: the web wallet
 
