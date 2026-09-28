@@ -4,7 +4,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
 use crate::consensus::CommitCertificate;
-use crate::crypto::{self, address_of, ctx, hash_borsh, Address, Hash32, Keypair, PublicKey, Signature};
+use crate::crypto::{self, address_of, ctx, hash_borsh, Address, Bytes, Hash32, Keypair, PublicKey, Signature};
 use crate::merkle;
 use crate::recogniser::FieldObservation;
 use crate::thinline::{EvidenceLabel, ExperimentRecord};
@@ -142,6 +142,47 @@ pub struct UpgradePlan {
     pub activation_height: u64,
 }
 
+pub type AssetId = Hash32;
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct AssetDefinition {
+    pub origin_chain_id: u64,
+    /// 20-byte origin contract address. JSON encodes this as hex.
+    pub origin_contract: Bytes,
+    pub symbol: String,
+    pub decimals: u8,
+    /// Maximum bridged units outstanding on Tessarq.
+    pub supply_cap: u64,
+}
+
+impl AssetDefinition {
+    pub fn id(&self) -> AssetId {
+        hash_borsh(b"tessarq/asset-id/v1", &(self.origin_chain_id, &self.origin_contract.0))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+pub struct BridgeApproval {
+    pub validator: Address,
+    pub signature: Signature,
+}
+
+impl BridgeApproval {
+    pub fn register(key: &Keypair, chain_id: &str, asset: &AssetDefinition) -> Self {
+        let validator = key.address();
+        let msg = borsh::to_vec(&(chain_id, asset)).unwrap();
+        let signature = key.sign(ctx::BRIDGE_ASSET, &msg);
+        BridgeApproval { validator, signature }
+    }
+
+    pub fn mint(key: &Keypair, chain_id: &str, deposit_id: &Hash32, asset: &AssetId, to: &Address, amount: u64) -> Self {
+        let validator = key.address();
+        let msg = borsh::to_vec(&(chain_id, deposit_id, asset, to, amount)).unwrap();
+        let signature = key.sign(ctx::BRIDGE_MINT, &msg);
+        BridgeApproval { validator, signature }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TxPayload {
@@ -187,6 +228,32 @@ pub enum TxPayload {
     /// the scheduled one. Takes effect once signals for the same target reach >2/3 of power.
     SignalUpgrade {
         plan: Option<UpgradePlan>,
+    },
+    /// Protocol v3. Transfer a registered non-native asset. Fees remain denominated in TSRQ.
+    TransferAsset {
+        asset: AssetId,
+        to: Address,
+        amount: u64,
+    },
+    /// Protocol v3. Register a bridged asset after a >2/3 validator-power bridge approval.
+    RegisterAsset {
+        asset: AssetDefinition,
+        approvals: Vec<BridgeApproval>,
+    },
+    /// Protocol v3. Mint against one finalized origin-chain deposit. Any funded account may relay.
+    BridgeMint {
+        deposit_id: Hash32,
+        asset: AssetId,
+        to: Address,
+        amount: u64,
+        approvals: Vec<BridgeApproval>,
+    },
+    /// Protocol v3. Burn bridged units and create a sequential withdrawal record for the relayer.
+    BridgeBurn {
+        asset: AssetId,
+        amount: u64,
+        /// 20-byte Ethereum recipient address, hex in JSON.
+        eth_recipient: Bytes,
     },
 }
 
