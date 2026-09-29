@@ -52,6 +52,12 @@ If `gcloud` complains about scopes, run `gcloud auth login --no-launch-browser` 
 VM doesn't come back after `install`, the script stops and says where to look: paste that VM's
 `sudo journalctl -u tessarq -n 30 --no-pager` to Claude.
 
+If the chain has **stopped** (the log says `halting for protocol upgrade`: a version was signalled
+before every VM ran a build that implements it), `install` can't work, because it waits for new
+blocks after each validator. Build the new code as above, then run
+`deploy/gcp-rollout.sh install-halted`: it installs on every VM without waiting, then waits for the
+chain to move. `signal` now refuses while any VM's build doesn't support the version.
+
 ## Step 1: size-based fees (protocol 2) — ready now
 
 1. **Release** with `signal 2`.

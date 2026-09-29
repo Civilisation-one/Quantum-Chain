@@ -2,6 +2,7 @@
 # Roll a new Tessarq build out to the Testnet-0 VMs on Google Cloud, from tessarq-v1.
 #
 #   deploy/gcp-rollout.sh install              # install the build on every VM, one at a time
+#   deploy/gcp-rollout.sh install-halted       # the chain has stopped: install everywhere, then wait
 #   deploy/gcp-rollout.sh signal <version>     # every validator signals the upgrade to <version>
 #   deploy/gcp-rollout.sh status               # height, versions and peers on every VM
 #
@@ -54,7 +55,8 @@ install_on() {
   local dir='~/tessarq'
   [[ "$host" == "$SELF" ]] && dir=$ROOT
   on "$host" "sudo $dir/deploy/install.sh $dir/target/release/tessarq && sudo systemctl restart tessarq"
-  wait_past "$host" "$before"
+  # A halted chain can't move until enough validators run the new build, so don't wait for it here.
+  [[ "${HALTED:-}" == yes ]] || wait_past "$host" "$before"
   if [[ "$with_faucet" == yes ]] && on "$host" 'systemctl is-enabled --quiet tessarq-faucet'; then
     on "$host" "sudo $dir/deploy/faucet/install-faucet.sh $dir/target/release/tessarq-faucet && sudo systemctl restart tessarq-faucet"
   fi
@@ -74,8 +76,33 @@ case "${1:-}" in
     for h in $RPC_NODES; do install_on "$h" yes; done
     echo "done. Next: $0 status, then $0 signal <version> if this release adds a protocol version."
     ;;
+  install-halted)
+    # The chain has stopped (for example at an upgrade the old build can't run): install everywhere
+    # without waiting for blocks in between, then wait for the chain to move again.
+    [[ -x target/release/tessarq ]] || { echo "build first: cargo build --release -p tessarq-node" >&2; exit 1; }
+    echo "installing $(target/release/tessarq --version) on a halted chain in zone $ZONE"
+    export HALTED=yes
+    for h in $VALIDATORS; do install_on "$h" no; done
+    for h in $RPC_NODES; do install_on "$h" yes; done
+    before=0
+    for h in $VALIDATORS; do
+      h1=$(height_on "$h")
+      if [[ -n "$h1" && "$h1" -gt "$before" ]]; then before=$h1; fi
+    done
+    echo "all installed; waiting for the chain to pass height $before"
+    for h in $VALIDATORS $RPC_NODES; do wait_past "$h" "$before"; done
+    echo "done. Next: $0 status"
+    ;;
   signal)
     version=${2:?usage: $0 signal <version>}
+    # Every node must already run a build that implements the version, or it halts at the switch.
+    for h in $VALIDATORS $RPC_NODES; do
+      sup=$(on "$h" "tessarq get status 2>/dev/null | grep -o '\"supported_protocol_version\": *[0-9]*' | grep -o '[0-9]*$'" 2>/dev/null || true)
+      if [[ -z "$sup" || "$sup" -lt "$version" ]]; then
+        echo "$h supports protocol version ${sup:-?}, not $version: run $0 install first" >&2
+        exit 1
+      fi
+    done
     now=$(height_on "$SELF")
     lead=$(tessarq get genesis | grep -o '"min_upgrade_lead_blocks": *[0-9]*' | grep -o '[0-9]*$')
     at=$(( now + lead + 100 ))
@@ -108,7 +135,7 @@ case "${1:-}" in
     done
     ;;
   *)
-    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac
