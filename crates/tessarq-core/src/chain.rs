@@ -24,7 +24,9 @@ pub const MAX_PENDING_PER_SENDER: usize = 64;
 /// Version 3: bridged assets and the committee bridge (`crate::bridge`), and the fee split
 /// 21/13/66 (`economics::PLATFORM_FEE_BPS_V3`).
 /// Version 4: exchange pools with one clearing price per block (`crate::exchange`, `crate::clearing`).
-pub const PROTOCOL_VERSION: u32 = 4;
+/// Version 5: FRX, the native router and factory, pool oracles, and the Civilisation.One country
+/// registry with its treasuries (`crate::frx`).
+pub const PROTOCOL_VERSION: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct FinalizedBlock {

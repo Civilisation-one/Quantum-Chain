@@ -1,0 +1,6 @@
+CIV1 registry validation
+Country records: 137
+Unique IDs: 137
+Unique alpha-2 identifiers: 137
+Duplicate records: 0
+Deployment addresses: placeholders only

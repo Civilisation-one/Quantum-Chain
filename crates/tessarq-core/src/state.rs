@@ -11,13 +11,17 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
 mod assets;
+mod frx;
 mod pools;
+
+pub use frx::{Civ1CountryRecord, DexListing, QuoteLeg, RouteQuote};
 
 use crate::bridge::{AssetBalance, AssetInfo, BridgeCommittee, DepositClaim, DepositRecord, ProposalVotes, Withdrawal};
 use crate::consensus::{CommitCertificate, ValidatorSet};
 use crate::crypto::{self, address_of, ctx, Address, Hash32, PublicKey};
 use crate::economics::{self, Economics, Vesting};
 use crate::exchange::{LpPosition, PendingOrder, Pool};
+use crate::frx::{Country, Decision, FrxPool, FrxVotes, Queued, RouteLeg};
 use crate::genesis::Genesis;
 use crate::merkle;
 use crate::recogniser::{self, FieldAssessment};
@@ -364,13 +368,23 @@ pub struct State {
     /// Swap orders of the current block, cleared in `finish_block` (always empty between blocks,
     /// so not part of the state tree).
     pub pending_orders: Vec<PendingOrder>,
+    /// Protocol version 5 (`crate::frx`): the factory's pool records keyed by asset, the
+    /// Civilisation.One countries keyed by `frx::country_key`, route legs waiting for the next
+    /// block, and FRX governance (open votes, the timelock queue and decisions, keyed by proposal
+    /// id). Empty before version 5.
+    pub frx_pools: Tracked<FrxPool>,
+    pub countries: Tracked<Country>,
+    pub route_legs: Tracked<RouteLeg>,
+    pub frx_proposals: Tracked<FrxVotes>,
+    pub frx_queue: Tracked<Queued>,
+    pub frx_decided: Tracked<Decision>,
     /// Authenticated index of the entry maps, kept in step after every transaction.
     tree: Smt,
 }
 
 const SNAPSHOT_MAGIC: &[u8; 8] = b"TSRQSNAP";
 /// Raise whenever `State`'s snapshot body changes; nodes then fall back to replaying the log.
-pub const SNAPSHOT_FORMAT: u32 = 3;
+pub const SNAPSHOT_FORMAT: u32 = 4;
 const SNAPSHOT_DOMAIN: &[u8] = b"tessarq/snapshot/v1";
 const SNAPSHOT_HEADER_LEN: usize = 8 + 4 + 32;
 
@@ -389,6 +403,12 @@ const TAG_DEPOSIT: u8 = 11;
 const TAG_WITHDRAWAL: u8 = 12;
 const TAG_POOL: u8 = 13;
 const TAG_LP_POSITION: u8 = 14;
+const TAG_FRX_POOL: u8 = 15;
+const TAG_COUNTRY: u8 = 16;
+const TAG_ROUTE_LEG: u8 = 17;
+const TAG_FRX_PROPOSAL: u8 = 18;
+const TAG_FRX_QUEUE: u8 = 19;
+const TAG_FRX_DECIDED: u8 = 20;
 
 pub fn state_leaf<V: BorshSerialize>(tag: u8, key: &[u8], value: &V) -> Hash32 {
     merkle::leaf_hash(&borsh::to_vec(&(tag, key, value)).unwrap())
@@ -459,6 +479,12 @@ impl State {
             pools: Tracked::default(),
             lp_positions: Tracked::default(),
             pending_orders: Vec::new(),
+            frx_pools: Tracked::default(),
+            countries: Tracked::default(),
+            route_legs: Tracked::default(),
+            frx_proposals: Tracked::default(),
+            frx_queue: Tracked::default(),
+            frx_decided: Tracked::default(),
             tree,
         })
     }
@@ -471,22 +497,28 @@ impl State {
         }
     }
 
-    /// Start-of-block transition: activate a scheduled upgrade whose height has arrived. Every
-    /// execution path (block building, validation, admission dry-runs) calls this first.
+    /// Start-of-block transition: activate a scheduled upgrade whose height has arrived, then
+    /// carry out FRX decisions whose timelock has ended. Every execution path (block building,
+    /// validation, admission dry-runs) calls this first.
     pub fn begin_block(&mut self, height: u64) {
         if let Some(u) = self.scheduled_upgrade.filter(|u| height >= u.activation_height) {
             self.protocol_version = u.version;
             self.scheduled_upgrade = None;
-            self.migrate_to(u.version);
+            self.migrate_to(u.version, height);
         }
+        self.run_frx_queue(height);
+        self.flush();
     }
 
     /// One-time state changes a protocol version makes when it activates, at the same height on
     /// every replica.
-    fn migrate_to(&mut self, version: u32) {
+    fn migrate_to(&mut self, version: u32, height: u64) {
         if version == 3 {
             // TOKENOMICS.md fee split 21/13/66 (was 30/13/57).
             self.params.economics.platform_fee_bps = economics::PLATFORM_FEE_BPS_V3;
+        }
+        if version == crate::frx::PROTOCOL {
+            self.migrate_to_frx(height);
         }
     }
 
@@ -495,7 +527,10 @@ impl State {
     /// to the signers of `last_commit` (the parent block's certificate) pro rata by power, or to
     /// the whole set at height 1; every rounding remainder goes to the proposer.
     pub fn finish_block(&mut self, height: u64, time_ms: u64, proposer: Address, last_commit: Option<&CommitCertificate>) {
-        self.clear_orders(time_ms);
+        self.frx_accumulate(time_ms);
+        self.clear_orders(time_ms, height);
+        self.frx_guard();
+        self.flush();
         let fees = std::mem::take(&mut self.collected_fees);
         if fees > 0 {
             let e = self.params.economics.clone();
@@ -566,6 +601,12 @@ impl State {
         sync(&mut self.tree, TAG_WITHDRAWAL, &mut self.withdrawals);
         sync(&mut self.tree, TAG_POOL, &mut self.pools);
         sync(&mut self.tree, TAG_LP_POSITION, &mut self.lp_positions);
+        sync(&mut self.tree, TAG_FRX_POOL, &mut self.frx_pools);
+        sync(&mut self.tree, TAG_COUNTRY, &mut self.countries);
+        sync(&mut self.tree, TAG_ROUTE_LEG, &mut self.route_legs);
+        sync(&mut self.tree, TAG_FRX_PROPOSAL, &mut self.frx_proposals);
+        sync(&mut self.tree, TAG_FRX_QUEUE, &mut self.frx_queue);
+        sync(&mut self.tree, TAG_FRX_DECIDED, &mut self.frx_decided);
     }
 
     fn is_flushed(&self) -> bool {
@@ -583,6 +624,12 @@ impl State {
             && self.withdrawals.dirty.is_empty()
             && self.pools.dirty.is_empty()
             && self.lp_positions.dirty.is_empty()
+            && self.frx_pools.dirty.is_empty()
+            && self.countries.dirty.is_empty()
+            && self.route_legs.dirty.is_empty()
+            && self.frx_proposals.dirty.is_empty()
+            && self.frx_queue.dirty.is_empty()
+            && self.frx_decided.dirty.is_empty()
     }
 
     /// Every (tree key, leaf) pair of the state, for rebuilding the tree from the maps.
@@ -605,6 +652,12 @@ impl State {
         leaves(&mut entries, TAG_WITHDRAWAL, &self.withdrawals);
         leaves(&mut entries, TAG_POOL, &self.pools);
         leaves(&mut entries, TAG_LP_POSITION, &self.lp_positions);
+        leaves(&mut entries, TAG_FRX_POOL, &self.frx_pools);
+        leaves(&mut entries, TAG_COUNTRY, &self.countries);
+        leaves(&mut entries, TAG_ROUTE_LEG, &self.route_legs);
+        leaves(&mut entries, TAG_FRX_PROPOSAL, &self.frx_proposals);
+        leaves(&mut entries, TAG_FRX_QUEUE, &self.frx_queue);
+        leaves(&mut entries, TAG_FRX_DECIDED, &self.frx_decided);
         entries
     }
 
@@ -646,6 +699,7 @@ impl State {
                 (&self.bridge_decided.map, &self.deposit_claims.map, &self.deposits.map, &self.withdrawals.map),
             ),
             (&self.pools.map, &self.lp_positions.map),
+            ((&self.frx_pools.map, &self.countries.map, &self.route_legs.map), (&self.frx_proposals.map, &self.frx_queue.map, &self.frx_decided.map)),
         ))
         .expect("borsh encoding into Vec cannot fail");
         let mut out = Vec::with_capacity(SNAPSHOT_HEADER_LEN + body.len());
@@ -679,6 +733,10 @@ impl State {
                 (BTreeMap<Hash32, u64>, BTreeMap<Hash32, DepositClaim>, BTreeMap<Hash32, DepositRecord>, BTreeMap<Hash32, Withdrawal>),
             ),
             (BTreeMap<Hash32, Pool>, BTreeMap<Hash32, LpPosition>),
+            (
+                (BTreeMap<Hash32, FrxPool>, BTreeMap<Hash32, Country>, BTreeMap<Hash32, RouteLeg>),
+                (BTreeMap<Hash32, FrxVotes>, BTreeMap<Hash32, Queued>, BTreeMap<Hash32, Decision>),
+            ),
         );
         let (
             (chain_id, height, last_block_hash, last_time_ms, params, validators),
@@ -686,6 +744,7 @@ impl State {
             (total_supply, burned, protocol_version, scheduled_upgrade, upgrade_signals),
             ((assets, asset_balances, bridge, bridge_proposals), (bridge_decided, deposit_claims, deposits, withdrawals)),
             (pools, lp_positions),
+            ((frx_pools, countries, route_legs), (frx_proposals, frx_queue, frx_decided)),
         ): Body = borsh::from_slice(body).map_err(|e| format!("corrupt snapshot: {e}"))?;
         let mut s = State {
             chain_id,
@@ -715,6 +774,12 @@ impl State {
             pools: Tracked::from(pools),
             lp_positions: Tracked::from(lp_positions),
             pending_orders: Vec::new(),
+            frx_pools: Tracked::from(frx_pools),
+            countries: Tracked::from(countries),
+            route_legs: Tracked::from(route_legs),
+            frx_proposals: Tracked::from(frx_proposals),
+            frx_queue: Tracked::from(frx_queue),
+            frx_decided: Tracked::from(frx_decided),
             tree: Smt::default(),
         };
         s.rebuild_tree();
@@ -779,9 +844,7 @@ impl State {
                 if *amount == 0 {
                     return Err(Rejected("zero transfer"));
                 }
-                if *to == crate::exchange::vault() && self.protocol_version >= 4 {
-                    return Err(Rejected("the exchange vault only receives tokens through pool transactions"));
-                }
+                self.check_recipient(to)?;
                 if spendable < *amount {
                     return Err(TxError::Balance);
                 }
@@ -874,6 +937,11 @@ impl State {
                 self.add_liquidity(sender, spendable, asset, *tsrq, *asset_amount, *min_shares)
             }
             TxPayload::RemoveLiquidity { asset, shares, min_tsrq, min_asset } => self.remove_liquidity(sender, asset, *shares, *min_tsrq, *min_asset),
+            TxPayload::RouteSwap { input, output, amount_in, min_out, expires_at_height } => {
+                self.route_swap(sender, spendable, *input, *output, *amount_in, *min_out, *expires_at_height, height)
+            }
+            TxPayload::PausePool { asset } => self.pause_pool(sender, asset),
+            TxPayload::VoteFrx { proposal } => self.vote_frx(sender, proposal, height),
         }
     }
 

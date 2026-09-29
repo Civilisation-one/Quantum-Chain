@@ -9,6 +9,7 @@ use tessarq_core::bridge::{BridgeProposal, EthAddress};
 use tessarq_core::chain::{NodeProof, ReceiptProof};
 use tessarq_core::crypto::{address_of, ctx, Address, Hash32, Keypair, PublicKey, Signature};
 use tessarq_core::economics::{self, Economics, UNIT};
+use tessarq_core::frx::{FrxProposal, Token};
 use tessarq_core::genesis::{Genesis, GenesisValidator};
 use tessarq_core::recogniser::FieldObservation;
 use tessarq_core::state::{Account, ChainParams, NodeView};
@@ -222,6 +223,41 @@ enum Cmd {
         min_tsrq: u64,
         #[arg(long, default_value_t = 0)]
         min_asset: u64,
+    },
+    /// Trade any token for any other through the FRX router (protocol v5). TSRQ to an asset or back
+    /// is one pool; asset to asset goes through TSRQ, one leg per block. If the second leg can't
+    /// fill, you receive the TSRQ from the first.
+    RouteSwap {
+        #[command(flatten)]
+        tx: TxArgs,
+        /// `tsrq` or an asset id.
+        #[arg(long)]
+        input: Token,
+        /// `tsrq` or an asset id.
+        #[arg(long)]
+        output: Token,
+        #[arg(long)]
+        amount_in: u64,
+        /// Refund instead of filling below this. Default: the quote less --slippage-bps.
+        #[arg(long)]
+        min_out: Option<u64>,
+        #[arg(long, default_value_t = 50)]
+        slippage_bps: u64,
+    },
+    /// Validators and bridge committee members: pause a pool at once (exits stay open).
+    PausePool {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        asset: String,
+    },
+    /// Validators: vote for an FRX or country-registry proposal (a JSON file:
+    /// `{"action": {"type": "set_pool_status", ...}, "nonce": 0}`).
+    VoteFrx {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        proposal: PathBuf,
     },
     /// Validators: vote for a bridge proposal (a JSON file: `{"action": {...}, "nonce": 0}`).
     VoteBridge {
@@ -625,6 +661,33 @@ async fn real_main() -> Result<(), String> {
         }
         Cmd::RemoveLiquidity { tx, asset, shares, min_tsrq, min_asset } => {
             println!("{}", send(&tx, TxPayload::RemoveLiquidity { asset: Hash32::from_hex(&asset)?, shares, min_tsrq, min_asset }).await?);
+        }
+        Cmd::RouteSwap { tx, input, output, amount_in, min_out, slippage_bps } => {
+            let token = |t: &Token| match t {
+                Token::Tsrq => "tsrq".to_string(),
+                Token::Asset(a) => a.to_hex(),
+            };
+            let min_out = match min_out {
+                Some(m) => m,
+                None => {
+                    let q = get_json(&tx.rpc, &format!("frx/quote?input={}&output={}&amount_in={amount_in}", token(&input), token(&output))).await?;
+                    let out = q["amount_out"].as_u64().ok_or("quote has no amount_out")?;
+                    (out as u128 * 10_000u128.saturating_sub(slippage_bps as u128) / 10_000) as u64
+                }
+            };
+            let height = get_json(&tx.rpc, "status").await?["height"].as_u64().unwrap_or(0);
+            let payload = TxPayload::RouteSwap { input, output, amount_in, min_out, expires_at_height: height + 20 };
+            println!("min_out {min_out}");
+            println!("{}", send(&tx, payload).await?);
+        }
+        Cmd::PausePool { tx, asset } => {
+            println!("{}", send(&tx, TxPayload::PausePool { asset: Hash32::from_hex(&asset)? }).await?);
+        }
+        Cmd::VoteFrx { tx, proposal } => {
+            let text = std::fs::read_to_string(&proposal).map_err(|e| format!("{}: {e}", proposal.display()))?;
+            let proposal: FrxProposal = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", proposal.display()))?;
+            println!("proposal {}", proposal.id());
+            println!("{}", send(&tx, TxPayload::VoteFrx { proposal }).await?);
         }
         Cmd::VoteBridge { tx, proposal } => {
             let text = std::fs::read_to_string(&proposal).map_err(|e| format!("{}: {e}", proposal.display()))?;

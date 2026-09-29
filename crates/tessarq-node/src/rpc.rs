@@ -191,6 +191,133 @@ async fn quote(State(s): S, Path(asset): Path<String>, Query(q): Query<QuoteQuer
     }
 }
 
+/// FRX (protocol v5): the router and factory identifiers and rules.
+async fn frx_info(State(s): S) -> Json<Value> {
+    use tessarq_core::frx;
+    let c = s.chain.read().unwrap();
+    Json(json!({
+        "active": c.state.protocol_version >= frx::PROTOCOL,
+        "protocol_version": frx::PROTOCOL,
+        "router": frx::router(),
+        "factory": frx::factory(),
+        "router_version": frx::ROUTER_VERSION,
+        "fee_bps": tessarq_core::amm::SWAP_FEE_BPS,
+        "timelock_blocks": frx::TIMELOCK_BLOCKS,
+        "pools": c.state.frx_pools.len(),
+        "countries": c.state.countries.len(),
+        "route_legs_waiting": c.state.route_legs.len(),
+    }))
+}
+
+/// Every pool with its factory record.
+async fn frx_pools(State(s): S) -> Json<Value> {
+    let c = s.chain.read().unwrap();
+    let rows: Vec<Value> = c.state.frx_pools.iter().map(|(a, r)| json!({ "factory": r, "pool": c.state.pools.get(a) })).collect();
+    Json(Value::Array(rows))
+}
+
+async fn frx_pool(State(s): S, Path(asset): Path<String>) -> Response {
+    let asset = match hash_arg(&asset) {
+        Ok(a) => a,
+        Err(e) => return e,
+    };
+    let c = s.chain.read().unwrap();
+    found(c.state.frx_pools.get(&asset).map(|r| json!({ "factory": r, "pool": c.state.pools.get(&asset) })))
+}
+
+#[derive(serde::Deserialize)]
+struct TwapQuery {
+    window_ms: Option<u64>,
+}
+
+/// Time-weighted average prices from the pool's oracle, over at least `window_ms` (default an hour)
+/// where the observations reach that far back. Prices are in base units; `*_q64` are exact.
+async fn frx_twap(State(s): S, Path(asset): Path<String>, Query(q): Query<TwapQuery>) -> Response {
+    let asset = match hash_arg(&asset) {
+        Ok(a) => a,
+        Err(e) => return e,
+    };
+    let c = s.chain.read().unwrap();
+    let (Some(r), Some(p)) = (c.state.frx_pools.get(&asset), c.state.pools.get(&asset)) else { return err(StatusCode::NOT_FOUND, "no such pool") };
+    let window = q.window_ms.unwrap_or(tessarq_core::exchange::HOUR_MS);
+    match r.twap(p.reserves(), c.state.last_time_ms, window) {
+        Some((a, t, used)) => {
+            let f = |v: u128| v as f64 / (1u128 << 64) as f64;
+            Json(json!({
+                "asset_per_tsrq": f(a), "tsrq_per_asset": f(t),
+                "asset_per_tsrq_q64": a.to_string(), "tsrq_per_asset_q64": t.to_string(),
+                "window_ms": used, "as_of_ms": c.state.last_time_ms,
+            }))
+            .into_response()
+        }
+        None => err(StatusCode::NOT_FOUND, "no time has passed since the pool was registered"),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct RouteQuery {
+    input: String,
+    output: String,
+    amount_in: u64,
+}
+
+/// What a `RouteSwap` would get at the current reserves, leg by leg (`tsrq` or an asset id).
+async fn frx_quote(State(s): S, Query(q): Query<RouteQuery>) -> Response {
+    let (input, output) = match (q.input.parse(), q.output.parse()) {
+        (Ok(i), Ok(o)) => (i, o),
+        (Err(e), _) | (_, Err(e)) => return err(StatusCode::BAD_REQUEST, e),
+    };
+    match s.chain.read().unwrap().state.route_quote(input, output, q.amount_in) {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => err(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+/// FRX proposals: open votes and decisions waiting out their timelock.
+async fn frx_proposals(State(s): S) -> Json<Value> {
+    let c = s.chain.read().unwrap();
+    Json(json!({
+        "open": c.state.frx_proposals.iter().map(|(id, v)| json!({ "id": id, "votes": v })).collect::<Vec<_>>(),
+        "queued": c.state.frx_queue.iter().map(|(id, q)| json!({ "id": id, "queued": q })).collect::<Vec<_>>(),
+    }))
+}
+
+async fn frx_decision(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.frx_decided.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+/// The Civilisation.One registry in its own format, with Tessarq accounts for its addresses.
+async fn civ1_countries(State(s): S) -> Json<Value> {
+    let c = s.chain.read().unwrap();
+    let mut rows: Vec<_> = c.state.countries.values().map(|c| c.civ1_record()).collect();
+    rows.sort_by(|a, b| a.country_index.cmp(&b.country_index));
+    Json(json!({ "schema": "CIV1-COUNTRY-REGISTRY-1.0", "chain_id": c.state.chain_id, "count": rows.len(), "countries": rows }))
+}
+
+/// One country by ISO alpha-2 code, with the LP shares its liquidity account holds per pool.
+async fn civ1_country(State(s): S, Path(iso): Path<String>) -> Response {
+    let c = s.chain.read().unwrap();
+    let Some(country) = c.state.country_by_iso(&iso) else { return err(StatusCode::NOT_FOUND, "no such country") };
+    let positions: Vec<Value> = c
+        .state
+        .frx_pools
+        .keys()
+        .map(|a| (a, c.state.lp_shares(&country.liquidity, a)))
+        .filter(|(_, n)| *n > 0)
+        .map(|(a, n)| json!({ "asset": a, "shares": n }))
+        .collect();
+    Json(json!({ "record": country.civ1_record(), "country": country, "positions": positions })).into_response()
+}
+
+/// DEX listings in the CIV1-DEX-STANDARD-1.0 fields: one per country and pool it provides to.
+async fn civ1_dex(State(s): S) -> Json<Value> {
+    let c = s.chain.read().unwrap();
+    Json(json!({ "schema": "CIV1-DEX-STANDARD-1.0", "listings": c.state.dex_listings() }))
+}
+
 #[derive(serde::Deserialize)]
 struct Page {
     from: Option<u64>,
@@ -345,6 +472,16 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
         .route("/pool/{asset}", get(pool))
         .route("/pool/{asset}/position/{owner}", get(lp_position))
         .route("/pool/{asset}/quote", get(quote))
+        .route("/frx", get(frx_info))
+        .route("/frx/pools", get(frx_pools))
+        .route("/frx/pool/{asset}", get(frx_pool))
+        .route("/frx/pool/{asset}/twap", get(frx_twap))
+        .route("/frx/quote", get(frx_quote))
+        .route("/frx/proposals", get(frx_proposals))
+        .route("/frx/decision/{id}", get(frx_decision))
+        .route("/civ1/countries", get(civ1_countries))
+        .route("/civ1/country/{iso}", get(civ1_country))
+        .route("/civ1/dex", get(civ1_dex))
         .route("/tx", post(submit))
         .with_state(shared)
         .layer(middleware::from_fn_with_state(limits, rate_limit));

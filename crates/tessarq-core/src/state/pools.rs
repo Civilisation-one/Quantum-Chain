@@ -8,6 +8,7 @@ use crate::amm::{self, AmmError, SwapDirection};
 use crate::bridge::AssetId;
 use crate::clearing::{self, Bounds, Order};
 use crate::exchange::{self, LpPosition, PendingOrder, Pool, DEFAULT_MAX_NET_IN_BPS, DEFAULT_OUTFLOW_BPS_PER_HOUR};
+use crate::frx::{self, RouteLeg};
 
 fn amm_err(e: AmmError) -> TxError {
     Rejected(match e {
@@ -35,7 +36,7 @@ impl State {
         self.lp_positions.get(&exchange::position_key(owner, asset)).map_or(0, |p| p.shares)
     }
 
-    fn set_lp_shares(&mut self, owner: Address, asset: AssetId, shares: u64) {
+    pub(super) fn set_lp_shares(&mut self, owner: Address, asset: AssetId, shares: u64) {
         let key = exchange::position_key(&owner, &asset);
         if shares == 0 {
             self.lp_positions.remove(&key);
@@ -44,14 +45,14 @@ impl State {
         }
     }
 
-    fn move_tsrq(&mut self, from: Address, to: Address, amount: u64) {
+    pub(super) fn move_tsrq(&mut self, from: Address, to: Address, amount: u64) {
         if amount > 0 && from != to {
             self.accounts.entry_or_default(from).balance -= amount;
             self.accounts.entry_or_default(to).balance += amount;
         }
     }
 
-    fn move_asset(&mut self, from: Address, to: Address, asset: AssetId, amount: u64) {
+    pub(super) fn move_asset(&mut self, from: Address, to: Address, asset: AssetId, amount: u64) {
         if amount > 0 && from != to {
             let (f, t) = (self.asset_balance(&from, &asset), self.asset_balance(&to, &asset));
             self.set_asset_balance(from, asset, f - amount);
@@ -60,11 +61,12 @@ impl State {
     }
 
     /// A pool that is open for swaps and deposits (exits don't use this: they're always open).
-    fn open_pool(&self, asset: &AssetId) -> Result<Pool, TxError> {
+    pub(super) fn open_pool(&self, asset: &AssetId) -> Result<Pool, TxError> {
         let pool = self.pools.get(asset).cloned().ok_or(Rejected("no such pool"))?;
         if self.listed(asset)?.paused {
             return Err(Rejected("asset is paused"));
         }
+        self.frx_open(asset)?;
         Ok(pool)
     }
 
@@ -100,7 +102,7 @@ impl State {
             SwapDirection::TsrqForAsset => self.move_tsrq(sender, exchange::vault(), amount_in),
             SwapDirection::AssetForTsrq => self.move_asset(sender, exchange::vault(), *asset, amount_in),
         }
-        self.pending_orders.push(PendingOrder { asset: *asset, order: Order { owner: sender, direction, amount_in, min_out } });
+        self.pending_orders.push(PendingOrder { asset: *asset, order: Order { owner: sender, direction, amount_in, min_out }, then: None });
         Ok(())
     }
 
@@ -236,17 +238,28 @@ impl State {
     }
 
     /// End of block: fill or refund every swap order, pool by pool (in asset-id order), each pool at
-    /// one price. A paused asset's orders are all refunded.
-    pub(super) fn clear_orders(&mut self, now: u64) {
-        if self.pending_orders.is_empty() {
+    /// one price. A paused asset's (or, from v5, a paused pool's) orders are all refunded. From v5,
+    /// route legs from the previous block join their pool's orders, and a filled first leg of a
+    /// route becomes a leg for the next block instead of paying out its TSRQ.
+    pub(super) fn clear_orders(&mut self, now: u64, height: u64) {
+        let mut pending = std::mem::take(&mut self.pending_orders);
+        let legs: Vec<(Hash32, RouteLeg)> = self.route_legs.iter().map(|(k, l)| (*k, l.clone())).collect();
+        for (key, leg) in legs {
+            self.route_legs.remove(&key);
+            let order = Order { owner: leg.owner, direction: SwapDirection::TsrqForAsset, amount_in: leg.tsrq_in, min_out: leg.min_out };
+            pending.push(PendingOrder { asset: leg.asset, order, then: None });
+        }
+        if pending.is_empty() {
             return;
         }
-        let mut by_pool: BTreeMap<AssetId, Vec<Order>> = BTreeMap::new();
-        for p in std::mem::take(&mut self.pending_orders) {
-            by_pool.entry(p.asset).or_default().push(p.order);
+        let mut by_pool: BTreeMap<AssetId, Vec<PendingOrder>> = BTreeMap::new();
+        for p in pending {
+            by_pool.entry(p.asset).or_default().push(p);
         }
-        for (asset, orders) in by_pool {
-            let paused = self.assets.get(&asset).is_none_or(|a| a.paused);
+        let mut new_legs = 0u64;
+        for (asset, pending) in by_pool {
+            let orders: Vec<Order> = pending.iter().map(|p| p.order).collect();
+            let paused = self.assets.get(&asset).is_none_or(|a| a.paused) || self.frx_open(&asset).is_err();
             let outcomes = match self.pools.get(&asset).cloned() {
                 Some(mut pool) if !paused => {
                     pool.roll_window(now);
@@ -260,12 +273,19 @@ impl State {
                 }
                 _ => vec![None; orders.len()],
             };
-            for (o, outcome) in orders.iter().zip(outcomes) {
-                match (o.direction, outcome) {
-                    (SwapDirection::TsrqForAsset, Some(out)) => self.move_asset(exchange::vault(), o.owner, asset, out),
-                    (SwapDirection::AssetForTsrq, Some(out)) => self.move_tsrq(exchange::vault(), o.owner, out),
-                    (SwapDirection::TsrqForAsset, None) => self.move_tsrq(exchange::vault(), o.owner, o.amount_in),
-                    (SwapDirection::AssetForTsrq, None) => self.move_asset(exchange::vault(), o.owner, asset, o.amount_in),
+            for (p, outcome) in pending.iter().zip(outcomes) {
+                let o = &p.order;
+                match (o.direction, outcome, p.then) {
+                    (SwapDirection::AssetForTsrq, Some(out), Some((next, min_out))) => {
+                        // The TSRQ stays in the vault for the route's second leg.
+                        let leg = RouteLeg { owner: o.owner, asset: next, tsrq_in: out, min_out, created_height: height };
+                        self.route_legs.insert(frx::route_leg_key(height, new_legs), leg);
+                        new_legs += 1;
+                    }
+                    (SwapDirection::TsrqForAsset, Some(out), _) => self.move_asset(exchange::vault(), o.owner, asset, out),
+                    (SwapDirection::AssetForTsrq, Some(out), _) => self.move_tsrq(exchange::vault(), o.owner, out),
+                    (SwapDirection::TsrqForAsset, None, _) => self.move_tsrq(exchange::vault(), o.owner, o.amount_in),
+                    (SwapDirection::AssetForTsrq, None, _) => self.move_asset(exchange::vault(), o.owner, asset, o.amount_in),
                 }
             }
         }

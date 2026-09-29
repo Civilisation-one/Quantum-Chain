@@ -1,0 +1,54 @@
+{
+  "schema": "CIV1-DEX-STANDARD-1.0",
+  "description": "Protocol-neutral DEX registry standard for Civilisation.One.",
+  "fields": [
+    "dex_id",
+    "country_id",
+    "iso",
+    "chain_id",
+    "dex_router",
+    "factory",
+    "router_version",
+    "base_asset",
+    "quote_asset",
+    "pool_address",
+    "treasury_address",
+    "donation_pool",
+    "fee_bps",
+    "oracle",
+    "chain_status",
+    "audit_hash",
+    "admin_multisig",
+    "upgrade_authority",
+    "emergency_pause",
+    "version"
+  ],
+  "status_values": [
+    "ACTIVE",
+    "TESTNET",
+    "PAUSED",
+    "DEPRECATED"
+  ],
+  "security_requirements": [
+    "Multisig administration",
+    "Timelocked upgrades",
+    "Emergency pause",
+    "Reentrancy protection",
+    "Slippage limits",
+    "Oracle manipulation protection",
+    "Contract verification",
+    "Independent audit hash"
+  ],
+  "token_interfaces": [
+    "ERC-20",
+    "EIP-2612",
+    "EIP-712",
+    "ERC-165 where applicable"
+  ],
+  "dex_compatibility": [
+    "Uniswap-style V2",
+    "Uniswap-style V3",
+    "Uniswap-style V4"
+  ],
+  "architecture": "Country -> Treasury -> DEX -> Pool -> Oracle -> Donation Pool -> AI-President QID"
+}

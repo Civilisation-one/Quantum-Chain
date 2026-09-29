@@ -1,0 +1,1241 @@
+{
+  "schema": "CIV1-COUNTRY-REGISTRY-1.0",
+  "count": 137,
+  "purpose": "Civilisation.One country treasury, liquidity, AI-governance identity and donation registry.",
+  "address_policy": "TBD placeholders until independently deployed and verified.",
+  "countries": [
+    {
+      "country_index": "001",
+      "country": "United States",
+      "iso_alpha2": "US",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "002",
+      "country": "United Kingdom",
+      "iso_alpha2": "GB",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "003",
+      "country": "Germany",
+      "iso_alpha2": "DE",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "004",
+      "country": "Japan",
+      "iso_alpha2": "JP",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "005",
+      "country": "Canada",
+      "iso_alpha2": "CA",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "006",
+      "country": "Australia",
+      "iso_alpha2": "AU",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "007",
+      "country": "France",
+      "iso_alpha2": "FR",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "008",
+      "country": "Switzerland",
+      "iso_alpha2": "CH",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "009",
+      "country": "Netherlands",
+      "iso_alpha2": "NL",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "010",
+      "country": "Singapore",
+      "iso_alpha2": "SG",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "011",
+      "country": "Sweden",
+      "iso_alpha2": "SE",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "012",
+      "country": "Norway",
+      "iso_alpha2": "NO",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "013",
+      "country": "Denmark",
+      "iso_alpha2": "DK",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "014",
+      "country": "Finland",
+      "iso_alpha2": "FI",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "015",
+      "country": "Austria",
+      "iso_alpha2": "AT",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "016",
+      "country": "Belgium",
+      "iso_alpha2": "BE",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "017",
+      "country": "Ireland",
+      "iso_alpha2": "IE",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "018",
+      "country": "New Zealand",
+      "iso_alpha2": "NZ",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "019",
+      "country": "South Korea",
+      "iso_alpha2": "KR",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "020",
+      "country": "Taiwan",
+      "iso_alpha2": "TW",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "021",
+      "country": "Israel",
+      "iso_alpha2": "IL",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "022",
+      "country": "United Arab Emirates",
+      "iso_alpha2": "AE",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "023",
+      "country": "Qatar",
+      "iso_alpha2": "QA",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "024",
+      "country": "Saudi Arabia",
+      "iso_alpha2": "SA",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "025",
+      "country": "Luxembourg",
+      "iso_alpha2": "LU",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "026",
+      "country": "Iceland",
+      "iso_alpha2": "IS",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "027",
+      "country": "Estonia",
+      "iso_alpha2": "EE",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "028",
+      "country": "Czechia",
+      "iso_alpha2": "CZ",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "029",
+      "country": "Poland",
+      "iso_alpha2": "PL",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "030",
+      "country": "Portugal",
+      "iso_alpha2": "PT",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "031",
+      "country": "Spain",
+      "iso_alpha2": "ES",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "032",
+      "country": "Italy",
+      "iso_alpha2": "IT",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "033",
+      "country": "Greece",
+      "iso_alpha2": "GR",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "034",
+      "country": "Slovenia",
+      "iso_alpha2": "SI",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "035",
+      "country": "Slovakia",
+      "iso_alpha2": "SK",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "036",
+      "country": "Croatia",
+      "iso_alpha2": "HR",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "037",
+      "country": "Lithuania",
+      "iso_alpha2": "LT",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "038",
+      "country": "Latvia",
+      "iso_alpha2": "LV",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "039",
+      "country": "Malta",
+      "iso_alpha2": "MT",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "040",
+      "country": "Cyprus",
+      "iso_alpha2": "CY",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "041",
+      "country": "Hungary",
+      "iso_alpha2": "HU",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "042",
+      "country": "Romania",
+      "iso_alpha2": "RO",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "043",
+      "country": "Bulgaria",
+      "iso_alpha2": "BG",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "044",
+      "country": "Serbia",
+      "iso_alpha2": "RS",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "045",
+      "country": "Ukraine",
+      "iso_alpha2": "UA",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "046",
+      "country": "Türkiye",
+      "iso_alpha2": "TR",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "047",
+      "country": "Georgia",
+      "iso_alpha2": "GE",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "048",
+      "country": "Armenia",
+      "iso_alpha2": "AM",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "049",
+      "country": "Kazakhstan",
+      "iso_alpha2": "KZ",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "050",
+      "country": "Azerbaijan",
+      "iso_alpha2": "AZ",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "051",
+      "country": "India",
+      "iso_alpha2": "IN",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "052",
+      "country": "China",
+      "iso_alpha2": "CN",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "053",
+      "country": "Indonesia",
+      "iso_alpha2": "ID",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "054",
+      "country": "Malaysia",
+      "iso_alpha2": "MY",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "055",
+      "country": "Thailand",
+      "iso_alpha2": "TH",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "056",
+      "country": "Vietnam",
+      "iso_alpha2": "VN",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "057",
+      "country": "Philippines",
+      "iso_alpha2": "PH",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "058",
+      "country": "Bangladesh",
+      "iso_alpha2": "BD",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "059",
+      "country": "Pakistan",
+      "iso_alpha2": "PK",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "060",
+      "country": "Sri Lanka",
+      "iso_alpha2": "LK",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "061",
+      "country": "Nepal",
+      "iso_alpha2": "NP",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "062",
+      "country": "Bhutan",
+      "iso_alpha2": "BT",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "063",
+      "country": "Mongolia",
+      "iso_alpha2": "MN",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "064",
+      "country": "Cambodia",
+      "iso_alpha2": "KH",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "065",
+      "country": "Laos",
+      "iso_alpha2": "LA",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "066",
+      "country": "Brunei",
+      "iso_alpha2": "BN",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "067",
+      "country": "Brazil",
+      "iso_alpha2": "BR",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "068",
+      "country": "Mexico",
+      "iso_alpha2": "MX",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "069",
+      "country": "Argentina",
+      "iso_alpha2": "AR",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "070",
+      "country": "Chile",
+      "iso_alpha2": "CL",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "071",
+      "country": "Uruguay",
+      "iso_alpha2": "UY",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "072",
+      "country": "Costa Rica",
+      "iso_alpha2": "CR",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "073",
+      "country": "Panama",
+      "iso_alpha2": "PA",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "074",
+      "country": "Colombia",
+      "iso_alpha2": "CO",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "075",
+      "country": "Peru",
+      "iso_alpha2": "PE",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "076",
+      "country": "Ecuador",
+      "iso_alpha2": "EC",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "077",
+      "country": "Bolivia",
+      "iso_alpha2": "BO",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "078",
+      "country": "Paraguay",
+      "iso_alpha2": "PY",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "079",
+      "country": "Dominican Republic",
+      "iso_alpha2": "DO",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "080",
+      "country": "Jamaica",
+      "iso_alpha2": "JM",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "081",
+      "country": "Bahamas",
+      "iso_alpha2": "BS",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "082",
+      "country": "Barbados",
+      "iso_alpha2": "BB",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "083",
+      "country": "Trinidad and Tobago",
+      "iso_alpha2": "TT",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "084",
+      "country": "South Africa",
+      "iso_alpha2": "ZA",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "085",
+      "country": "Egypt",
+      "iso_alpha2": "EG",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "086",
+      "country": "Morocco",
+      "iso_alpha2": "MA",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "087",
+      "country": "Tunisia",
+      "iso_alpha2": "TN",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "088",
+      "country": "Algeria",
+      "iso_alpha2": "DZ",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "089",
+      "country": "Kenya",
+      "iso_alpha2": "KE",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "090",
+      "country": "Nigeria",
+      "iso_alpha2": "NG",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "091",
+      "country": "Ghana",
+      "iso_alpha2": "GH",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "092",
+      "country": "Rwanda",
+      "iso_alpha2": "RW",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "093",
+      "country": "Botswana",
+      "iso_alpha2": "BW",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "094",
+      "country": "Mauritius",
+      "iso_alpha2": "MU",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "095",
+      "country": "Namibia",
+      "iso_alpha2": "NA",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "096",
+      "country": "Tanzania",
+      "iso_alpha2": "TZ",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "097",
+      "country": "Uganda",
+      "iso_alpha2": "UG",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "098",
+      "country": "Senegal",
+      "iso_alpha2": "SN",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "099",
+      "country": "Côte d'Ivoire",
+      "iso_alpha2": "CI",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "100",
+      "country": "Zambia",
+      "iso_alpha2": "ZM",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "101",
+      "country": "Zimbabwe",
+      "iso_alpha2": "ZW",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "102",
+      "country": "Mozambique",
+      "iso_alpha2": "MZ",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "103",
+      "country": "Angola",
+      "iso_alpha2": "AO",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "104",
+      "country": "Ethiopia",
+      "iso_alpha2": "ET",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "105",
+      "country": "Cameroon",
+      "iso_alpha2": "CM",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "106",
+      "country": "Cabo Verde",
+      "iso_alpha2": "CV",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "107",
+      "country": "Seychelles",
+      "iso_alpha2": "SC",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "108",
+      "country": "Madagascar",
+      "iso_alpha2": "MG",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "109",
+      "country": "Malawi",
+      "iso_alpha2": "MW",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "110",
+      "country": "Fiji",
+      "iso_alpha2": "FJ",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "111",
+      "country": "Papua New Guinea",
+      "iso_alpha2": "PG",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "112",
+      "country": "Samoa",
+      "iso_alpha2": "WS",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "113",
+      "country": "Tonga",
+      "iso_alpha2": "TO",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "114",
+      "country": "Vanuatu",
+      "iso_alpha2": "VU",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "115",
+      "country": "Solomon Islands",
+      "iso_alpha2": "SB",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "116",
+      "country": "Palau",
+      "iso_alpha2": "PW",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "117",
+      "country": "Micronesia",
+      "iso_alpha2": "FM",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "118",
+      "country": "Marshall Islands",
+      "iso_alpha2": "MH",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "119",
+      "country": "Oman",
+      "iso_alpha2": "OM",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "120",
+      "country": "Kuwait",
+      "iso_alpha2": "KW",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "121",
+      "country": "Bahrain",
+      "iso_alpha2": "BH",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "122",
+      "country": "Jordan",
+      "iso_alpha2": "JO",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "123",
+      "country": "Lebanon",
+      "iso_alpha2": "LB",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "124",
+      "country": "Moldova",
+      "iso_alpha2": "MD",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "125",
+      "country": "Albania",
+      "iso_alpha2": "AL",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "126",
+      "country": "North Macedonia",
+      "iso_alpha2": "MK",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "127",
+      "country": "Bosnia and Herzegovina",
+      "iso_alpha2": "BA",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "128",
+      "country": "Montenegro",
+      "iso_alpha2": "ME",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "129",
+      "country": "Kosovo",
+      "iso_alpha2": "XK",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "130",
+      "country": "Liechtenstein",
+      "iso_alpha2": "LI",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "131",
+      "country": "Monaco",
+      "iso_alpha2": "MC",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "132",
+      "country": "San Marino",
+      "iso_alpha2": "SM",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "133",
+      "country": "Andorra",
+      "iso_alpha2": "AD",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "134",
+      "country": "Dominica",
+      "iso_alpha2": "DM",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "135",
+      "country": "Grenada",
+      "iso_alpha2": "GD",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "136",
+      "country": "Saint Lucia",
+      "iso_alpha2": "LC",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    },
+    {
+      "country_index": "137",
+      "country": "Antigua and Barbuda",
+      "iso_alpha2": "AG",
+      "bank_account_address": "TBD",
+      "pools_address": "TBD",
+      "ai_president_qid": "TBD",
+      "donation_pool_address": "TBD"
+    }
+  ]
+}

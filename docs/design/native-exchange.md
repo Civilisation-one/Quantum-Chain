@@ -149,9 +149,9 @@ a block filled at **one price** (amm-security.md §4, option B).
   known share-inflation attack on empty pools.
 - **Slippage and staleness:** every swap carries `min_out` and an expiry height; it fails instead of
   filling at a worse price.
-- **Price history (not built yet):** cumulative-price accumulators for a time-weighted average
-  price. Nothing on-chain reads a pool's price today, and the spot price must never be used as an
-  oracle.
+- **Price history (built in protocol v5, [frx.md](frx.md)):** cumulative-price accumulators and
+  24 hourly observations per pool give a time-weighted average price. Nothing on-chain reads a
+  pool's price today, and the spot price must never be used as an oracle.
 
 ### LP-share arithmetic now implemented
 
@@ -224,6 +224,7 @@ Ordinary Ethereum wallets can't sign ML-DSA transactions, so users need a Tessar
 | 6 | v4 | Protocol-owned liquidity (`SeedPool`) | 2 days | ✅ built |
 | 7 | — | Web wallet (WASM ML-DSA) and explorer pages for pools | 8–10 days | |
 | 8 | — | Testnet: Base Sepolia vault, test USDC, a live TSRQ/USDC pool on Testnet-0 | 2–3 days | |
+| 9 | v5 | FRX router and factory, pool oracles, pause, timelocked governance, the 137 CIV1 countries and their treasuries ([frx.md](frx.md)) | — | ✅ built |
 
 About **6–7 weeks of building**, in sequence, each step with adversarial tests and an upgrade on
 Testnet-0. **The audit scope grows** by the vault contract, the bridge and the AMM; add them to the

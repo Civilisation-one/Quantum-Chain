@@ -724,12 +724,13 @@ fn faucet_sends_once_per_address_and_ip() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Protocols v3 and v4 over real processes: the network upgrades v1 → v2 → v3 in place, validators
+/// Protocols v3 to v5 over real processes: the network upgrades v1 → v2 → v3 in place, validators
 /// name a bridge committee and list an asset with `vote-bridge`, two of three members confirm a
 /// deposit, the minted asset is withdrawn; then v4, a pool seeded from the liquidity bucket, and a
-/// swap. All through the CLI and RPC.
+/// swap; then v5 (FRX), which registers the pool and the 137 countries, a routed swap, and a pool
+/// paused by one validator. All through the CLI and RPC.
 #[test]
-fn bridge_and_exchange_over_rpc_after_upgrading_to_protocol_4() {
+fn bridge_and_exchange_over_rpc_through_protocol_5() {
     let pid = std::process::id() as u16;
     // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
     let (p2p_base, rpc_base) = (48900 + (pid % 50) * 5, 9000 + (pid % 200) * 5);
@@ -881,6 +882,36 @@ fn bridge_and_exchange_over_rpc_after_upgrading_to_protocol_4() {
     let pool = net.get(0, &format!("pool/{usdc}")).unwrap();
     assert_eq!(pool["tsrq_reserve"], 2_010_000_000u64);
     assert_eq!(pool["asset_reserve"].as_u64().unwrap(), 2_000_000 - balance(&m0));
+
+    // Protocol v5: FRX registers the pool and the countries; a route through the router; one
+    // validator pauses the pool, and routes into it are refused.
+    let at = net.height(0) + 25;
+    for i in 0..3 {
+        cli(&["signal-upgrade", "--rpc", &net.rpc(i), "--key", &format!("{d}/node{i}/key.json"), "--version", "5", "--height", &at.to_string()], &dir);
+    }
+    net.wait("protocol 5 active", 120, || status("protocol_version") == 5);
+    let frx = net.get(0, "frx").unwrap();
+    assert_eq!((frx["active"].as_bool(), frx["pools"].as_u64(), frx["countries"].as_u64()), (Some(true), Some(1), Some(137)));
+    let factory = &net.get(0, &format!("frx/pool/{usdc}")).unwrap()["factory"];
+    assert_eq!(factory["status"], "ACTIVE");
+    let countries = net.get(0, "civ1/countries").unwrap();
+    assert_eq!((countries["schema"].as_str(), countries["count"].as_u64()), (Some("CIV1-COUNTRY-REGISTRY-1.0"), Some(137)));
+    assert_eq!(countries["countries"][0]["iso_alpha2"], "US");
+    assert!(countries["countries"][0]["bank_account_address"].as_str().is_some_and(|a| a.len() == 64), "a real account in place of TBD");
+    assert_eq!(net.get(0, "civ1/dex").unwrap()["listings"].as_array().map(Vec::len), Some(0), "no country has liquidity yet");
+
+    let before = balance(&m1);
+    let out = cli(&["route-swap", "--rpc", &rpc, "--key", &format!("{d}/m1.json"), "--input", "tsrq", "--output", &usdc, "--amount-in", "10000000"], &dir);
+    assert!(out.contains("min_out"), "{out}");
+    net.wait("route filled", 30, || balance(&m1) > before);
+
+    cli(&["pause-pool", "--rpc", &rpc, "--key", &format!("{d}/node3/key.json"), "--asset", &usdc], &dir);
+    net.wait("pool paused", 30, || net.get(0, &format!("frx/pool/{usdc}")).is_some_and(|p| p["factory"]["status"] == "PAUSED"));
+    let refused = Command::new(BIN)
+        .args(["route-swap", "--rpc", &rpc, "--key", &format!("{d}/m1.json"), "--input", "tsrq", "--output", &usdc, "--amount-in", "10000000", "--min-out", "1"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success() && String::from_utf8_lossy(&refused.stderr).contains("paused"), "{refused:?}");
 
     drop(net);
     let _ = std::fs::remove_dir_all(&dir);

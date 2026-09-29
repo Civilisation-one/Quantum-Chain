@@ -7,6 +7,7 @@ use crate::amm::SwapDirection;
 use crate::bridge::{AssetId, BridgeProposal, EthAddress};
 use crate::consensus::CommitCertificate;
 use crate::crypto::{self, address_of, ctx, hash_borsh, Address, Hash32, Keypair, PublicKey, Signature};
+use crate::frx::{FrxProposal, Token};
 use crate::merkle;
 use crate::recogniser::FieldObservation;
 use crate::thinline::{EvidenceLabel, ExperimentRecord};
@@ -242,6 +243,27 @@ pub enum TxPayload {
         shares: u64,
         min_tsrq: u64,
         min_asset: u64,
+    },
+    /// Protocol v5, the FRX router: trade `input` for `output`. TSRQ to an asset (or back) is one
+    /// `Swap`; asset to asset goes through TSRQ, the second leg filling in the next block. If the
+    /// second leg can't fill (below `min_out`, a bound, or a pause), the TSRQ goes to the sender.
+    RouteSwap {
+        input: Token,
+        output: Token,
+        amount_in: u64,
+        min_out: u64,
+        /// The order is refused if included after this height.
+        expires_at_height: u64,
+    },
+    /// Protocol v5, any single validator or bridge committee member: pause a pool at once. Only a
+    /// validator decision (`VoteFrx`) reopens it. Exits stay open.
+    PausePool {
+        asset: AssetId,
+    },
+    /// Protocol v5, validators only: vote for an FRX or country-registry proposal; it is decided at
+    /// >2/3 of power and takes effect after its timelock (`frx::FrxAction::delay`).
+    VoteFrx {
+        proposal: FrxProposal,
     },
 }
 

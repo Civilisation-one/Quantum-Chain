@@ -5,7 +5,8 @@
 //! Every pool's tokens are held by one keyless account, the exchange vault, and each pool's
 //! reserves are tracked in its `Pool` record. Reserves change only through pool transactions, so
 //! tokens sent to the vault by other means can never move a pool's price (no donation attack),
-//! and the vault always holds at least the sum of the reserves.
+//! and the vault always holds at least the sum of the reserves (plus, from protocol v5, the TSRQ of
+//! route legs waiting for the next block).
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
@@ -87,6 +88,9 @@ pub struct LpPosition {
 pub struct PendingOrder {
     pub asset: AssetId,
     pub order: crate::clearing::Order,
+    /// The first leg of an FRX route (protocol v5): the TSRQ it buys stays in the vault and buys
+    /// from this pool in the next block, for at least this much.
+    pub then: Option<(AssetId, u64)>,
 }
 
 #[cfg(test)]

@@ -36,9 +36,7 @@ impl State {
         if amount == 0 {
             return Err(Rejected("zero transfer"));
         }
-        if *to == crate::exchange::vault() && self.protocol_version >= 4 {
-            return Err(Rejected("the exchange vault only receives tokens through pool transactions"));
-        }
+        self.check_recipient(to)?;
         let from_balance = self.asset_balance(&sender, asset);
         if from_balance < amount {
             return Err(TxError::Balance);
@@ -173,7 +171,7 @@ impl State {
             self.bridge_proposals.insert(id, ProposalVotes { proposal: proposal.clone(), voters });
             return Ok(());
         }
-        self.execute_bridge_action(&proposal.action);
+        self.execute_bridge_action(&proposal.action, height);
         self.bridge_proposals.remove(&id);
         self.bridge_decided.insert(id, height);
         Ok(())
@@ -220,7 +218,7 @@ impl State {
     }
 
     /// Apply an action that `check_bridge_action` has accepted; can't fail.
-    fn execute_bridge_action(&mut self, action: &BridgeAction) {
+    fn execute_bridge_action(&mut self, action: &BridgeAction, height: u64) {
         match action {
             BridgeAction::SetCommittee { committee } => {
                 self.bridge.insert(bridge::committee_key(), committee.clone());
@@ -252,7 +250,10 @@ impl State {
                 (a.supply_cap, a.daily_limit) = (*supply_cap, *daily_limit);
             }
             BridgeAction::Unpause { asset } => self.assets.get_mut(asset).expect("checked").paused = false,
-            BridgeAction::SeedPool { asset, tsrq, asset_amount, max_asset_reserve } => self.execute_seed(asset, *tsrq, *asset_amount, *max_asset_reserve),
+            BridgeAction::SeedPool { asset, tsrq, asset_amount, max_asset_reserve } => {
+                self.execute_seed(asset, *tsrq, *asset_amount, *max_asset_reserve);
+                self.factory_register(asset, height);
+            }
             BridgeAction::UnseedPool { asset, shares } => self.execute_unseed(asset, *shares),
             BridgeAction::SetPoolLimits { asset, max_asset_reserve, max_net_in_bps, outflow_bps_per_hour } => {
                 let p = self.pools.get_mut(asset).expect("checked");

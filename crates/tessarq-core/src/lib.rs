@@ -12,6 +12,7 @@ pub mod consensus;
 pub mod crypto;
 pub mod economics;
 pub mod exchange;
+pub mod frx;
 pub mod genesis;
 pub mod merkle;
 pub mod recogniser;
