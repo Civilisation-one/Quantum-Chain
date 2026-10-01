@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/tessarq-core", "crates/tessarq-node"]
+members = ["crates/tessarq-core", "crates/tessarq-node", "crates/tessarq-wallet"]
 
 [workspace.package]
 version = "0.2.0-dev"
@@ -23,8 +23,6 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-argon2 = "0.5"
-chacha20poly1305 = "0.10"
 k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 
 # ML-DSA is slow unoptimised; keep dependency code fast in debug/test builds.

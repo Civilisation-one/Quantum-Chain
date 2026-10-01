@@ -54,6 +54,14 @@ async fn status(State(s): S) -> Json<Value> {
         "rewards_pool": c.state.account(&tessarq_core::economics::rewards_pool()).balance,
         "insurance_fund": c.state.account(&tessarq_core::economics::insurance_fund()).balance,
         "burned": c.state.burned,
+        // Keyless accounts that only protocol rules move: send pool USDC to the liquidity bucket
+        // before validators seed a pool from it.
+        "protocol_accounts": {
+            "rewards_pool": tessarq_core::economics::rewards_pool(),
+            "insurance_fund": tessarq_core::economics::insurance_fund(),
+            "liquidity_bucket": tessarq_core::economics::liquidity_bridge(),
+            "exchange_vault": tessarq_core::exchange::vault(),
+        },
         "protocol_version": c.state.protocol_version,
         "supported_protocol_version": c.max_protocol_version,
         "scheduled_upgrade": c.state.scheduled_upgrade,
@@ -446,6 +454,20 @@ async fn rate_limit(State(l): State<Arc<Limits>>, ConnectInfo(peer): ConnectInfo
     next.run(req).await
 }
 
+/// Cross-origin access for browser apps such as the DEX (`web/dex`) on another domain. The API
+/// has no cookies or credentials, and every write is a transaction its sender signed, so any
+/// origin may call it.
+async fn cors(req: Request, next: Next) -> Response {
+    use axum::http::{header, HeaderValue, Method};
+    let mut resp = if req.method() == Method::OPTIONS { StatusCode::NO_CONTENT.into_response() } else { next.run(req).await };
+    let h = resp.headers_mut();
+    h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, OPTIONS"));
+    h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("content-type"));
+    h.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("86400"));
+    resp
+}
+
 pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
     // Per client IP: 20 submissions/s (burst 100) and 200 reads/s (burst 400).
     let limits = Arc::new(Limits { reads: Limiter::new(200.0, 400.0), writes: Limiter::new(20.0, 100.0) });
@@ -484,7 +506,8 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
         .route("/civ1/dex", get(civ1_dex))
         .route("/tx", post(submit))
         .with_state(shared)
-        .layer(middleware::from_fn_with_state(limits, rate_limit));
+        .layer(middleware::from_fn_with_state(limits, rate_limit))
+        .layer(middleware::from_fn(cors));
     let listener = tokio::net::TcpListener::bind(&addr).await.map_err(|e| format!("rpc bind {addr}: {e}"))?;
     tracing::info!(%addr, "rpc listening");
     tokio::spawn(async move {

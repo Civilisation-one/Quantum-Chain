@@ -2,3 +2,4 @@ target/
 *.seed
 /testnet/
 tessarq-src.tar.gz
+web/dex/pkg/

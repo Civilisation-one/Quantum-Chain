@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Tessarq DEX</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">Tessarq <span>DEX</span></div>
+    <div id="net" class="net">connecting…</div>
+  </header>
+  <nav id="tabs">
+    <button data-tab="wallet" class="active">Wallet</button>
+    <button data-tab="swap">Swap</button>
+    <button data-tab="pools">Pools</button>
+    <button data-tab="bridge">Bridge</button>
+    <button data-tab="countries">Countries</button>
+  </nav>
+  <main>
+    <div id="notice" class="notice" hidden></div>
+
+    <section id="tab-wallet">
+      <div id="wallet-none" class="card" hidden>
+        <h2>Your wallet</h2>
+        <p class="muted">Keys are ML-DSA-65 (post-quantum). They're made and kept in this browser, encrypted
+          with your password; the RPC node never sees them. Back up the key file: if you lose it and this
+          browser's storage, nobody can recover the funds.</p>
+        <div class="split">
+          <form id="create-form">
+            <h3>Create a new wallet</h3>
+            <label>Password (12+ characters)<input type="password" name="pw" minlength="12" autocomplete="new-password" required></label>
+            <label>Repeat password<input type="password" name="pw2" minlength="12" autocomplete="new-password" required></label>
+            <button type="submit">Create</button>
+          </form>
+          <form id="import-form">
+            <h3>Import a key file</h3>
+            <label>Key file (from this wallet or <code>tessarq keygen</code>)<input type="file" name="file" accept=".json,application/json" required></label>
+            <label>Its password (empty for a plaintext file)<input type="password" name="pw" autocomplete="current-password"></label>
+            <label>New password to store it with (plaintext files only)<input type="password" name="newpw" autocomplete="new-password"></label>
+            <button type="submit">Import</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="wallet-locked" class="card" hidden>
+        <h2>Unlock</h2>
+        <p>Address <code id="locked-address"></code></p>
+        <form id="unlock-form" class="row">
+          <input type="password" name="pw" placeholder="Password" autocomplete="current-password" required>
+          <button type="submit">Unlock</button>
+        </form>
+        <p><button id="forget-locked" class="link danger">Remove this wallet from the browser</button></p>
+      </div>
+
+      <div id="wallet-open" hidden>
+        <div class="card">
+          <h2>Your wallet</h2>
+          <p>Address <code id="address"></code> <button class="link" id="copy-address">copy</button></p>
+          <table class="balances"><tbody id="balances"></tbody></table>
+          <p class="actions">
+            <button id="refresh" class="secondary">Refresh</button>
+            <button id="export" class="secondary">Download key file</button>
+            <button id="lock" class="secondary">Lock</button>
+            <a id="faucet-link" class="button secondary" target="_blank" rel="noopener" hidden>Testnet faucet</a>
+          </p>
+        </div>
+        <form id="send-form" class="card">
+          <h2>Send</h2>
+          <label>Token<select name="token"></select></label>
+          <label>To (Tessarq address)<input name="to" pattern="[0-9a-fA-F]{64}" required></label>
+          <label>Amount<input name="amount" inputmode="decimal" required></label>
+          <button type="submit">Send</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="tab-swap" hidden>
+      <form id="swap-form" class="card">
+        <h2>Swap</h2>
+        <div class="split">
+          <label>From<select name="input"></select></label>
+          <label>To<select name="output"></select></label>
+        </div>
+        <label>Amount<input name="amount" inputmode="decimal" required></label>
+        <label>Slippage tolerance (%)<input name="slippage" inputmode="decimal" value="0.5"></label>
+        <div id="quote" class="quote muted">Enter an amount for a quote.</div>
+        <button type="submit">Swap</button>
+        <p class="muted small">Every swap in a block fills at one price at the end of the block, or is refunded in
+          full if it would get less than the minimum. Between two assets the route goes through TSRQ, one block
+          per leg; if the second leg can't fill, you receive TSRQ.</p>
+      </form>
+    </section>
+
+    <section id="tab-pools" hidden>
+      <div class="card">
+        <h2>Pools</h2>
+        <div id="pool-list"></div>
+      </div>
+      <form id="add-form" class="card">
+        <h2>Add liquidity</h2>
+        <label>Pool<select name="asset"></select></label>
+        <label>TSRQ<input name="tsrq" inputmode="decimal" required></label>
+        <p class="muted small" id="add-other"></p>
+        <button type="submit">Add</button>
+        <p class="muted small">You receive LP shares for both sides at the pool's ratio and earn the 0.30% fee on the
+          trade the pool absorbs. When the price moves, liquidity providers end up with less than if they had held
+          (impermanent loss). Withdrawing is always possible, even when a pool is paused.</p>
+      </form>
+      <form id="remove-form" class="card">
+        <h2>Remove liquidity</h2>
+        <label>Pool<select name="asset"></select></label>
+        <label>Share of your position (%)<input name="percent" inputmode="decimal" value="100" required></label>
+        <p class="muted small" id="remove-out"></p>
+        <button type="submit">Remove</button>
+      </form>
+    </section>
+
+    <section id="tab-bridge" hidden>
+      <div class="card">
+        <h2>Deposit from Base</h2>
+        <div id="deposit-info" class="muted">Loading the bridge…</div>
+      </div>
+      <form id="withdraw-form" class="card">
+        <h2>Withdraw to Base</h2>
+        <label>Asset<select name="asset"></select></label>
+        <label>Amount<input name="amount" inputmode="decimal" required></label>
+        <label>Recipient on Base (0x…)<input name="to" pattern="0x[0-9a-fA-F]{40}" required></label>
+        <button type="submit">Withdraw</button>
+        <p class="muted small">The asset is burned here at once; the bridge committee releases it from the vault on
+          Base, usually within a few minutes, within the daily limit.</p>
+      </form>
+      <div class="card">
+        <h2>Your withdrawals</h2>
+        <div id="withdrawals" class="muted">None yet.</div>
+      </div>
+    </section>
+
+    <section id="tab-countries" hidden>
+      <div class="card">
+        <h2>Civilisation.One countries</h2>
+        <p class="muted">The 137 countries of the CIV1 registry, each with an on-chain treasury and donation
+          account. Nobody holds a key to them: treasury funds move only by timelocked validator decision.</p>
+        <input id="country-search" placeholder="Search by name or code">
+        <div id="country-list" class="muted">Available once protocol 5 is active.</div>
+      </div>
+      <div class="card">
+        <h2>DEX listings (CIV1-DEX-STANDARD-1.0)</h2>
+        <div id="listings" class="muted">No country has provided liquidity yet.</div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span id="rpc-label"></span> · <a id="explorer-link" target="_blank" rel="noopener">Explorer</a> ·
+    Testnet: tokens have no value.
+  </footer>
+</body>
+</html>

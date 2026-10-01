@@ -127,18 +127,28 @@ Testnet-0 the 5 members are our 5 VMs (v1–v4 and tessarq-rpc), one each.
 
 1. **Release** with `signal 4`.
 2. **Seed the first pool.** Send the test USDC to the liquidity bucket's address
-   (`tessarq asset-transfer … --to <bucket>`; Claude gives the address), then each validator votes
+   (`tessarq asset-transfer … --to <bucket>`; the address is `protocol_accounts.liquidity_bucket`
+   in `tessarq get status`), then each validator votes
    for a `seed_pool` proposal naming how much TSRQ from the bucket goes against it and the pool's
    size cap. The ratio sets the starting price (X5).
 3. **Test:** `tessarq swap --asset <id> --direction tsrq-for-asset --amount-in …` (it sets
    `min_out` from `GET /pool/<id>/quote` less 0.5%), swap back, then `add-liquidity` and
    `remove-liquidity`.
 
-## Step 6: the web wallet
+## Step 6: the web wallet and DEX (built)
 
-Claude builds it; it's served by the RPC VM. **Your part:** add its site to Caddy (Claude gives the
-block), then use it end to end: create a wallet, get TSRQ from the faucet, deposit test USDC,
-swap, withdraw.
+The browser app in `web/dex`: wallet, swap through the FRX router, pools and liquidity, bridge
+deposit and withdrawal, and the country registry ([deploy/dex/README.md](../../deploy/dex/README.md)).
+**Your part:**
+
+1. Once, on v1: `rustup target add wasm32-unknown-unknown && cargo install wasm-pack`.
+2. With each release, after `cargo build`: `web/build.sh`.
+3. Once, on tessarq-rpc: `sudo ~/tessarq/deploy/dex/install-dex.sh ~/tessarq/web/dex` (after the
+   release loop has copied `web/dex` there, or copy it yourself), then add the DEX site to Caddy
+   (the block is in the README) and reload Caddy. Later releases update it through
+   `gcp-rollout.sh install`.
+4. Use it end to end at `https://dex.34-27-178-146.sslip.io`: create a wallet, get TSRQ from the
+   faucet, deposit test USDC, swap, add liquidity, withdraw.
 
 ## After Testnet-0: the road to mainnet
 

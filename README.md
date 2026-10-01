@@ -11,6 +11,9 @@ uses post-quantum cryptography throughout.
 - **Deterministic on-chain assessment.** The rule layer of the `MultiLayerRecogniser` is ported to integer fixed-point math, so every validator computes the same `FieldAssessment` for sensor observations.
 - **Light-client verifiable receipts.** `tessarq verify-receipt` needs only `genesis.json`. It checks the commit certificate and then the sparse-Merkle inclusion proof of the receipt in the certified state root.
 
+**Wallet and DEX in the browser:** `web/dex`, a static site whose keys and signatures come from
+the same Rust code as the CLI, compiled to WebAssembly ([deploy/dex/README.md](deploy/dex/README.md)).
+
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, trust boundaries and what is and isn't claimed. **New here?** The [guides](docs/guides/README.md) go step by step from beginner to expert.
 
 **Status:** `0.2.0-dev` (unreleased), implementing protocol versions 1–5: the native bridge (v3), exchange pools (v4) and the FRX router and factory with the Civilisation.One country registry (v5). Versions and what each adds are in [CHANGELOG.md](CHANGELOG.md). The v0.1.0 baseline is complete; the v0.2.0 plan (staking and slashing, post-quantum encrypted P2P, verifiable storage evidence, upgrades and governance) is in [docs/ROADMAP-v0.2.md](docs/ROADMAP-v0.2.md). The launch plan (permissioned Mainnet Beta, then permissionless L1) and the L1 evaluation are in [docs/ROADMAP-LAUNCH.md](docs/ROADMAP-LAUNCH.md).

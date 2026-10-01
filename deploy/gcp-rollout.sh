@@ -60,6 +60,14 @@ install_on() {
   if [[ "$with_faucet" == yes ]] && on "$host" 'systemctl is-enabled --quiet tessarq-faucet'; then
     on "$host" "sudo $dir/deploy/faucet/install-faucet.sh $dir/target/release/tessarq-faucet && sudo systemctl restart tessarq-faucet"
   fi
+  # The DEX web app, on RPC servers where it has been installed once (deploy/dex/README.md).
+  if [[ "$with_faucet" == yes && -f web/dex/pkg/tessarq_wallet_bg.wasm ]] && on "$host" 'test -d /var/www/tessarq-dex'; then
+    if [[ "$host" != "$SELF" ]]; then
+      on "$host" 'mkdir -p ~/tessarq/web'
+      gcloud compute scp --zone="$ZONE" --recurse --quiet web/dex "$host":~/tessarq/web/
+    fi
+    on "$host" "sudo $dir/deploy/dex/install-dex.sh $dir/web/dex"
+  fi
   # Bridge relayers (committee members) run on any VM; upgrade the ones that are set up.
   if on "$host" 'systemctl is-enabled --quiet tessarq-bridge'; then
     on "$host" "sudo $dir/deploy/bridge/install-bridge.sh $dir/target/release/tessarq-bridge && sudo systemctl restart tessarq-bridge"

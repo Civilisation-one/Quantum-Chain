@@ -219,7 +219,7 @@ Ordinary Ethereum wallets can't sign ML-DSA transactions, so users need a Tessar
 | 4 | — | `tessarq-bridge` relayer daemon for committee members | 4–5 days | ✅ built |
 | 5 | v4 | AMM pools, swaps, LP shares (one clearing price per block) | 5–6 days | ✅ built |
 | 6 | v4 | Protocol-owned liquidity (`SeedPool`) | 2 days | ✅ built |
-| 7 | — | Web wallet (WASM ML-DSA) and explorer pages for pools | 8–10 days | |
+| 7 | — | Web wallet and DEX (WASM ML-DSA, `crates/tessarq-wallet`, `web/dex`) | 8–10 days | ✅ built |
 | 8 | — | Testnet: Base Sepolia vault, test USDC, a live TSRQ/USDC pool on Testnet-0 | 2–3 days | |
 | 9 | v5 | FRX router and factory, pool oracles, pause, timelocked governance, the 137 CIV1 countries and their treasuries ([frx.md](frx.md)) | — | ✅ built |
 

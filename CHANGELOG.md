@@ -24,7 +24,9 @@ Since 0.1.0, among other things: protocol versioning and scheduled upgrades; pro
 (below); the incremental sparse Merkle state tree and light-client proofs; on-disk state snapshots;
 compact block propagation (P2P version 2); authenticated peers; node classes, heartbeats and the
 `tessarq-agent`; the faucet, the explorer and the deploy kit; the bridge relayer `tessarq-bridge`
-and `TessarqVault` on Base. Details are in the git history.
+and `TessarqVault` on Base; the browser wallet and DEX (`web/dex`, with `crates/tessarq-wallet`
+compiled to WebAssembly, sharing the CLI's key-file format), cross-origin access to the RPC, and
+the protocol accounts in `GET /status`. Details are in the git history.
 
 ### 0.1.0 (2026-09-24)
 
