@@ -103,8 +103,15 @@ case "${1:-}" in
         exit 1
       fi
     done
+    # The chain upgrades one version at a time.
+    current=$(tessarq get status | grep -o '"protocol_version": *[0-9]*' | grep -o '[0-9]*$' | head -1)
+    if [[ "$version" -ne $(( current + 1 )) ]]; then
+      echo "the chain runs protocol version $current; it upgrades one version at a time, so signal $(( current + 1 )) first" >&2
+      echo "(wait for it to activate: $0 status shows protocol_version = $(( current + 1 )))" >&2
+      exit 1
+    fi
     now=$(height_on "$SELF")
-    lead=$(tessarq get genesis | grep -o '"min_upgrade_lead_blocks": *[0-9]*' | grep -o '[0-9]*$')
+    lead=$(tessarq get genesis | grep -o '"min_upgrade_lead_blocks": *[0-9]*' | grep -o '[0-9]*$' | head -1)
     at=$(( now + lead + 100 ))
     echo "scheduling protocol version $version at height $at (now $now, minimum lead $lead blocks)"
     for h in $VALIDATORS; do
