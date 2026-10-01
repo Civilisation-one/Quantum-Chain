@@ -59,7 +59,8 @@ Fees are collected during the block and split when it finishes (`State::finish_b
 ### 4.1 Protocol versions and upgrades
 
 Every block header carries `protocol_version`, and every replica checks that it equals the version
-the chain requires at that height. Genesis starts at version 1.
+the chain requires at that height. Genesis starts at version 1; builds implement versions 1–5
+(what each adds: [CHANGELOG.md](../CHANGELOG.md)).
 
 - **Scheduling is on-chain and needs a validator quorum.** Validators send `SignalUpgrade { plan }`. When signals for the same `{version, activation_height}` reach >2/3 of voting power, it becomes `scheduled_upgrade` in state (committed by the state root). The version must be exactly the current one + 1, and the activation height at least `min_upgrade_lead_blocks` ahead (default 3,600). A >2/3 quorum signalling `None` cancels a scheduled upgrade before it activates.
 - **Activation is deterministic.** `State::begin_block(h)` switches `protocol_version` at the first block with `h >= activation_height`, on every execution path (building, validating, admission dry-runs).

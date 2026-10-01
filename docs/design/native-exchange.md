@@ -1,15 +1,12 @@
 # Native exchange on Tessarq: design
 
-**Status:** proposal, 2026-09-27. Owner decision: TSRQ gets its market **on Tessarq itself**, as an
+**Status:** built. Owner decision (2026-09-27): TSRQ gets its market **on Tessarq itself**, as an
 exchange built into the protocol, not a pool on another chain (see
-[mainnet-readiness.md](../launch/mainnet-readiness.md), C1–C2).
-
-**AMM implementation status (2026-09-28):** the deterministic constant-product arithmetic and LP-share
-math now live in `tessarq-core::amm`, with invariant/adversarial tests. It is intentionally **not**
-wired into chain state or exposed as transactions yet: protocol v3's multi-asset ledger and bridged
-asset balances must land first. The proposed 0.05%-of-volume TSRQ burn is also not implemented in
-the arithmetic core because its exact denomination for both swap directions must be fixed before it
-becomes consensus logic.
+[mainnet-readiness.md](../launch/mainnet-readiness.md), C1–C2). The multi-asset ledger and bridge
+are protocol version 3, the pools protocol version 4, and the FRX router, factory and oracles
+protocol version 5 ([frx.md](frx.md)); see [CHANGELOG.md](../../CHANGELOG.md). The web wallet and
+a live testnet pool are still to do (build order below). The proposed 0.05% burn cut was dropped
+(amm-security.md, S6).
 
 ## What it takes
 

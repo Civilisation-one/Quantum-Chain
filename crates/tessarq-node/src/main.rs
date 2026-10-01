@@ -29,8 +29,13 @@ struct EnrollRequest {
     node_signature: Signature,
 }
 
+/// The software version and the highest protocol version this build implements.
+fn version() -> &'static str {
+    Box::leak(format!("{} (protocol {})", env!("CARGO_PKG_VERSION"), tessarq_core::chain::PROTOCOL_VERSION).into_boxed_str())
+}
+
 #[derive(Parser)]
-#[command(name = "tessarq", version, about = "Tessarq: post-quantum BFT chain with native DePIN verification")]
+#[command(name = "tessarq", version = version(), about = "Tessarq: post-quantum BFT chain with native DePIN verification")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -855,15 +860,20 @@ async fn real_main() -> Result<(), String> {
     Ok(())
 }
 
-#[tokio::main]
-async fn main() {
+fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .with_writer(std::io::stderr)
         .init();
-    // Boxed: with every subcommand's state in one future, it outgrows the 1 MB main-thread stack
-    // that Windows gives unoptimised builds.
-    if let Err(e) = Box::pin(real_main()).await {
+    // Parsing and the future of every subcommand together outgrow the 1 MB main-thread stack
+    // Windows gives unoptimised builds (boxing the future was no longer enough), so the runtime
+    // runs on a thread with a larger one.
+    let worker = std::thread::Builder::new()
+        .name("tessarq-main".into())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?.block_on(Box::pin(real_main())))
+        .expect("spawn the main thread");
+    if let Err(e) = worker.join().unwrap_or_else(|_| Err("panicked".into())) {
         eprintln!("error: {e}");
         // 3 = halted for a protocol upgrade: supervisors must not restart it (systemd:
         // RestartPreventExitStatus=3) until the operator installs the new release.

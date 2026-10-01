@@ -1,0 +1,56 @@
+# Changelog
+
+Tessarq has three independent version numbers:
+
+| Version | Where | Current | Changes when |
+|---|---|---|---|
+| **Software** | `Cargo.toml` (`tessarq --version`) | `0.2.0-dev` | A release is cut (semver). Pre-release builds carry `-dev`; tagged testnet builds use `v0.2.0-testnet.N` (`.github/workflows/release.yml`) |
+| **Protocol** | `chain::PROTOCOL_VERSION`; every block header's `protocol_version` | builds implement **1–5** | Consensus rules change. A chain moves up one version at a time, when >2/3 of validator power signals it (`signal-upgrade`), at a height at least `min_upgrade_lead_blocks` ahead. One binary runs every version up to its own, so history replays under the rules of its time |
+| **P2P / snapshot** | `handshake::P2P_VERSION`, `state::SNAPSHOT_FORMAT` | P2P **2**, snapshot **4** | The wire format or the on-disk state snapshot changes. Peers on another P2P version are refused at the handshake; a snapshot in another format is ignored and the node replays its block log |
+
+`tessarq --version` prints the software version and the highest protocol version the build
+implements, e.g. `tessarq 0.2.0-dev (protocol 5)`. `GET /status` reports the chain's current
+`protocol_version` and the node's `supported_protocol_version`.
+
+## Software
+
+### 0.2.0-dev (unreleased)
+
+Not yet released: the v0.2.0 gates in [docs/ROADMAP-v0.2.md](docs/ROADMAP-v0.2.md) (staking and
+slashing, post-quantum encrypted P2P, a 24-hour soak) are not met. No release tag exists yet.
+Testnet-0 runs development builds of this version.
+
+Since 0.1.0, among other things: protocol versioning and scheduled upgrades; protocol versions 2–5
+(below); the incremental sparse Merkle state tree and light-client proofs; on-disk state snapshots;
+compact block propagation (P2P version 2); authenticated peers; node classes, heartbeats and the
+`tessarq-agent`; the faucet, the explorer and the deploy kit; the bridge relayer `tessarq-bridge`
+and `TessarqVault` on Base. Details are in the git history.
+
+### 0.1.0 (2026-09-24)
+
+The QMC baseline, imported as-is: post-quantum Tendermint-style BFT with a fixed validator set,
+the native DePIN lifecycle and 26 tests.
+
+## Protocol
+
+| Version | Built | Adds | Design |
+|---|---|---|---|
+| **1** | 2026-09-25 (`e0bbe57`) | The genesis rules: transfers, the DePIN lifecycle, ThinLine records, and `SignalUpgrade` with validator-scheduled upgrades and a clean halt for old binaries | [ARCHITECTURE.md §4.1](docs/ARCHITECTURE.md) |
+| **2** | 2026-09-27 (`4e7da49`) | Size-based minimum fee: `max(min_fee, ⌈size × 0.001 TSRQ / 1024⌉)` | [TOKENOMICS.md](docs/TOKENOMICS.md) |
+| **3** | 2026-09-28 (`dcd36d6`, `b05e7a5`) | Bridged assets and the committee bridge (`TransferAsset`, `ConfirmDeposit`, `Withdraw`, `PauseAsset`, `VoteBridge`); the fee split moves from 30/13/57 to 21/13/66 at activation | [native-exchange.md §1–2](docs/design/native-exchange.md) |
+| **4** | 2026-09-28 (`82a04de`) | Exchange pools with one clearing price per block (`Swap`, `AddLiquidity`, `RemoveLiquidity`; `SeedPool`, `UnseedPool`, `SetPoolLimits` by validator decision) | [native-exchange.md §3–4](docs/design/native-exchange.md), [amm-security.md](docs/design/amm-security.md) |
+| **5** | 2026-09-29 (`783ed67`) | FRX: the native router (`RouteSwap`) and factory, pool oracles, `PausePool`, timelocked `VoteFrx` governance, the 137 Civilisation.One countries with their treasuries, and DEX-standard listings | [frx.md](docs/design/frx.md) |
+
+Activation on a chain is separate from the build: each version takes effect only when its
+validators schedule it, one version at a time.
+
+## P2P and snapshot formats
+
+| Format | Version | Since |
+|---|---|---|
+| P2P | 1 | 2026-09-25 (`7e14609`): authenticated handshake with a version check |
+| P2P | 2 | 2026-09-25 (`26aaad3`): proposals carry transaction hashes (compact blocks). Version 1 peers are refused |
+| Snapshot | 1 | 2026-09-25 (`36484d7`): on-disk state snapshots |
+| Snapshot | 2 | 2026-09-25 (`1262a97`): node classes in node records |
+| Snapshot | 3 | 2026-09-28 (`dcd36d6`): bridge state. Protocol 4 (`82a04de`) added pools to the body without raising the number, so a snapshot written before it fails to decode and the node replays its log (safe, only slower) |
+| Snapshot | 4 | 2026-09-29 (`783ed67`): FRX state |

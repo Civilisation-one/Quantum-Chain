@@ -908,7 +908,21 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
     cli(&["pause-pool", "--rpc", &rpc, "--key", &format!("{d}/node3/key.json"), "--asset", &usdc], &dir);
     net.wait("pool paused", 30, || net.get(0, &format!("frx/pool/{usdc}")).is_some_and(|p| p["factory"]["status"] == "PAUSED"));
     let refused = Command::new(BIN)
-        .args(["route-swap", "--rpc", &rpc, "--key", &format!("{d}/m1.json"), "--input", "tsrq", "--output", &usdc, "--amount-in", "10000000", "--min-out", "1"])
+        .args([
+            "route-swap",
+            "--rpc",
+            &rpc,
+            "--key",
+            &format!("{d}/m1.json"),
+            "--input",
+            "tsrq",
+            "--output",
+            &usdc,
+            "--amount-in",
+            "10000000",
+            "--min-out",
+            "1",
+        ])
         .output()
         .unwrap();
     assert!(!refused.status.success() && String::from_utf8_lossy(&refused.stderr).contains("paused"), "{refused:?}");
