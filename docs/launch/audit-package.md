@@ -1,11 +1,11 @@
-# Tessarq external audit package
+# CIV1 external audit package
 
-**Purpose:** send this to audit firms (who to ask and a ready request: [audit-outreach.md](audit-outreach.md)) to request scope and quotes. It says what Tessarq is, what
+**Purpose:** send this to audit firms (who to ask and a ready request: [audit-outreach.md](audit-outreach.md)) to request scope and quotes. It says what CIV1 is, what
 to review, what the system claims, and what we already know is missing. Request quotes from 2–3
 firms with **Rust consensus/cryptography** experience, and separately from firms with
 **Solidity** experience, since the ideal firm for each half may differ.
 
-## What Tessarq is (for the auditor)
+## What CIV1 is (for the auditor)
 
 A standalone Layer-1 blockchain for decentralised physical infrastructure (DePIN):
 
