@@ -28,7 +28,7 @@ jobs:
         run: cargo test --workspace
       - name: Linux release binary for deployments (deploy/README.md)
         if: matrix.os == 'ubuntu-latest'
-        run: cargo build --release -p tessarq-node --bins
+        run: cargo build --release -p civ1-node --bins
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'ubuntu-latest'
         with:

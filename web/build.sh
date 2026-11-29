@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the DEX's WebAssembly (crates/tessarq-wallet) into web/dex/pkg. web/dex is then a static
+# Build the DEX's WebAssembly (crates/civ1-wallet) into web/dex/pkg. web/dex is then a static
 # site: serve it as-is (deploy/dex/README.md).
 #
 #   web/build.sh
@@ -13,7 +13,7 @@ command -v wasm-pack >/dev/null || { echo "needs wasm-pack: cargo install wasm-p
 rustup target list --installed 2>/dev/null | grep -q wasm32-unknown-unknown \
   || { echo "needs the wasm32 target: rustup target add wasm32-unknown-unknown" >&2; exit 1; }
 
-wasm-pack build crates/tessarq-wallet --release --target web --out-dir ../../web/dex/pkg --no-typescript --no-pack
+wasm-pack build crates/civ1-wallet --release --target web --out-dir ../../web/dex/pkg --no-typescript --no-pack
 rm -f web/dex/pkg/.gitignore web/dex/pkg/package.json
 
 # Anyone can rebuild from the same commit and compare: the page's code is what it claims to be.

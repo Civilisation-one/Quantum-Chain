@@ -22,7 +22,7 @@ command -v musl-gcc >/dev/null || sudo apt-get install -y musl-tools
 command -v file >/dev/null || sudo apt-get install -y file
 rustup target list --installed | grep -qx "$TARGET" || rustup target add "$TARGET"
 
-cargo build --release --locked --target "$TARGET" -p tessarq-node --bins -j 2
+cargo build --release --locked --target "$TARGET" -p civ1-node --bins -j 2
 bin=target/$TARGET/release
 version="$("$bin/tessarq" --version | awk '{print $2}')-$(date -u +%Y%m%d%H%M)"
 file "$bin/tessarq" | grep -q 'static' || { echo "the build is not statically linked" >&2; exit 1; }

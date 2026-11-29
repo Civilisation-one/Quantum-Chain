@@ -1,10 +1,13 @@
 [package]
-name = "tessarq-core"
-description = "Tessarq core: post-quantum crypto, DePIN state machine, BFT consensus"
+name = "civ1-core"
+description = "CIV1 core: post-quantum crypto, DePIN state machine, BFT consensus"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+
+[lib]
+name = "tessarq_core"
 
 [dependencies]
 ml-dsa.workspace = true

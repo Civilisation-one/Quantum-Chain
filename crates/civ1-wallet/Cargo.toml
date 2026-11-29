@@ -1,16 +1,17 @@
 [package]
-name = "tessarq-wallet"
-description = "Tessarq wallet core: CLI-compatible encrypted key files and transaction signing, for native use and the browser (WebAssembly)"
+name = "civ1-wallet"
+description = "CIV1 wallet core: CLI-compatible encrypted key files and transaction signing, for native use and the browser (WebAssembly)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [lib]
+name = "tessarq_wallet"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-tessarq-core = { path = "../tessarq-core" }
+tessarq-core = { package = "civ1-core", path = "../civ1-core" }
 borsh.workspace = true
 serde.workspace = true
 serde_json.workspace = true

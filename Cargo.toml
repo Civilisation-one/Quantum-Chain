@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/tessarq-core", "crates/tessarq-node", "crates/tessarq-wallet"]
+members = ["crates/civ1-core", "crates/civ1-node", "crates/civ1-wallet"]
 
 [workspace.package]
 version = "0.2.0-dev"
@@ -31,5 +31,5 @@ opt-level = 3
 
 # The ML-DSA code is generic and gets instantiated (and compiled) inside tessarq-core, so the
 # dependency setting above doesn't reach it. Optimise the core too; overflow checks stay on.
-[profile.dev.package.tessarq-core]
+[profile.dev.package.civ1-core]
 opt-level = 2
