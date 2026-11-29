@@ -19,7 +19,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, trust boundarie
 
 ```sh
 cargo build --release
-Q=target/release/tessarq
+Q=target/release/civilisation.one-quantum-chain
 
 $Q testnet --validators 4 --dir testnet            # keys, genesis, configs
 for i in 0 1 2 3; do $Q run --config testnet/node$i/config.json & done
@@ -56,11 +56,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 | `depin_lifecycle` (11 tests) | Quarantine → attestation quorum → acceptance and reward; rejection by more than 1/3; receipt proof verifies and forged, under-quorum or foreign-validator-set proofs fail; replay, forgery, stale and future events, wrong key, wrong resource class, revocation, non-validator and duplicate attestations, experiment self-certification; tampered blocks and certificates rejected |
 | `upgrades` (5 tests) | Validator-quorum upgrade scheduling and cancellation; activation at the exact height; header version enforcement; simulated networks where an old binary halts at the boundary, and where too few validators upgrade and the chain halts rather than forks |
 | `tessarq-node` unit tests (5) | Handshake signatures bind both nonces, chain, genesis, key and context; peer policy and identity pinning; per-IP rate limiter; encrypted key files (round trip, wrong password, tampering, key binding) |
-| `e2e_testnet` (4 tests) | 4 real `tessarq` processes over TCP: finality and agreement, the full DePIN flow via the CLI, light-client receipt check, one node killed (the others continue), restart (log re-verified, catch-up sync, identical hashes). Upgrade drill: an on-chain scheduled upgrade, the old binary exits cleanly at the boundary and rejoins after "upgrading". Peer admission: a trusted full node syncs, a stranger with a valid key gets no blocks, a wrongly pinned peer is refused. A validator runs from an encrypted key; the explorer is served; a genesis is built from exported public keys only |
+| `e2e_testnet` (4 tests) | 4 real `civilisation.one-quantum-chain` processes over TCP: finality and agreement, the full DePIN flow via the CLI, light-client receipt check, one node killed (the others continue), restart (log re-verified, catch-up sync, identical hashes). Upgrade drill: an on-chain scheduled upgrade, the old binary exits cleanly at the boundary and rejoins after "upgrading". Peer admission: a trusted full node syncs, a stranger with a valid key gets no blocks, a wrongly pinned peer is refused. A validator runs from an encrypted key; the explorer is served; a genesis is built from exported public keys only |
 
 ## EVM contracts
 
-`contracts/` (Foundry) holds the C1 contract system: the **C1-DePIN-D10 Message Commitment Registry** (hash-chained DePIN commitments), **wTSRQ** (1:1 wrapped Tessarq, capped at 1B), and **QuantumJobStake** (a bond of at least 0.0009 wTSRQ for the quantum tier, with 7%-maximum slashing dripped over 23 hourly epochs). See [docs/CONTRACTS.md](docs/CONTRACTS.md).
+`contracts/` (Foundry) holds the C1 contract system: the **C1-DePIN-D10 Message Commitment Registry** (hash-chained DePIN commitments), civilisation.one-quantum-chain
+(1:1 wrapped Tessarq, capped at 1B), and **QuantumJobStake** (a bond of at least 0.0009 wTSRQ for the quantum tier, with 7%-maximum slashing dripped over 23 hourly epochs). See [docs/CONTRACTS.md](docs/CONTRACTS.md).
 
 ```sh
 cd contracts && forge test     # 33 tests incl. fuzz + invariant; security review in docs/audits/
@@ -69,8 +70,8 @@ cd contracts && forge test     # 33 tests incl. fuzz + invariant; security revie
 ## Layout
 
 ```
-crates/tessarq-core   crypto, merkle, sparse Merkle state tree, types, state machine, consensus engine, chain, recogniser, thinline
-crates/tessarq-node   `tessarq` binary: p2p, RPC, block log, CLI
+crates/civilisation.one-quantum-chain-core   crypto, merkle, sparse Merkle state tree, types, state machine, consensus engine, chain, recogniser, thinline
+crates/civilisation.one-quantum-chain-node   `tessarq` binary: p2p, RPC, block log, CLI
 contracts/        Solidity (Foundry): D10 registry, wTSRQ, QuantumJobStake
 docs/             architecture, roadmap, tokenomics, contracts
 docs/guides/      beginner → expert guides for users, operators and developers
