@@ -1,4 +1,4 @@
-//! Tessarq core.
+//! Civ1 core.
 //!
 //! A standalone proof-of-authority BFT chain whose native transactions implement the
 //! Civilisation.One DePIN contribution lifecycle, secured with post-quantum ML-DSA-65 signatures
