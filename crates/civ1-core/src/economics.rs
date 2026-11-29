@@ -42,7 +42,7 @@ pub fn min_fee(flat_min: u64, protocol_version: u32, tx_bytes: usize) -> u64 {
 /// Address with no private key: funds there move only through protocol rules.
 /// (An address is SHA3 of a public key under a different domain, so no key can match it.)
 pub fn protocol_address(name: &str) -> Address {
-    hash(b"tessarq/protocol-account/v1", name.as_bytes())
+    hash(b"civ1/protocol-account/v1", name.as_bytes())
 }
 
 pub fn rewards_pool() -> Address {
