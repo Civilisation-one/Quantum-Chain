@@ -10,15 +10,15 @@ import {
 
 /**
  * @title WrappedTSRQ (wTSRQ)
- * @notice 1:1 EVM representation of native TSRQ locked on Tessarq.
+ * @notice 1:1 EVM representation of native TSRQ locked on CIV1.
  *
- * - Minted only by the bridge role, once per Tessarq lock transaction (replay-protected).
- * - Redeemed by burning wTSRQ with a Tessarq destination address; the bridge then unlocks native TSRQ.
+ * - Minted only by the bridge role, once per CIV1 lock transaction (replay-protected).
+ * - Redeemed by burning wTSRQ with a CIV1 destination address; the bridge then unlocks native TSRQ.
  * - Hard cap: 1,000,000,000 TSRQ (the native genesis supply), 9 decimals like native TSRQ.
  *
- * Bridge security is the weakest link: Tessarq validators sign with ML-DSA, which the EVM cannot
+ * Bridge security is the weakest link: CIV1 validators sign with ML-DSA, which the EVM cannot
  * verify economically, so BRIDGE_ROLE must be held by a threshold committee attested by the
- * Tessarq validator set. See docs/CONTRACTS.md.
+ * CIV1 validator set. See docs/CONTRACTS.md.
  */
 contract WrappedTSRQ is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminRules {
     bytes32 public constant BRIDGE_ROLE = keccak256("BRIDGE_ROLE");
@@ -33,7 +33,7 @@ contract WrappedTSRQ is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminR
     uint8 private constant DECIMALS = 9;
     uint256 public constant MAX_SUPPLY = 1_000_000_000 * 10 ** DECIMALS;
 
-    /// @notice Tessarq lock transaction hashes already minted against.
+    /// @notice CIV1 lock transaction hashes already minted against.
     mapping(bytes32 => bool) public processedLocks;
 
     event BridgedIn(bytes32 indexed nativeLockTx, address indexed to, uint256 amount);
@@ -47,8 +47,8 @@ contract WrappedTSRQ is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminR
     error MintRateLimited();
 
     constructor(address admin, uint48 adminTransferDelay, uint256 mintLimitPerWindow_)
-        ERC20("Wrapped Tessarq", "wTSRQ")
-        ERC20Permit("Wrapped Tessarq")
+        ERC20("Wrapped CIV1", "wTSRQ")
+        ERC20Permit("Wrapped CIV1")
         AccessControlDefaultAdminRules(adminTransferDelay, admin)
     {
         mintLimitPerWindow = mintLimitPerWindow_;
@@ -59,7 +59,7 @@ contract WrappedTSRQ is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminR
         return DECIMALS;
     }
 
-    /// @notice Mint wTSRQ against a finalised Tessarq lock transaction.
+    /// @notice Mint wTSRQ against a finalised CIV1 lock transaction.
     function bridgeMint(bytes32 nativeLockTx, address to, uint256 amount) external onlyRole(BRIDGE_ROLE) whenNotPaused {
         if (amount == 0) revert ZeroAmount();
         if (to == address(0)) revert ZeroRecipient();
@@ -90,7 +90,7 @@ contract WrappedTSRQ is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminR
         emit MintLimitChanged(limit);
     }
 
-    /// @notice Burn wTSRQ to redeem native TSRQ at `nativeRecipient` (a 32-byte Tessarq address).
+    /// @notice Burn wTSRQ to redeem native TSRQ at `nativeRecipient` (a 32-byte CIV1 address).
     function bridgeBurn(uint256 amount, bytes32 nativeRecipient) external {
         if (amount == 0) revert ZeroAmount();
         if (nativeRecipient == bytes32(0)) revert ZeroRecipient();
