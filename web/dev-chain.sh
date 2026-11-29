@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 Q=${TESSARQ:-target/debug/tessarq}
 DIR=${1:-devchain}
 RPC=http://127.0.0.1:8650
-[[ -x "$Q" || -x "$Q.exe" ]] || { echo "build first: cargo build -p tessarq-node" >&2; exit 1; }
+[[ -x "$Q" || -x "$Q.exe" ]] || { echo "build first: cargo build -p civ1-node" >&2; exit 1; }
 
 rm -rf "$DIR"
 "$Q" testnet --validators 1 --dir "$DIR" >/dev/null
