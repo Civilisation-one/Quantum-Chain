@@ -1,4 +1,4 @@
-// JSON with exact 64-bit integers. Tessarq amounts are u64 base units (1 TSRQ = 10^9), so a
+// JSON with exact 64-bit integers. CIV1 amounts are u64 base units (1 TSRQ = 10^9), so a
 // balance above about 9 million TSRQ doesn't fit a JavaScript number. Integers that don't fit
 // parse as BigInt; BigInts serialise as plain digits.
 
