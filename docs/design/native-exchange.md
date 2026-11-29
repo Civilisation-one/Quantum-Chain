@@ -37,8 +37,8 @@ applies to it unchanged: the committee's `eth_chain_id` is 8453 (Base Sepolia: 8
 - An **asset registry** in state: `AssetId = SHA3("civ1/asset/v1", origin chain, origin
   contract)`, with symbol, decimals, the bridge that may mint it, and a **supply cap**.
 - Balances of non-native assets live in their own sparse-Merkle leaves `(address, asset) →
-  amount`, so they're provable to light clients like TSRQ balances. TSRQ stays the native balance.
-- `TransferAsset { asset, to, amount }`. Fees are always paid in TSRQ, which keeps TSRQ the gas
+  amount`, so they're provable to light clients like CIV1 balances. CIV1 stays the native balance.
+- `TransferAsset { asset, to, amount }`. Fees are always paid in TSRQ, which keeps CIV1 the gas
   token and preserves the fee split and burn.
 - Invariant, checked every block: the Civ1 supply of each bridged asset equals what the vault
   holds for it (minted − burned), and never exceeds its cap.
@@ -187,7 +187,7 @@ The 100M CIV1 liquidity-and-bridge bucket sits at a keyless address. Version 4 a
 way to move it:
 
 - `SeedLiquidity { pool, civ1 }`, signed by k-of-n of a **liquidity committee** named at genesis,
-  moves TSRQ from the bucket **into a pool only**, together with the matching amount of the other
+  moves CIV1 from the bucket **into a pool only**, together with the matching amount of the other
   asset, which the committee must deposit (so the committee sets the price with real money). The
   LP shares are credited to the **bucket's own address**, not to any person.
 - The shares can't be transferred. They can only be removed back into the bucket, by the same
@@ -236,7 +236,7 @@ date.
 | X2 | Bridge committee | **3-of-5**, separate people and machines; who? |
 | X3 | Liquidity committee | The same five people or a separate group; 3-of-5 |
 | X4 | Swap fee and burn cut | 0.30% fee; 0.05% of volume burned |
-| X5 | Launch liquidity | How much TSRQ from the bucket and how much USDC: this sets the starting price |
+| X5 | Launch liquidity | How much CIV1 from the bucket and how much USDC: this sets the starting price |
 | X6 | Launch caps | Vault cap (e.g. $250k at launch), daily withdrawal limit |
 
 ## Legal
