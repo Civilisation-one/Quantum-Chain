@@ -68,7 +68,7 @@ impl ValidatorSet {
     /// for up to `power` consecutive rounds, stalling the chain; see `consensus_sim`.)
     pub fn proposer(&self, height: u64, round: u32) -> Address {
         let total = self.total_power();
-        let draw = hash_parts(b"tessarq/proposer/v1", &[&height.to_le_bytes(), &round.to_le_bytes()]);
+        let draw = hash_parts(b"civ1/proposer/v1", &[&height.to_le_bytes(), &round.to_le_bytes()]);
         let mut slot = u64::from_le_bytes(draw.0[..8].try_into().unwrap()) % total;
         for v in &self.validators {
             if slot < v.power {
@@ -80,7 +80,7 @@ impl ValidatorSet {
     }
 
     pub fn hash(&self) -> Hash32 {
-        hash_borsh(b"tessarq/validator-set/v1", self)
+        hash_borsh(b"civ1/validator-set/v1", self)
     }
 }
 
