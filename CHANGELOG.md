@@ -1,15 +1,15 @@
 # Changelog
 
-Tessarq has three independent version numbers:
+Civ1 has three independent version numbers:
 
 | Version | Where | Current | Changes when |
 |---|---|---|---|
-| **Software** | `Cargo.toml` (`tessarq --version`) | `0.2.0-dev` | A release is cut (semver). Pre-release builds carry `-dev`; tagged testnet builds use `v0.2.0-testnet.N` (`.github/workflows/release.yml`) |
+| **Software** | `Cargo.toml` (`civ1 --version`) | `0.2.0-dev` | A release is cut (semver). Pre-release builds carry `-dev`; tagged testnet builds use `v0.2.0-testnet.N` (`.github/workflows/release.yml`) |
 | **Protocol** | `chain::PROTOCOL_VERSION`; every block header's `protocol_version` | builds implement **1–5** | Consensus rules change. A chain moves up one version at a time, when >2/3 of validator power signals it (`signal-upgrade`), at a height at least `min_upgrade_lead_blocks` ahead. One binary runs every version up to its own, so history replays under the rules of its time |
 | **P2P / snapshot** | `handshake::P2P_VERSION`, `state::SNAPSHOT_FORMAT` | P2P **2**, snapshot **4** | The wire format or the on-disk state snapshot changes. Peers on another P2P version are refused at the handshake; a snapshot in another format is ignored and the node replays its block log |
 
-`tessarq --version` prints the software version and the highest protocol version the build
-implements, e.g. `tessarq 0.2.0-dev (protocol 5)`. `GET /status` reports the chain's current
+`civ1 --version` prints the software version and the highest protocol version the build
+implements, e.g. `civ1 0.2.0-dev (protocol 5)`. `GET /status` reports the chain's current
 `protocol_version` and the node's `supported_protocol_version`.
 
 ## Software
@@ -23,8 +23,8 @@ Testnet-0 runs development builds of this version.
 Since 0.1.0, among other things: protocol versioning and scheduled upgrades; protocol versions 2–5
 (below); the incremental sparse Merkle state tree and light-client proofs; on-disk state snapshots;
 compact block propagation (P2P version 2); authenticated peers; node classes, heartbeats and the
-`tessarq-agent`; the faucet, the explorer and the deploy kit; the bridge relayer `tessarq-bridge`
-and `TessarqVault` on Base; the browser wallet and DEX (`web/dex`, with `crates/tessarq-wallet`
+`civ1-agent`; the faucet, the explorer and the deploy kit; the bridge relayer `civ1-bridge`
+and `Civ1Vault` on Base; the browser wallet and DEX (`web/dex`, with `crates/civ1-wallet`
 compiled to WebAssembly, sharing the CLI's key-file format), cross-origin access to the RPC, and
 the protocol accounts in `GET /status`. Details are in the git history.
 
