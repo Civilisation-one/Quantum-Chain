@@ -1,13 +1,13 @@
 {
-  "tessarq_key_file": "member.enc.json",
+  "civ1_key_file": "member.enc.json",
   "eth_key_file": "eth.enc.json",
-  "tessarq_key_password_file": "key.password",
+  "civ1_key_password_file": "key.password",
   "rpc": "http://127.0.0.1:8650",
-  "genesis_hash": "<tessarq get status → genesis_hash>",
+  "genesis_hash": "<civ1 get status → genesis_hash>",
   "eth_rpc": "https://sepolia.base.org",
-  "vault": "<TessarqVault address>",
+  "vault": "<CIV1Vault address>",
   "from_block": 0,
   "eth_head": "finalized",
   "poll_secs": 15,
-  "state_file": "/var/lib/tessarq-bridge/state.json"
+  "state_file": "/var/lib/civ1-bridge/state.json"
 }
