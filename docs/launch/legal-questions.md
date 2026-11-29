@@ -1,4 +1,4 @@
-# Questions for legal counsel before Tessarq's genesis
+# Questions for legal counsel before CIV1's genesis
 
 **Purpose:** a briefing and question list for a lawyer experienced in digital assets. It
 describes what the protocol actually does, so counsel can advise. **This document is not legal
@@ -6,7 +6,7 @@ advice.** It lists the questions; counsel provides the answers, which depend on 
 
 ## Facts counsel will need
 
-- **Token:** TSRQ, native to the Tessarq Layer-1. There's a fixed supply of 1,000,000,000 TSRQ created at genesis and never minted afterwards. Supply only falls, through fee burning, down to a floor of 850M.
+- **Token:** TSRQ, native to the CIV1 Layer-1. There's a fixed supply of 1,000,000,000 TSRQ created at genesis and never minted afterwards. Supply only falls, through fee burning, down to a floor of 850M.
 - **Genesis allocation:**
 
   | Bucket | Share |
@@ -22,7 +22,7 @@ advice.** It lists the questions; counsel provides the answers, which depend on 
 
 - **Ongoing fee flows** (per block, enforced by the protocol): 21% to the platform account and 1% to each of 13 developer accounts. The remaining 66% is split between burning and the validators who signed the block, with 3% of validator income going to an insurance fund.
 - **DePIN rewards:** operators of physical devices earn TSRQ from the rewards pool when validators accept their evidence of work.
-- **The bridge:** wTSRQ is an ERC-20 on Ethereum (currently the Sepolia testnet only), minted 1:1 against TSRQ locked on Tessarq, by a committee.
+- **The bridge:** wTSRQ is an ERC-20 on Ethereum (currently the Sepolia testnet only), minted 1:1 against TSRQ locked on CIV1, by a committee.
 - **Validators:** the Mainnet Beta has 7–10 identified, independent organisations (permissioned). Staking by the public comes later.
 - **Data:** only hashes of device evidence go on-chain. Raw data stays with the operators. Node records include operator addresses.
 - **Team:** two developers today, the project owner and an AI coding assistant. The structure of the "platform" and "developer" accounts is still open.
@@ -56,7 +56,7 @@ advice.** It lists the questions; counsel provides the answers, which depend on 
 
 ## Added 2026-09-27: native exchange and bridge
 
-The owner chose a native exchange on Tessarq ([design](../design/native-exchange.md)): an AMM built
+The owner chose a native exchange on CIV1 ([design](../design/native-exchange.md)): an AMM built
 into the protocol, trading TSRQ against USDC bridged in from Ethereum by a 3-of-5 committee that
 custodies the USDC in a vault contract, and seeded from the protocol's liquidity bucket.
 
