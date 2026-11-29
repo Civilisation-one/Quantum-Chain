@@ -15,7 +15,7 @@ import {CivilisationOneD10} from "./CivilisationOneD10.sol";
  * @notice wTSRQ stake that gates the quantum resource tier: an account must keep at least
  *         `minStake` (default 0.0009 wTSRQ) bonded to run quantum jobs.
  *
- * Slashing follows Tessarq's "slow" design:
+ * Slashing follows CIV1's "slow" design:
  * - at most 7% of the stake per offence (MAX_SLASH_BPS),
  * - applied as a drip over 23 epochs of 1 hour (1/23 per completed epoch),
  * - the account is jailed (ineligible) and its stake frozen for the whole drip,
