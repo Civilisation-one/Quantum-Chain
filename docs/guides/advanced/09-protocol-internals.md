@@ -37,12 +37,12 @@ computed for another:
 
 | Value | Domain | Input |
 |---|---|---|
-| Address | `tessarq/address/v1` | public key bytes |
-| Transaction hash | `tessarq/tx-hash/v1` | borsh(`SignedTx`) |
-| Contribution `event_id` | `tessarq/depin/event-id/v1` | borsh(chain ID, event) |
-| Evidence hash | `tessarq/depin/evidence/v1` | raw evidence file bytes |
-| Heartbeat receipt | `tessarq/depin/heartbeat-receipt/v1` | borsh(`HeartbeatPayload`) |
-| Experiment ID | `tessarq/thinline/experiment/v1` | borsh(chain ID, record) |
+| Address | `civ1/address/v1` | public key bytes |
+| Transaction hash | `civ1/tx-hash/v1` | borsh(`SignedTx`) |
+| Contribution `event_id` | `civ1/depin/event-id/v1` | borsh(chain ID, event) |
+| Evidence hash | `civ1/depin/evidence/v1` | raw evidence file bytes |
+| Heartbeat receipt | `civ1/depin/heartbeat-receipt/v1` | borsh(`HeartbeatPayload`) |
+| Experiment ID | `civ1/thinline/experiment/v1` | borsh(chain ID, record) |
 
 ## Signing
 
@@ -51,16 +51,16 @@ string**, so signatures for one message type can't be replayed as another (`cryp
 
 | Context | Signed by | Message |
 |---|---|---|
-| `tessarq/tx/v1` | tx sender | borsh(`Transaction`) |
-| `tessarq/vote/v1` | validator | a prevote or precommit |
-| `tessarq/proposal/v1` | proposer | a block proposal |
-| `tessarq/depin/enroll/v1` | node key | borsh(`EnrollmentPayload { chain_id, operator, node_id, resource, capability }`) |
-| `tessarq/depin/event/v1` | node key | borsh(chain ID, `ContributionEvent`) |
-| `tessarq/depin/heartbeat/v1` | node key | borsh(`HeartbeatPayload`) |
-| `tessarq/p2p/handshake/v1` | any node | borsh(chain ID, genesis hash, own nonce, peer's nonce, own public key) |
+| `civ1/tx/v1` | tx sender | borsh(`Transaction`) |
+| `civ1/vote/v1` | validator | a prevote or precommit |
+| `civ1/proposal/v1` | proposer | a block proposal |
+| `civ1/depin/enroll/v1` | node key | borsh(`EnrollmentPayload { chain_id, operator, node_id, resource, capability }`) |
+| `civ1/depin/event/v1` | node key | borsh(chain ID, `ContributionEvent`) |
+| `civ1/depin/heartbeat/v1` | node key | borsh(`HeartbeatPayload`) |
+| `civ1/p2p/handshake/v1` | any node | borsh(chain ID, genesis hash, own nonce, peer's nonce, own public key) |
 
 Every signed payload includes the **chain ID** (directly or through the transaction), so nothing
-signed for `tessarq-local` is valid on any other chain.
+signed for `civ1-local` is valid on any other chain.
 
 ## Transactions
 
@@ -123,17 +123,17 @@ The state root combines a small **metadata leaf** with the root of a **sparse Me
 (`smt.rs`) holding every entry of the four maps:
 
 ```
-state_root = SHA3("tessarq/state-root/v1", meta_leaf, tree_root)
+state_root = SHA3("civ1/state-root/v1", meta_leaf, tree_root)
 
 meta_leaf  = leaf(tag 0, "meta", (chain_id, height, last_time_ms, params, validators,
                                    total_supply, burned, protocol_version,
                                    scheduled_upgrade, upgrade_signals))
 
 tree entry for (tag, key, value), tag 1 account · 2 node · 3 contribution · 4 experiment:
-   position = SHA3("tessarq/state-key/v1", tag, key)                  256-bit path
-   value    = leaf(tag, key, value) = SHA3("tessarq/merkle/leaf", borsh((tag, key, value)))
-   leaf node   = SHA3("tessarq/smt/leaf/v1", position, value)
-   branch node = SHA3("tessarq/smt/node/v1", left, right)            empty subtree = 0x00…00
+   position = SHA3("civ1/state-key/v1", tag, key)                  256-bit path
+   value    = leaf(tag, key, value) = SHA3("civ1/merkle/leaf", borsh((tag, key, value)))
+   leaf node   = SHA3("civ1/smt/leaf/v1", position, value)
+   branch node = SHA3("civ1/smt/node/v1", left, right)            empty subtree = 0x00…00
 ```
 
 The tree is **canonical**: a subtree with one entry is that entry's leaf node (no chain of
@@ -181,7 +181,7 @@ Every replica checks a proposed block (`Chain::check_block`):
 
 ## Consensus
 
-Tessarq uses Tendermint (Buchman, Kwon & Milosevic 2018, Algorithm 1), implemented as a pure state
+CIV1 uses Tendermint (Buchman, Kwon & Milosevic 2018, Algorithm 1), implemented as a pure state
 machine in `consensus.rs`:
 
 ```
@@ -208,7 +208,7 @@ per extra round.
 2. `cert` certifies exactly this header (same height and hash).
 3. `cert` holds valid precommit signatures from distinct genesis validators with more than 2/3 of the power.
 4. `record` is included in `header.state_root`: starting from the record's leaf at position
-   `SHA3("tessarq/state-key/v1", 3, event_id)`, fold `proof.siblings` bottom-up (bit *d* of the
+   `SHA3("civ1/state-key/v1", 3, event_id)`, fold `proof.siblings` bottom-up (bit *d* of the
    position says left or right at depth *d*) to get the tree root, then combine it with
    `proof.meta_leaf` to reproduce the state root.
 
