@@ -14,6 +14,6 @@ cd contracts
 forge test --match-contract IdentityRegistryTest
 ```
 
-**Trust boundary:** this contract proves only that a wallet submitted a commitment. It cannot establish a unique human, verify an off-chain DID, guarantee privacy of the underlying material, recover a lost wallet, or validate DePIN work. Those checks need separate consent, verification and recovery protocols. The registry does not grant governance rights or reward authority. It is an EVM example alongside Tessarq's native ML-DSA identity and node enrollment, not a replacement for those native transactions.
+**Trust boundary:** this contract proves only that a wallet submitted a commitment. It cannot establish a unique human, verify an off-chain DID, guarantee privacy of the underlying material, recover a lost wallet, or validate DePIN work. Those checks need separate consent, verification and recovery protocols. The registry does not grant governance rights or reward authority. It is an EVM example alongside CIV1's native ML-DSA identity and node enrollment, not a replacement for those native transactions.
 
 Deployment, salt handling, cross-chain binding, recovery and external security review are required before production use.
