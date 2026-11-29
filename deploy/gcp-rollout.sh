@@ -6,7 +6,7 @@
 #   deploy/gcp-rollout.sh signal <version>     # every validator signals the upgrade to <version>
 #   deploy/gcp-rollout.sh status               # height, versions and peers on every VM
 #
-# Run it from the source directory on tessarq-v1 after `cargo build --release -p tessarq-node`.
+# Run it from the source directory on tessarq-v1 after `cargo build --release -p civ1-node`.
 # `gcloud` must be logged in as you (`gcloud auth login --no-launch-browser`), not the VM's
 # service account. Override the VM names with VALIDATORS="…" and RPC_NODES="…".
 set -euo pipefail
@@ -76,7 +76,7 @@ install_on() {
 
 case "${1:-}" in
   install)
-    [[ -x target/release/tessarq ]] || { echo "build first: cargo build --release -p tessarq-node" >&2; exit 1; }
+    [[ -x target/release/tessarq ]] || { echo "build first: cargo build --release -p civ1-node" >&2; exit 1; }
     echo "installing $(target/release/tessarq --version) in zone $ZONE"
     # Validators one at a time, each back in consensus before the next restarts, so at least three
     # of four are always running and the chain never stops.
@@ -87,7 +87,7 @@ case "${1:-}" in
   install-halted)
     # The chain has stopped (for example at an upgrade the old build can't run): install everywhere
     # without waiting for blocks in between, then wait for the chain to move again.
-    [[ -x target/release/tessarq ]] || { echo "build first: cargo build --release -p tessarq-node" >&2; exit 1; }
+    [[ -x target/release/tessarq ]] || { echo "build first: cargo build --release -p civ1-node" >&2; exit 1; }
     echo "installing $(target/release/tessarq --version) on a halted chain in zone $ZONE"
     export HALTED=yes
     for h in $VALIDATORS; do install_on "$h" no; done
