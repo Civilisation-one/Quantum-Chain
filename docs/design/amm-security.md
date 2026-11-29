@@ -1,4 +1,4 @@
-# Liquidity pool security: how Tessarq's native exchange avoids being drained
+# Liquidity pool security: how CIV1's native exchange avoids being drained
 
 **Status:** analysis and proposal, 2026-09-28. Companion to [native-exchange.md](native-exchange.md).
 
@@ -25,12 +25,12 @@ incidents across the industry):
 | 8 | **Thin-liquidity manipulation** | A small pool's price is pushed around cheaply, misleading users or anything that trusts the price | Users' trades; reputation |
 | 9 | **Stablecoin issuer action** | The issuer freezes the bridge vault's address or the stablecoin depegs; the bridged tokens on the pool lose their backing | The stablecoin side |
 
-Class 1 is the largest source of losses in the industry. For Tessarq it's the **bridge**, not the
+Class 1 is the largest source of losses in the industry. For CIV1 it's the **bridge**, not the
 pool, that is the most dangerous component (§6).
 
-## 2. What Tessarq's design removes outright
+## 2. What CIV1's design removes outright
 
-Tessarq's exchange is **native**: pool logic is part of the state machine, executed identically by
+CIV1's exchange is **native**: pool logic is part of the state machine, executed identically by
 every validator, not a contract that arbitrary code can call. That removes several classes by
 construction, **as long as we keep it that way**. These are design rules, not features:
 
@@ -133,13 +133,13 @@ pool's real TSRQ. Controls, in addition to those in [native-exchange.md](native-
   so a reorg can't un-deposit backed USDC after it's minted.
 - **Committee keys are independent**: 5 people, 5 machines, hardware keys for the Ethereum side,
   3-of-5 threshold, no single operator running two members.
-- **Supply invariant checked every block:** bridged USDC on Tessarq ≤ the vault's attested
+- **Supply invariant checked every block:** bridged USDC on CIV1 ≤ the vault's attested
   balance. A mismatch trips L6.
 - **Per-day mint cap (L4) below the pool's hourly outflow allowance × 24**, and a vault cap.
 - **Monitoring:** alert on any mint, any pause, any breaker trip, any withdrawal above a threshold.
 
 **Stablecoin issuer risk (class 9) can't be engineered away.** Circle can freeze any address,
-including the vault; if it did, bridged USDC on Tessarq would be unbacked. Mitigations are legal
+including the vault; if it did, bridged USDC on CIV1 would be unbacked. Mitigations are legal
 (counsel, compliance with the issuer's terms, sanctions screening) and operational (the vault cap
 keeps exposure small).
 
@@ -161,7 +161,7 @@ To be explicit about what can't be removed:
 
 1. **Bridge custody.** A collusion or compromise of 3 of the 5 committee members can steal the
    vault, bounded by the caps. The long-term fix is a trust-minimised bridge (Ethereum light client
-   or ZK proofs verified on Tessarq).
+   or ZK proofs verified on CIV1).
 2. **Stablecoin issuer actions** (freeze, depeg).
 3. **Validator collusion.** More than 2/3 of validators can finalise any state; under PoA that is a
    legal and reputational bond, later an economic one through staking and slashing.
