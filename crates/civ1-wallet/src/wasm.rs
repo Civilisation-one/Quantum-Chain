@@ -2,7 +2,7 @@
 //! Amounts are u64 base units: callers must write them into JSON as exact integers (JavaScript
 //! numbers lose precision above 2⁵³).
 
-use tessarq_core::crypto::{random_bytes, Keypair};
+use civ1_core::crypto::{random_bytes, Keypair};
 use wasm_bindgen::prelude::*;
 
 use crate::keyfile::KeyFile;
@@ -37,7 +37,7 @@ pub fn encrypt_key(seed_hex: &str, password: &str) -> Result<String, JsError> {
 /// The seed in a key file (plaintext, or encrypted under `password`).
 #[wasm_bindgen]
 pub fn unlock_key(keyfile_json: &str, password: &str) -> Result<String, JsError> {
-    let kf: KeyFile = serde_json::from_str(keyfile_json).map_err(|e| err(format!("not a Tessarq key file: {e}")))?;
+    let kf: KeyFile = serde_json::from_str(keyfile_json).map_err(|e| err(format!("not a CIV1 key file: {e}")))?;
     let password = (!password.is_empty()).then_some(password);
     Ok(hex::encode(kf.unlock(password).map_err(err)?.seed()))
 }
