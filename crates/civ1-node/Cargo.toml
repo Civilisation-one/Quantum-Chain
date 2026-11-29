@@ -1,0 +1,43 @@
+[package]
+name = "civ1-node"
+description = "CIV1 validator node, RPC server and CLI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "tessarq_node"
+
+[[bin]]
+name = "tessarq"
+path = "src/main.rs"
+
+[[bin]]
+name = "tessarq-agent"
+path = "src/bin/tessarq-agent.rs"
+
+[[bin]]
+name = "tessarq-faucet"
+path = "src/bin/tessarq-faucet.rs"
+
+[[bin]]
+name = "tessarq-bridge"
+path = "src/bin/tessarq-bridge.rs"
+
+[dependencies]
+tessarq-core = { package = "civ1-core", path = "../civ1-core" }
+tessarq-wallet = { package = "civ1-wallet", path = "../civ1-wallet" }
+borsh.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+tokio.workspace = true
+axum.workspace = true
+reqwest.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+getrandom.workspace = true
+k256.workspace = true
+sha3.workspace = true
