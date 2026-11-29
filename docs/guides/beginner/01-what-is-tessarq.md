@@ -51,8 +51,8 @@ This matters as much as what it does:
 
 | Piece | What it is | Where |
 |---|---|---|
-| **The chain** | The blockchain itself, written in Rust | `crates/tessarq-core`, `crates/tessarq-node` |
-| **The `tessarq` program** | One binary that runs a node *and* acts as the command-line tool | built from `crates/tessarq-node` |
+| **The chain** | The blockchain itself, written in Rust | `crates/civ1-core`, `crates/civ1-node` |
+| **The `tessarq` program** | One binary that runs a node *and* acts as the command-line tool | built from `crates/civ1-node` |
 | **The EVM contracts** | Smart contracts on Ethereum's Sepolia testnet: a public commitment registry, a wrapped token (wTSRQ) and a staking contract | `contracts/` |
 | **The token (TSRQ)** | Pays fees and rewards. The v0.2 plan fixes supply at 1 billion. | [TOKENOMICS.md](../../TOKENOMICS.md) |
 
