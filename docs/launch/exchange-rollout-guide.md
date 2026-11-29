@@ -15,7 +15,7 @@ These take weeks to come back, so start them now:
    your account, so nothing can be pushed or released. Fix the access or tell Claude where the
    code should live. With a working repo, the VMs update with `git pull` instead of archive uploads.
 2. **Book the audit** with [audit-outreach.md](audit-outreach.md). Add the bridge vault contract,
-   the bridge, the relayer (`tessarq-bridge`) and the AMM to the scope.
+   the bridge, the relayer (`civ1-bridge`) and the AMM to the scope.
 3. **Send counsel** [legal-questions.md](legal-questions.md), including the new bridge and exchange
    section.
 4. **Pick the committee:** 5 people you trust, each able to keep a key safe on their own machine.
@@ -23,14 +23,14 @@ These take weeks to come back, so start them now:
 5. **Answer the open decisions** X1–X6 in the design, plus the developer-seat count and the
    validator emission size.
 
-## The release loop (you, on tessarq-v1)
+## The release loop (you, on civ1-v1)
 
 Use this for every step that says "release".
 
 ```sh
-# 1. Get the new code (with the repo restored: git pull; otherwise upload tessarq-src.tar.gz
-#    through Cloud Shell, copy it to v1, and unpack it over ~/tessarq)
-cd ~/tessarq && tar xzf ~/tessarq-src.tar.gz
+# 1. Get the new code (with the repo restored: git pull; otherwise upload civ1-src.tar.gz
+#    through Cloud Shell, copy it to v1, and unpack it over ~/civ1)
+cd ~/civ1 && tar xzf ~/civ1-src.tar.gz
 
 # 2. Build (about 10 minutes)
 . ~/.cargo/env && cargo build --release -p civ1-node -j 2
@@ -50,7 +50,7 @@ deploy/gcp-rollout.sh status
 
 If `gcloud` complains about scopes, run `gcloud auth login --no-launch-browser` on v1 first. If a
 VM doesn't come back after `install`, the script stops and says where to look: paste that VM's
-`sudo journalctl -u tessarq -n 30 --no-pager` to Claude.
+`sudo journalctl -u civ1 -n 30 --no-pager` to Claude.
 
 If the chain has **stopped** (the log says `halting for protocol upgrade`: a version was signalled
 before every VM ran a build that implements it), `install` can't work, because it waits for new
@@ -69,27 +69,27 @@ This also completes mainnet gate A3 (an upgrade rehearsed on real machines).
 ## Step 2: committee keys and relayers installed (before protocol 3)
 
 The USDC side lives on **Base** (Base Sepolia for Testnet-0; design decision 2026-09-28). Each
-committee member runs the relayer, `tessarq-bridge`, with two keys made on its own machine. For
-Testnet-0 the 5 members are our 5 VMs (v1–v4 and tessarq-rpc), one each.
+committee member runs the relayer, `civ1-bridge`, with two keys made on its own machine. For
+Testnet-0 the 5 members are our 5 VMs (v1–v4 and civ1-rpc), one each.
 
 1. **Install** (part of every release from now on): the release loop's `install` copies
-   `tessarq-bridge` to every VM. The first time, on each VM:
+   `civ1-bridge` to every VM. The first time, on each VM:
    ```sh
-   sudo ~/tessarq/deploy/bridge/install-bridge.sh ~/tessarq/target/release/tessarq-bridge
+   sudo ~/civ1/deploy/bridge/install-bridge.sh ~/civ1/target/release/civ1-bridge
    ```
 2. **Keys**, on each VM, exactly as in [deploy/bridge/README.md](../../deploy/bridge/README.md) §2:
-   a Tessarq member key (`member.enc.json`) and an Ethereum signer key (`eth.enc.json`), both
+   a CIV1 member key (`member.enc.json`) and an Ethereum signer key (`eth.enc.json`), both
    encrypted, plus `member.pub.json`. Paste each VM's two printed addresses and its
    `member.pub.json` to Claude, **in VM order** (v1, v2, v3, v4, rpc). That order is the signer
    order on both chains.
-3. **Fund them.** Send each member address 10 TSRQ with `tessarq transfer` from a funded account
+3. **Fund them.** Send each member address 10 TSRQ with `civ1 transfer` from a funded account
    (the faucet allows one claim per IP a day). Send each Ethereum address about 0.01 Base Sepolia ETH
    from a Base Sepolia faucet.
 
 ## Step 3: the vault on Base Sepolia (Claude, with your ETH)
 
 1. Send about 0.02 Base Sepolia ETH to the deployer (`0x1Cbc…8fB7`, the same key as on Sepolia).
-2. Claude deploys `TessarqVault` with the 5 Ethereum addresses as signers, threshold 3, and the
+2. Claude deploys `CIV1Vault` with the 5 Ethereum addresses as signers, threshold 3, and the
    caps you chose (X6). It holds Circle's test USDC on Base Sepolia
    (`0x036CbD53842c5426634e7929541eC2318f3dCF7e`):
    ```sh
@@ -97,7 +97,7 @@ Testnet-0 the 5 members are our 5 VMs (v1–v4 and tessarq-rpc), one each.
    ```
 3. Claude records the vault address and its deployment block in `docs/DEPLOYMENTS.md`.
 
-## Step 4: bridge on Tessarq (protocol 3) and the relayers live
+## Step 4: bridge on CIV1 (protocol 3) and the relayers live
 
 1. **Release** with `signal 3`.
 2. **Approve the committee.** Claude writes `committee.json` (the 5 public keys and the 5 Ethereum
@@ -105,21 +105,21 @@ Testnet-0 the 5 members are our 5 VMs (v1–v4 and tessarq-rpc), one each.
    (USDC, 6 decimals, origin token = Circle's test USDC, supply cap and daily limit). Each
    validator votes for both:
    ```sh
-   sudo -u tessarq env TESSARQ_KEY_PASSWORD_FILE=/etc/tessarq/key.password      tessarq vote-bridge --key /etc/tessarq/key.enc.json --proposal committee.json
+   sudo -u civ1 env CIV1_KEY_PASSWORD_FILE=/etc/civ1/key.password      civ1 vote-bridge --key /etc/civ1/key.enc.json --proposal committee.json
    ```
-   Each takes effect when 3 of the 4 validators have voted (`tessarq get bridge`,
-   `tessarq get assets`).
-3. **Start the relayers.** On each VM, fill in `/etc/tessarq-bridge/bridge.json` from
+   Each takes effect when 3 of the 4 validators have voted (`civ1 get bridge`,
+   `civ1 get assets`).
+3. **Start the relayers.** On each VM, fill in `/etc/civ1-bridge/bridge.json` from
    `deploy/bridge/bridge.example.json`, using `https://sepolia.base.org`, the vault address and
-   deployment block, and the genesis hash, then `sudo systemctl enable --now tessarq-bridge`. The
+   deployment block, and the genesis hash, then `sudo systemctl enable --now civ1-bridge`. The
    log should show `bridge relayer started` and nothing idle.
 4. **Test, end to end.**
    - Get test USDC from Circle's faucet (faucet.circle.com, Base Sepolia).
-   - Approve the vault and call `deposit(amount, 0x<your Tessarq address>)` (`cast send`; Claude
+   - Approve the vault and call `deposit(amount, 0x<your CIV1 address>)` (`cast send`; Claude
      gives the exact commands).
-   - The USDC appears on Tessarq once the deposit's Base block is **finalized**, about 15–30
-     minutes (`tessarq get asset/<id>/balance/<address>`).
-   - Then `tessarq withdraw … --eth-recipient <your address>`: the USDC arrives on Base within a
+   - The USDC appears on CIV1 once the deposit's Base block is **finalized**, about 15–30
+     minutes (`civ1 get asset/<id>/balance/<address>`).
+   - Then `civ1 withdraw … --eth-recipient <your address>`: the USDC arrives on Base within a
      minute or two.
    - Every relayer's log shows the deposit and the release, and no `BRIDGE ALARM`.
 
@@ -127,11 +127,11 @@ Testnet-0 the 5 members are our 5 VMs (v1–v4 and tessarq-rpc), one each.
 
 1. **Release** with `signal 4`.
 2. **Seed the first pool.** Send the test USDC to the liquidity bucket's address
-   (`tessarq asset-transfer … --to <bucket>`; the address is `protocol_accounts.liquidity_bucket`
-   in `tessarq get status`), then each validator votes
+   (`civ1 asset-transfer … --to <bucket>`; the address is `protocol_accounts.liquidity_bucket`
+   in `civ1 get status`), then each validator votes
    for a `seed_pool` proposal naming how much TSRQ from the bucket goes against it and the pool's
    size cap. The ratio sets the starting price (X5).
-3. **Test:** `tessarq swap --asset <id> --direction tsrq-for-asset --amount-in …` (it sets
+3. **Test:** `civ1 swap --asset <id> --direction tsrq-for-asset --amount-in …` (it sets
    `min_out` from `GET /pool/<id>/quote` less 0.5%), swap back, then `add-liquidity` and
    `remove-liquidity`.
 
@@ -143,7 +143,7 @@ deposit and withdrawal, and the country registry ([deploy/dex/README.md](../../d
 
 1. Once, on v1: `rustup target add wasm32-unknown-unknown && cargo install wasm-pack`.
 2. With each release, after `cargo build`: `web/build.sh`.
-3. Once, on tessarq-rpc: `sudo ~/tessarq/deploy/dex/install-dex.sh ~/tessarq/web/dex` (after the
+3. Once, on civ1-rpc: `sudo ~/civ1/deploy/dex/install-dex.sh ~/civ1/web/dex` (after the
    release loop has copied `web/dex` there, or copy it yourself), then add the DEX site to Caddy
    (the block is in the README) and reload Caddy. Later releases update it through
    `gcp-rollout.sh install`.
