@@ -1,4 +1,4 @@
-//! FRX: Tessarq's native exchange router and factory, and the Civilisation.One country registry
+//! FRX: Civ1's native exchange router and factory, and the Civilisation.One country registry
 //! (protocol version 5; docs/design/frx.md).
 //!
 //! - **Factory.** Every pool is registered with an `FrxPool` record: a pool id, a status
@@ -61,7 +61,7 @@ pub fn factory() -> Address {
 
 /// Id of the TSRQ/`asset` pool (the DEX standard's `pool_address`). Pools are stored by asset.
 pub fn pool_id(asset: &AssetId) -> Hash32 {
-    hash_parts(b"tessarq/frx-pool/v1", &[&asset.0])
+    hash_parts(b"civ1/frx-pool/v1", &[&asset.0])
 }
 
 /// What can be routed: native TSRQ or a listed asset.
@@ -242,10 +242,10 @@ pub struct RouteLeg {
 }
 
 pub fn route_leg_key(height: u64, n: u64) -> Hash32 {
-    hash_borsh(b"tessarq/frx-route-leg/v1", &(height, n))
+    hash_borsh(b"civ1/frx-route-leg/v1", &(height, n))
 }
 
-/// A Civilisation.One country (CIV1-COUNTRY-REGISTRY-1.0), with Tessarq-native accounts in place
+/// A Civilisation.One country (CIV1-COUNTRY-REGISTRY-1.0), with Civ1-native accounts in place
 /// of the registry's placeholder addresses.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct Country {
@@ -259,7 +259,7 @@ pub struct Country {
     /// The registry's `pools_address`: holds the LP shares the treasury has put into pools.
     pub liquidity: Address,
     pub donation_pool: Address,
-    /// The registry's `ai_president_qid`: the Tessarq address of the country's AI-President
+    /// The registry's `ai_president_qid`: the Civ1 address of the country's AI-President
     /// identity, once validators set one. It grants no permission by itself.
     pub ai_president: Option<Address>,
     pub status: Status,
@@ -268,7 +268,7 @@ pub struct Country {
 }
 
 pub fn country_key(index: u16) -> Hash32 {
-    hash_parts(b"tessarq/civ1-country/v1", &[&index.to_le_bytes()])
+    hash_parts(b"civ1/civ1-country/v1", &[&index.to_le_bytes()])
 }
 
 /// The country accounts, derived from the ISO code: keyless, so only protocol rules move them.
@@ -368,7 +368,7 @@ pub struct FrxProposal {
 
 impl FrxProposal {
     pub fn id(&self) -> Hash32 {
-        hash_borsh(b"tessarq/frx-proposal/v1", self)
+        hash_borsh(b"civ1/frx-proposal/v1", self)
     }
 }
 
