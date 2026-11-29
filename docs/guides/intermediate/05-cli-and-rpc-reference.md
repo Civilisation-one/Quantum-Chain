@@ -4,7 +4,7 @@
 
 ## CLI
 
-One binary, `tessarq`, does everything. Commands that **send a transaction** share these flags:
+One binary, `civ1`, does everything. Commands that **send a transaction** share these flags:
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -18,13 +18,13 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 
 | Command | What it does |
 |---|---|
-| `tessarq keygen --out FILE [--encrypt]` | Creates a new ML-DSA-65 key file and prints its address. `--encrypt` stores it encrypted (password from `TESSARQ_KEY_PASSWORD_FILE` or `TESSARQ_KEY_PASSWORD`) |
-| `tessarq key-encrypt --key PLAIN --out ENCRYPTED` | Encrypts an existing plaintext key file (then securely delete the original) |
-| `tessarq export-pubkey --key FILE --out PUB` | Writes only the address and public key, for the genesis coordinator |
-| `tessarq genesis --chain-id ID --validator NAME=PUB... --economics FILE [--faucet ADDR] [--min-upgrade-lead-blocks 3600] --out FILE` | Builds a multi-machine genesis (the canonical 1B TSRQ allocation) from validators' public keys; prints the genesis hash to verify |
-| `tessarq testnet --dir DIR [--validators 4] [--chain-id tessarq-local] [--base-p2p 26650] [--base-rpc 8650] [--min-upgrade-lead-blocks 20] [--economics FILE]` (fee recipients; omit to generate local keys) | Writes genesis, validator keys, configs and a faucet key for a local network |
-| `tessarq run --config FILE` | Runs a node (see [guide 8](../advanced/08-running-a-validator-network.md)) |
-| `tessarq get [--rpc URL] PATH` | Calls `GET` on any RPC path and pretty-prints the JSON, e.g. `tessarq get block/3` |
+| `civ1 keygen --out FILE [--encrypt]` | Creates a new ML-DSA-65 key file and prints its address. `--encrypt` stores it encrypted (password from `CIV1_KEY_PASSWORD_FILE` or `CIV1_KEY_PASSWORD`) |
+| `civ1 key-encrypt --key PLAIN --out ENCRYPTED` | Encrypts an existing plaintext key file (then securely delete the original) |
+| `civ1 export-pubkey --key FILE --out PUB` | Writes only the address and public key, for the genesis coordinator |
+| `civ1 genesis --chain-id ID --validator NAME=PUB... --economics FILE [--faucet ADDR] [--min-upgrade-lead-blocks 3600] --out FILE` | Builds a multi-machine genesis (the canonical 1B TSRQ allocation) from validators' public keys; prints the genesis hash to verify |
+| `civ1 testnet --dir DIR [--validators 4] [--chain-id civ1-local] [--base-p2p 26650] [--base-rpc 8650] [--min-upgrade-lead-blocks 20] [--economics FILE]` (fee recipients; omit to generate local keys) | Writes genesis, validator keys, configs and a faucet key for a local network |
+| `civ1 run --config FILE` | Runs a node (see [guide 8](../advanced/08-running-a-validator-network.md)) |
+| `civ1 get [--rpc URL] PATH` | Calls `GET` on any RPC path and pretty-prints the JSON, e.g. `civ1 get block/3` |
 
 ### Transactions
 
@@ -35,7 +35,7 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 | `heartbeat` | anyone (relays) | `--node-key FILE [--lease-ms 60000] [--health healthy\|degraded]` |
 | `contribute` | anyone (relays) | `--node-key FILE --quantity N --unit TEXT --evidence-file FILE [--observation-file JSON] [--duration-ms 1000]`. Prints `event_id`. |
 | `attest` | a validator | `--event ID --verdict accept\|reject --label LABEL` |
-| `enroll-submit` | the operator | `--request FILE`: submits a device's signed enrollment request (from `tessarq enroll-request --node-key FILE --operator ADDRESS --chain-id ID --resource CLASS --capability TEXT --class CLASS [--simulated] --out FILE`, run on the device) |
+| `enroll-submit` | the operator | `--request FILE`: submits a device's signed enrollment request (from `civ1 enroll-request --node-key FILE --operator ADDRESS --chain-id ID --resource CLASS --capability TEXT --class CLASS [--simulated] --out FILE`, run on the device) |
 | `revoke` | the enrolling operator | `--node NODE_ID` |
 | `signal-upgrade` | a validator | `--version N --height H` to support scheduling that upgrade, or `--cancel` to support cancelling the scheduled one. Takes effect at >2/3 of validator power. |
 | `experiment` | anyone | `--record-file JSON` (a ThinLine `ExperimentRecord`) |
@@ -44,8 +44,8 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 
 | Command | What it does |
 |---|---|
-| `tessarq verify-receipt [--rpc URL] --genesis FILE --event ID` | Fetches a receipt proof and checks it against the local genesis file only |
-| `tessarq verify-node [--rpc URL] --genesis FILE --node NODE_ID` | Fetches a node-record proof and checks it against the local genesis file only |
+| `civ1 verify-receipt [--rpc URL] --genesis FILE --event ID` | Fetches a receipt proof and checks it against the local genesis file only |
+| `civ1 verify-node [--rpc URL] --genesis FILE --node NODE_ID` | Fetches a node-record proof and checks it against the local genesis file only |
 
 ### Allowed values
 
@@ -126,7 +126,7 @@ curl -s -X POST -H 'content-type: application/json' --data @tx.json http://127.0
 
 ## Default chain parameters
 
-These are set in genesis by `tessarq testnet`, from `ChainParams::default()`:
+These are set in genesis by `civ1 testnet`, from `ChainParams::default()`:
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -138,4 +138,4 @@ These are set in genesis by `tessarq testnet`, from `ChainParams::default()`:
 | `max_reward_per_event` | 1,000,000 | Reward cap per contribution |
 | `max_clock_drift_ms` | 10,000 | How far a block's timestamp may run ahead of a validator's clock |
 | `min_lease_ms` / `max_lease_ms` | 1,000 / 86,400,000 | Allowed heartbeat lease lengths |
-| `min_upgrade_lead_blocks` | 3,600 (`tessarq testnet` uses 20) | Minimum blocks between scheduling an upgrade and its activation |
+| `min_upgrade_lead_blocks` | 3,600 (`civ1 testnet` uses 20) | Minimum blocks between scheduling an upgrade and its activation |
