@@ -3,7 +3,7 @@
 Four validators on Google Cloud, paid for by the **$300 / 90-day free trial** for new accounts.
 Everything runs from **Cloud Shell**, the browser terminal in the Google Cloud console with
 `gcloud` preinstalled, so you don't need to install anything on your PC. This page covers the
-Google Cloud parts; the Tessarq steps are in [README.md](README.md).
+Google Cloud parts; the CIV1 steps are in [README.md](README.md).
 
 ## Budget
 
@@ -27,7 +27,7 @@ Google Cloud parts; the Tessarq steps are in [README.md](README.md).
 ## 1. Account and project (browser)
 
 1. Go to <https://cloud.google.com/free>, then **Get started for free**. A card is needed for identity verification only.
-2. Create a project (for example `tessarq-testnet-0`) and select it in the top bar.
+2. Create a project (for example `civ1-testnet-0`) and select it in the top bar.
 3. **Billing → Budgets & alerts → Create budget:** $100, with alerts at 50%, 90% and 100%. This is a warning only, not a cap.
 4. Open **Cloud Shell** (the `>_` icon, top right). Every command below runs there.
 
@@ -36,12 +36,12 @@ Google Cloud parts; the Tessarq steps are in [README.md](README.md).
 Pick one zone near you and keep all four VMs in it.
 
 ```sh
-gcloud config set project tessarq-testnet-0          # your project ID
+gcloud config set project civ1-testnet-0          # your project ID
 gcloud services enable compute.googleapis.com
 ZONE=us-central1-a                                   # or europe-west4-a, asia-southeast1-b, ...
 
 for i in 1 2 3 4; do
-  gcloud compute instances create tessarq-v$i \
+  gcloud compute instances create civ1-v$i \
     --zone=$ZONE --machine-type=e2-small \
     --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
     --boot-disk-size=50GB --boot-disk-type=pd-balanced
@@ -66,44 +66,44 @@ Either option works.
 
 **A. From GitHub** (after `main` is pushed): on each VM, `git clone` the repository.
 
-**B. Without pushing:** make a source archive on your PC (`git archive --format=tar.gz -o tessarq-src.tar.gz HEAD`),
+**B. Without pushing:** make a source archive on your PC (`git archive --format=tar.gz -o civ1-src.tar.gz HEAD`),
 upload it with Cloud Shell's **⋮ → Upload**, then:
 
 ```sh
-for i in 1 2 3 4; do gcloud compute scp tessarq-src.tar.gz tessarq-v$i:~ --zone=$ZONE; done
-for i in 1 2 3 4; do gcloud compute ssh tessarq-v$i --zone=$ZONE --command 'mkdir -p tessarq && tar xzf tessarq-src.tar.gz -C tessarq'; done
+for i in 1 2 3 4; do gcloud compute scp civ1-src.tar.gz civ1-v$i:~ --zone=$ZONE; done
+for i in 1 2 3 4; do gcloud compute ssh civ1-v$i --zone=$ZONE --command 'mkdir -p civ1 && tar xzf civ1-src.tar.gz -C civ1'; done
 ```
 
 ## 4. Build once, copy to the others
 
 `e2-small` has 2 GB of RAM, which is enough to run a node but tight for compiling Rust. Add swap
-and build on `tessarq-v1` only (≈ 10–20 minutes):
+and build on `civ1-v1` only (≈ 10–20 minutes):
 
 ```sh
-gcloud compute ssh tessarq-v1 --zone=$ZONE
-# --- on tessarq-v1 ---
+gcloud compute ssh civ1-v1 --zone=$ZONE
+# --- on civ1-v1 ---
 sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
 sudo apt-get update && sudo apt-get install -y build-essential wireguard
 curl https://sh.rustup.rs -sSf | sh -s -- -y && . ~/.cargo/env
-cd ~/tessarq && cargo build --release -p civ1-node -j 2
+cd ~/civ1 && cargo build --release -p civ1-node -j 2
 exit
 ```
 
 Copy the binary through Cloud Shell to the other three. It goes to the same path it has on v1 —
-`~/tessarq` on each VM is the source directory from step 3, so the binary can't be copied to `~`:
+`~/civ1` on each VM is the source directory from step 3, so the binary can't be copied to `~`:
 
 ```sh
-gcloud compute scp tessarq-v1:~/tessarq/target/release/tessarq . --zone=$ZONE
-for i in 2 3 4; do gcloud compute ssh tessarq-v$i --zone=$ZONE --command 'mkdir -p ~/tessarq/target/release'; done
-for i in 2 3 4; do gcloud compute scp tessarq tessarq-v$i:~/tessarq/target/release/tessarq --zone=$ZONE; done
-for i in 2 3 4; do gcloud compute ssh tessarq-v$i --zone=$ZONE --command 'chmod +x ~/tessarq/target/release/tessarq && sudo apt-get update && sudo apt-get install -y wireguard'; done
+gcloud compute scp civ1-v1:~/civ1/target/release/civ1 . --zone=$ZONE
+for i in 2 3 4; do gcloud compute ssh civ1-v$i --zone=$ZONE --command 'mkdir -p ~/civ1/target/release'; done
+for i in 2 3 4; do gcloud compute scp civ1 civ1-v$i:~/civ1/target/release/civ1 --zone=$ZONE; done
+for i in 2 3 4; do gcloud compute ssh civ1-v$i --zone=$ZONE --command 'chmod +x ~/civ1/target/release/civ1 && sudo apt-get update && sudo apt-get install -y wireguard'; done
 ```
 
 ## 5. Install (each VM)
 
 ```sh
-gcloud compute ssh tessarq-v1 --zone=$ZONE     # then v2, v3, v4
-sudo ~/tessarq/deploy/install.sh ~/tessarq/target/release/tessarq
+gcloud compute ssh civ1-v1 --zone=$ZONE     # then v2, v3, v4
+sudo ~/civ1/deploy/install.sh ~/civ1/target/release/civ1
 ```
 
 ## 6. Continue with the runbook
@@ -112,14 +112,14 @@ Follow [README.md](README.md) from **step 1 (WireGuard)**, with these Google Clo
 
 - In `wg0.conf`, each `Endpoint` is the other VM's **internal IP** (`10.x.x.x:51820`). No extra firewall rule is needed.
 - Mesh addresses stay `10.77.0.1`–`10.77.0.4`.
-- Steps 3–6 (keys, genesis, config, start, verify) are unchanged. For the explorer from your browser, use `gcloud compute ssh tessarq-v1 --zone=$ZONE -- -L 8650:127.0.0.1:8650` in Cloud Shell, then **Web Preview → Preview on port 8650**, and add `/explorer` to the URL.
+- Steps 3–6 (keys, genesis, config, start, verify) are unchanged. For the explorer from your browser, use `gcloud compute ssh civ1-v1 --zone=$ZONE -- -L 8650:127.0.0.1:8650` in Cloud Shell, then **Web Preview → Preview on port 8650**, and add `/explorer` to the URL.
 
 ## Pausing and cleaning up
 
 ```sh
-for i in 1 2 3 4; do gcloud compute instances stop tessarq-v$i --zone=$ZONE; done     # pause compute charges (disks and IPs still bill)
-for i in 1 2 3 4; do gcloud compute instances start tessarq-v$i --zone=$ZONE; done
-for i in 1 2 3 4; do gcloud compute instances delete tessarq-v$i --zone=$ZONE --quiet; done   # when Testnet-0 is over
+for i in 1 2 3 4; do gcloud compute instances stop civ1-v$i --zone=$ZONE; done     # pause compute charges (disks and IPs still bill)
+for i in 1 2 3 4; do gcloud compute instances start civ1-v$i --zone=$ZONE; done
+for i in 1 2 3 4; do gcloud compute instances delete civ1-v$i --zone=$ZONE --quiet; done   # when Testnet-0 is over
 ```
 
 Stopping all four at once halts the chain; starting them resumes from the block logs. Don't stop
