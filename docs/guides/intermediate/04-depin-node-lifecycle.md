@@ -4,7 +4,7 @@
 
 In this guide, Alice (an operator) enrolls a sensor, keeps it alive with heartbeats, submits
 some work, gets it accepted by the validators, verifies the receipt and finally retires the
-sensor. This is the core of what Tessarq is for.
+sensor. This is the core of what CIV1 is for.
 
 ```
  enroll ──► pending ──heartbeat──► active ◄──heartbeat──┐
@@ -136,7 +136,7 @@ class Member (simulated), status Active at block time 1790325851917, heartbeat 1
 It fetches `GET /node/<node_id>/proof`, checks that more than 2/3 of the genesis validators
 finalised the block, and checks that the record is in that block's state root.
 
-In production, **`tessarq-agent`** runs on the device and sends heartbeats well inside the lease
+In production, **`civ1-agent`** runs on the device and sends heartbeats well inside the lease
 (by default a 10-minute lease renewed every 3 minutes), so one lost message doesn't take the node
 offline. It pays fees from the node's own account, so the operator key stays off the device, and
 it resumes after any restart because it reads the next sequence from the chain. On a real device,
