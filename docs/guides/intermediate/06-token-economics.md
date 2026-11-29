@@ -80,7 +80,7 @@ This is separate from ordinary fees. It's how customers pay for real infrastruct
 
 Supply falls only when real infrastructure is used, and rewards go only to proven work.
 
-## "Mining" on Tessarq
+## "Mining" on CIV1
 
 There's no hash-puzzle proof of work. "Mining" means **earning pool releases by doing verified
 physical work**. The **quantum** resource class is a premium tier: an operator must bond at least
