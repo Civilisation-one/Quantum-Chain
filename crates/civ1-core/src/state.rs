@@ -314,12 +314,12 @@ pub struct StateProof {
 /// State root = H(meta leaf, root of the sparse Merkle tree over accounts, nodes, contributions
 /// and experiments).
 pub fn state_root_from(meta_leaf: &Hash32, tree_root: &Hash32) -> Hash32 {
-    crypto::hash_parts(b"tessarq/state-root/v1", &[&meta_leaf.0, &tree_root.0])
+    crypto::hash_parts(b"civ1/state-root/v1", &[&meta_leaf.0, &tree_root.0])
 }
 
 /// Position of a state entry in the tree.
 pub fn tree_key(tag: u8, key: &Hash32) -> Hash32 {
-    crypto::hash_parts(b"tessarq/state-key/v1", &[&[tag], &key.0])
+    crypto::hash_parts(b"civ1/state-key/v1", &[&[tag], &key.0])
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -385,7 +385,7 @@ pub struct State {
 const SNAPSHOT_MAGIC: &[u8; 8] = b"TSRQSNAP";
 /// Raise whenever `State`'s snapshot body changes; nodes then fall back to replaying the log.
 pub const SNAPSHOT_FORMAT: u32 = 4;
-const SNAPSHOT_DOMAIN: &[u8] = b"tessarq/snapshot/v1";
+const SNAPSHOT_DOMAIN: &[u8] = b"civ1/snapshot/v1";
 const SNAPSHOT_HEADER_LEN: usize = 8 + 4 + 32;
 
 const TAG_META: u8 = 0;
@@ -714,7 +714,7 @@ impl State {
     /// to a given chain is `Chain::restore`'s job.
     pub fn decode_snapshot(bytes: &[u8]) -> Result<State, String> {
         if bytes.len() < SNAPSHOT_HEADER_LEN || &bytes[..8] != SNAPSHOT_MAGIC {
-            return Err("not a Tessarq state snapshot".into());
+            return Err("not a Civ1 state snapshot".into());
         }
         let format = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
         if format != SNAPSHOT_FORMAT {
@@ -917,7 +917,7 @@ impl State {
             TxPayload::Attest { event_id, verdict, label } => self.attest(sender, event_id, *verdict, *label, height),
             TxPayload::RecordExperiment { record } => {
                 record.validate().map_err(Rejected)?;
-                let id = crypto::hash_borsh(b"tessarq/thinline/experiment/v1", &(&self.chain_id, record));
+                let id = crypto::hash_borsh(b"civ1/thinline/experiment/v1", &(&self.chain_id, record));
                 if self.experiments.contains_key(&id) {
                     return Err(Rejected("experiment already recorded"));
                 }
@@ -999,7 +999,7 @@ impl State {
         if !crypto::verify(&node.public_key, ctx::HEARTBEAT, &borsh::to_vec(heartbeat).unwrap(), sig) {
             return Err(Rejected("heartbeat signature invalid"));
         }
-        let receipt = crypto::hash_borsh(b"tessarq/depin/heartbeat-receipt/v1", heartbeat);
+        let receipt = crypto::hash_borsh(b"civ1/depin/heartbeat-receipt/v1", heartbeat);
         let node = self.nodes.get_mut(&heartbeat.node_id).unwrap();
         node.heartbeat_sequence = heartbeat.sequence;
         node.last_heartbeat_ms = Some(heartbeat.timestamp_ms);
