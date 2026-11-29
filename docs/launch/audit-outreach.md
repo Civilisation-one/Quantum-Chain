@@ -39,11 +39,11 @@ Ask the Part 1 firms separately whether they can review, or advise on, replacing
 
 ## 2. The request (copy, fill in the brackets, send)
 
-> **Subject:** Audit request: Tessarq L1 (Rust BFT consensus, post-quantum signatures), start early November 2026
+> **Subject:** Audit request: CIV1 L1 (Rust BFT consensus, post-quantum signatures), start early November 2026
 >
 > Hello,
 >
-> We're launching Tessarq, a standalone Layer-1 for decentralised physical infrastructure. It's
+> We're launching CIV1, a standalone Layer-1 for decentralised physical infrastructure. It's
 > about 4,600 lines of Rust: Tendermint-style BFT consensus, ML-DSA-65 (FIPS 204) signatures on
 > every transaction and vote, a sparse Merkle state tree, and a fixed-supply fee/burn model. There
 > are also three small Solidity contracts (~400 lines) on Ethereum Sepolia.
@@ -57,7 +57,7 @@ Ask the Part 1 firms separately whether they can review, or advise on, replacing
 > experience (BFT consensus, post-quantum cryptography), and whether the fix review is included?
 >
 > Thank you,
-> [Name], [role], Tessarq
+> [Name], [role], CIV1
 > [email] · [phone, optional]
 
 Attach `audit-package.md` (as a PDF if the firm prefers). If the repository is private, don't
