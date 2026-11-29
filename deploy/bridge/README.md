@@ -57,7 +57,7 @@ Send the coordinator **only** `member.pub.json` and the Ethereum address. Back u
 
 Then fund both:
 
-- **CIV1:** a few TSRQ to the member address pays for confirmations (faucet on testnet).
+- **CIV1:** a few CIV1 to the member address pays for confirmations (faucet on testnet).
 - **Base:** a little ETH to the Ethereum address pays for approvals. Each costs a few cents on
   mainnet. On Base Sepolia, use a faucet.
 
