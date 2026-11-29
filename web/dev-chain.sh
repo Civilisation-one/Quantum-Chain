@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A local one-validator chain for developing the DEX: upgraded to protocol 5, a one-member bridge
-# committee, a test USDC listed and minted, and a TSRQ/USDC pool seeded from the liquidity bucket.
+# committee, a test USDC listed and minted, and a CIV1/USDC pool seeded from the liquidity bucket.
 #
 #   web/dev-chain.sh [dir]          # default dir: ./devchain; leaves the node running
 #
