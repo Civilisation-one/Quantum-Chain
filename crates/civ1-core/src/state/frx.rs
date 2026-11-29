@@ -10,7 +10,7 @@ use crate::exchange::{self, PendingOrder};
 use crate::frx::{self, Country, Decision, FrxAction, FrxPool, FrxProposal, FrxVotes, Queued, Status, Token};
 
 /// A DEX standard listing: one country's liquidity in one pool (CIV1-DEX-STANDARD-1.0, with
-/// Tessarq-native values; docs/design/frx.md §5 maps every field).
+/// CIV1-native values; docs/design/frx.md §5 maps every field).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DexListing {
     pub dex_id: Hash32,
@@ -35,7 +35,7 @@ pub struct DexListing {
     pub version: String,
 }
 
-/// A country as a CIV1-COUNTRY-REGISTRY-1.0 record, with its Tessarq accounts in place of the
+/// A country as a CIV1-COUNTRY-REGISTRY-1.0 record, with its CIV1 accounts in place of the
 /// registry's `TBD` placeholders.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Civ1CountryRecord {
@@ -410,9 +410,9 @@ impl State {
     /// The DEX standard view: one listing for each country and pool where the country's liquidity
     /// account holds LP shares. A country record alone implies no pool (registry README).
     pub fn dex_listings(&self) -> Vec<DexListing> {
-        let admin = format!("tessarq-validators>2/3:{}", self.validators.hash());
+        let admin = format!("civ1-validators>2/3:{}", self.validators.hash());
         let upgrade = format!(
-            "tessarq-protocol-upgrade:>2/3-validators,lead>={}-blocks;frx-timelock={}-blocks",
+            "civ1-protocol-upgrade:>2/3-validators,lead>={}-blocks;frx-timelock={}-blocks",
             self.params.min_upgrade_lead_blocks,
             frx::TIMELOCK_BLOCKS
         );
@@ -431,7 +431,7 @@ impl State {
                     _ => Status::Active,
                 };
                 out.push(DexListing {
-                    dex_id: crypto::hash_borsh(b"tessarq/civ1-dex/v1", &(c.index, asset)),
+                    dex_id: crypto::hash_borsh(b"civ1/civ1-dex/v1", &(c.index, asset)),
                     country_id: format!("{:03}", c.index),
                     iso: c.iso.clone(),
                     chain_id: self.chain_id.clone(),
