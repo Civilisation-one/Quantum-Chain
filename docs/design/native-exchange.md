@@ -64,7 +64,7 @@ invariants in `contracts/test/TessarqVault.t.sol`; deploy with `script/DeployVau
    confirmations need no off-chain signature gathering between members, and every confirmation is
    on the public record.)*
 
-**Relayer (built 2026-09-28):** `tessarq-bridge` (`crates/tessarq-node/src/bin/tessarq-bridge.rs`,
+**Relayer (built 2026-09-28):** `tessarq-bridge` (`crates/civ1-node/src/bin/tessarq-bridge.rs`,
 Ethereum client in `src/eth.rs`, deploy kit in `deploy/bridge/`). Each member runs one with both
 keys. It confirms deposits once their Base block is finalized, approves withdrawals exactly as
 Tessarq recorded them (simulating each approval first), and watches both chains. A vault release
@@ -203,7 +203,7 @@ deposits against the TSRQ it releases. That is the launch valuation, and it's an
 Ordinary Ethereum wallets can't sign ML-DSA transactions, so users need a Tessarq wallet:
 
 - **Web wallet** served by the RPC nodes: ML-DSA-65 in WebAssembly (compiled from the same
-  `tessarq-core` crypto code), keys encrypted in the browser with a passphrase (Argon2id +
+  `civ1-core` crypto code), keys encrypted in the browser with a passphrase (Argon2id +
   XChaCha20-Poly1305, as for validator keys), and export and import of CLI key files.
 - Screens: balances, send, deposit (shows the vault address and the user's Tessarq address to put
   in the deposit), withdraw, swap, add or remove liquidity.
@@ -219,7 +219,7 @@ Ordinary Ethereum wallets can't sign ML-DSA transactions, so users need a Tessar
 | 4 | — | `tessarq-bridge` relayer daemon for committee members | 4–5 days | ✅ built |
 | 5 | v4 | AMM pools, swaps, LP shares (one clearing price per block) | 5–6 days | ✅ built |
 | 6 | v4 | Protocol-owned liquidity (`SeedPool`) | 2 days | ✅ built |
-| 7 | — | Web wallet and DEX (WASM ML-DSA, `crates/tessarq-wallet`, `web/dex`) | 8–10 days | ✅ built |
+| 7 | — | Web wallet and DEX (WASM ML-DSA, `crates/civ1-wallet`, `web/dex`) | 8–10 days | ✅ built |
 | 8 | — | Testnet: Base Sepolia vault, test USDC, a live TSRQ/USDC pool on Testnet-0 | 2–3 days | |
 | 9 | v5 | FRX router and factory, pool oracles, pause, timelocked governance, the 137 CIV1 countries and their treasuries ([frx.md](frx.md)) | — | ✅ built |
 
