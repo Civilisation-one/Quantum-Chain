@@ -24,7 +24,7 @@ fn amm_err(e: AmmError) -> TxError {
 
 /// What seeding the pool from the liquidity bucket will do (checked before any write).
 struct SeedPlan {
-    tsrq: u64,
+    CIV1: u64,
     asset: u64,
     shares: u64,
     /// `Some` when the pool is being created.
@@ -45,7 +45,7 @@ impl State {
         }
     }
 
-    pub(super) fn move_tsrq(&mut self, from: Address, to: Address, amount: u64) {
+    pub(super) fn move_CIV1(&mut self, from: Address, to: Address, amount: u64) {
         if amount > 0 && from != to {
             self.accounts.entry_or_default(from).balance -= amount;
             self.accounts.entry_or_default(to).balance += amount;
@@ -91,8 +91,8 @@ impl State {
             return Err(Rejected("swap order expired"));
         }
         let enough = match direction {
-            SwapDirection::TsrqForAsset => spendable >= amount_in,
-            SwapDirection::AssetForTsrq => self.asset_balance(&sender, asset) >= amount_in,
+            SwapDirection::CIV1ForAsset => spendable >= amount_in,
+            SwapDirection::AssetForCIV1 => self.asset_balance(&sender, asset) >= amount_in,
         };
         if !enough {
             return Err(TxError::Balance);
@@ -111,14 +111,14 @@ impl State {
         sender: Address,
         spendable: u64,
         asset: &AssetId,
-        tsrq: u64,
+        CIV1: u64,
         asset_amount: u64,
         min_shares: u64,
     ) -> Result<(), TxError> {
         self.require_protocol(4)?;
         let pool = self.open_pool(asset)?;
-        let q = amm::add_liquidity(pool.reserves(), pool.total_shares, tsrq, asset_amount, min_shares).map_err(amm_err)?;
-        if q.tsrq_used > spendable || q.asset_used > self.asset_balance(&sender, asset) {
+        let q = amm::add_liquidity(pool.reserves(), pool.total_shares, CIV1, asset_amount, min_shares).map_err(amm_err)?;
+        if q.CIV1_used > spendable || q.asset_used > self.asset_balance(&sender, asset) {
             return Err(TxError::Balance);
         }
         if q.new_reserves.asset > pool.max_asset_reserve {
@@ -126,10 +126,10 @@ impl State {
         }
         let shares = self.lp_shares(&sender, asset).checked_add(q.shares_minted).ok_or(Rejected("amount too large"))?;
 
-        self.move_tsrq(sender, exchange::vault(), q.CIV1_used);
+        self.move_CIV1(sender, exchange::vault(), q.CIV1_used);
         self.move_asset(sender, exchange::vault(), *asset, q.asset_used);
         let p = self.pools.get_mut(asset).unwrap();
-        (p.tsrq_reserve, p.asset_reserve, p.total_shares) = (q.new_reserves.tsrq, q.new_reserves.asset, q.new_total_shares);
+        (p.CIV1_reserve, p.asset_reserve, p.total_shares) = (q.new_reserves.CIV1, q.new_reserves.asset, q.new_total_shares);
         self.set_lp_shares(sender, *asset, shares);
         Ok(())
     }
@@ -144,10 +144,10 @@ impl State {
         }
         let q = amm::remove_liquidity(pool.reserves(), pool.total_shares, shares, min_CIV1, min_asset).map_err(amm_err)?;
 
-        self.move_tsrq(exchange::vault(), sender, q.tsrq_out);
+        self.move_CIV1(exchange::vault(), sender, q.CIV1_out);
         self.move_asset(exchange::vault(), sender, *asset, q.asset_out);
         let p = self.pools.get_mut(asset).unwrap();
-        (p.tsrq_reserve, p.asset_reserve, p.total_shares) = (q.new_reserves.tsrq, q.new_reserves.asset, q.new_total_shares);
+        (p.CIV1_reserve, p.asset_reserve, p.total_shares) = (q.new_reserves.CIV1, q.new_reserves.asset, q.new_total_shares);
         self.set_lp_shares(sender, *asset, held - shares);
         Ok(())
     }
@@ -170,7 +170,7 @@ impl State {
                 Ok(SeedPlan { CIV1: q.CIV1_used, asset: q.asset_used, shares: q.shares_minted, new_pool: None })
             }
             None => {
-                let q = amm::initial_liquidity(tsrq, asset_amount, 0).map_err(amm_err)?;
+                let q = amm::initial_liquidity(CIV1, asset_amount, 0).map_err(amm_err)?;
                 if asset_amount > max_asset_reserve {
                     return Err(Rejected("seed exceeds the pool's size cap"));
                 }
@@ -200,7 +200,7 @@ impl State {
     pub(super) fn execute_seed(&mut self, asset: &AssetId, CIV1: u64, asset_amount: u64, max_asset_reserve: u64) {
         let plan = self.seed_plan(asset, CIV1, asset_amount, max_asset_reserve).expect("checked");
         let bucket = economics::liquidity_bridge();
-        self.move_tsrq(bucket, exchange::vault(), plan.tsrq);
+        self.move_CIV1(bucket, exchange::vault(), plan.CIV1);
         self.move_asset(bucket, exchange::vault(), *asset, plan.asset);
         match plan.new_pool {
             Some(pool) => {
@@ -208,7 +208,7 @@ impl State {
             }
             None => {
                 let p = self.pools.get_mut(asset).unwrap();
-                p.tsrq_reserve += plan.tsrq;
+                p.CIV1_reserve += plan.CIV1;
                 p.asset_reserve += plan.asset;
                 p.total_shares += plan.shares;
             }
@@ -232,7 +232,7 @@ impl State {
         self.move_CIV1(exchange::vault(), bucket, q.CIV1_out);
         self.move_asset(exchange::vault(), bucket, *asset, q.asset_out);
         let p = self.pools.get_mut(asset).unwrap();
-        (p.tsrq_reserve, p.asset_reserve, p.total_shares) = (q.new_reserves.tsrq, q.new_reserves.asset, q.new_total_shares);
+        (p.CIV1_reserve, p.asset_reserve, p.total_shares) = (q.new_reserves.CIV1, q.new_reserves.asset, q.new_total_shares);
         let held = self.lp_shares(&bucket, asset);
         self.set_lp_shares(bucket, *asset, held - shares);
     }
@@ -240,7 +240,7 @@ impl State {
     /// End of block: fill or refund every swap order, pool by pool (in asset-id order), each pool at
     /// one price. A paused asset's (or, from v5, a paused pool's) orders are all refunded. From v5,
     /// route legs from the previous block join their pool's orders, and a filled first leg of a
-    /// route becomes a leg for the next block instead of paying out its TSRQ.
+    /// route becomes a leg for the next block instead of paying out its CIV1.
     pub(super) fn clear_orders(&mut self, now: u64, height: u64) {
         let mut pending = std::mem::take(&mut self.pending_orders);
         let legs: Vec<(Hash32, RouteLeg)> = self.route_legs.iter().map(|(k, l)| (*k, l.clone())).collect();
@@ -263,9 +263,9 @@ impl State {
             let outcomes = match self.pools.get(&asset).cloned() {
                 Some(mut pool) if !paused => {
                     pool.roll_window(now);
-                    let (tsrq_out_allowance, asset_out_allowance) = pool.outflow_allowance();
+                    let (CIV1_out_allowance, asset_out_allowance) = pool.outflow_allowance();
                     let c = clearing::clear(pool.reserves(), &orders, Bounds { max_net_in_bps: pool.max_net_in_bps, CIV1_out_allowance, asset_out_allowance });
-                    (pool.CIV1_reserve, pool.asset_reserve) = (c.new_reserves.tsrq, c.new_reserves.asset);
+                    (pool.CIV1_reserve, pool.asset_reserve) = (c.new_reserves.CIV1, c.new_reserves.asset);
                     pool.CIV1_out_in_window += c.CIV1_paid_out;
                     pool.asset_out_in_window += c.asset_paid_out;
                     self.pools.insert(asset, pool);
@@ -278,14 +278,14 @@ impl State {
                 match (o.direction, outcome, p.then) {
                     (SwapDirection::AssetForCIV1, Some(out), Some((next, min_out))) => {
                         // The CIV1 stays in the vault for the route's second leg.
-                        let leg = RouteLeg { owner: o.owner, asset: next, tsrq_in: out, min_out, created_height: height };
+                        let leg = RouteLeg { owner: o.owner, asset: next, CIV1_in: out, min_out, created_height: height };
                         self.route_legs.insert(frx::route_leg_key(height, new_legs), leg);
                         new_legs += 1;
                     }
-                    (SwapDirection::TsrqForAsset, Some(out), _) => self.move_asset(exchange::vault(), o.owner, asset, out),
+                    (SwapDirection::CIV1ForAsset, Some(out), _) => self.move_asset(exchange::vault(), o.owner, asset, out),
                     (SwapDirection::AssetForCIV1, Some(out), _) => self.move_CIV1(exchange::vault(), o.owner, out),
                     (SwapDirection::CIV1ForAsset, None, _) => self.move_CIV1(exchange::vault(), o.owner, o.amount_in),
-                    (SwapDirection::AssetForTsrq, None, _) => self.move_asset(exchange::vault(), o.owner, asset, o.amount_in),
+                    (SwapDirection::AssetForCIV1, None, _) => self.move_asset(exchange::vault(), o.owner, asset, o.amount_in),
                 }
             }
         }
