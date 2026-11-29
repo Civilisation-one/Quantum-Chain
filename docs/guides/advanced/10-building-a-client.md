@@ -6,9 +6,9 @@ The `tessarq` CLI is just one client. This guide shows how to build and sign tra
 own program, for example a device agent that sends heartbeats or a dashboard that submits
 transfers.
 
-## Option A: Rust, using `tessarq-core` (recommended)
+## Option A: Rust, using `civ1-core` (recommended)
 
-`tessarq-core` holds every type, the encoding and the signing code, so a Rust client gets them exactly
+`civ1-core` holds every type, the encoding and the signing code, so a Rust client gets them exactly
 right for free. The example below was compiled and run against a live 4-validator testnet.
 
 `Cargo.toml`:
@@ -20,7 +20,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-tessarq-core = { path = "../Quantum-Chain/crates/tessarq-core" }   # or a git dependency
+civ1-core = { path = "../Quantum-Chain/crates/civ1-core" }   # or a git dependency
 serde_json = "1"
 hex = "0.4"
 ```
@@ -87,7 +87,7 @@ let payload = TxPayload::Heartbeat { node_signature: hb.sign(&node_key), heartbe
 ```
 
 The same pattern works for `ContributionEvent::sign(chain_id, &node_key)` and
-`EnrollmentPayload::sign_by_node(&node_key)`. `crates/tessarq-node/src/main.rs` shows each one in
+`EnrollmentPayload::sign_by_node(&node_key)`. `crates/civ1-node/src/main.rs` shows each one in
 context.
 
 ## Option B: another language
