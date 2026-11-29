@@ -33,7 +33,7 @@ Use this for every step that says "release".
 cd ~/tessarq && tar xzf ~/tessarq-src.tar.gz
 
 # 2. Build (about 10 minutes)
-. ~/.cargo/env && cargo build --release -p tessarq-node -j 2
+. ~/.cargo/env && cargo build --release -p civ1-node -j 2
 
 # 3. Install on all 5 VMs, validators one at a time so the chain never stops
 deploy/gcp-rollout.sh install

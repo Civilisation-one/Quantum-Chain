@@ -6,7 +6,7 @@ that keep a replicated state machine correct, and how to test changes to it.
 ## Codebase map
 
 ```
-crates/tessarq-core/src/          consensus-critical, no I/O
+crates/civ1-core/src/          consensus-critical, no I/O
   crypto.rs      ML-DSA keys, signing contexts, domain-separated SHA3, Hash32/Address
   types.rs       Transaction, TxPayload, DePIN payloads, Block, BlockHeader
   state.rs       ChainParams, State, apply_tx and every payload handler, state root
@@ -17,21 +17,21 @@ crates/tessarq-core/src/          consensus-critical, no I/O
   genesis.rs     Genesis document → initial State and ValidatorSet
   recogniser.rs  deterministic fixed-point field classifier
   thinline.rs    evidence labels, ExperimentRecord
-crates/tessarq-core/tests/
+crates/civ1-core/tests/
   common/mod.rs        Sim: deterministic multi-validator network (delays, loss, crashes, partitions)
   consensus_sim.rs     safety and liveness under faults, and a randomized adversarial sweep
   depin_lifecycle.rs   DePIN flows plus state- and block-level adversarial tests
-crates/tessarq-node/src/          I/O shell around the core
+crates/civ1-node/src/          I/O shell around the core
   node.rs        tokio event loop: P2P framing, timers, sync, drives Engine + Chain
   rpc.rs         axum JSON RPC
   store.rs       blocks.log and state.snap: append, snapshot, restore or replay with re-verification
   config.rs      NodeConfig, KeyFile
   main.rs        clap CLI
-crates/tessarq-node/tests/e2e_testnet.rs   4 real processes over TCP, driven through the CLI
+crates/civ1-node/tests/e2e_testnet.rs   4 real processes over TCP, driven through the CLI
 contracts/                    Foundry project (separate toolchain; see guide 7)
 ```
 
-**Architectural rule:** `tessarq-core` never does I/O, never reads the clock and never uses
+**Architectural rule:** `civ1-core` never does I/O, never reads the clock and never uses
 randomness in consensus paths. Time comes in as parameters (`block_time_ms`, `Chain::now_ms`).
 That's what makes the deterministic `Sim` tests possible. Keep it that way.
 
@@ -122,8 +122,8 @@ The heartbeat feature (commit `7096c22`) is a complete, recent example of every 
 cargo fmt --all --check                                   # rustfmt.toml: max_width 160
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace                                    # everything, as CI runs it
-cargo test -p tessarq-core --test depin_lifecycle heartbeat   # a filtered subset
-cargo test -p tessarq-node --test e2e_testnet                 # the multi-process test alone
+cargo test -p civ1-core --test depin_lifecycle heartbeat   # a filtered subset
+cargo test -p civ1-node --test e2e_testnet                 # the multi-process test alone
 ```
 
 CI (`.github/workflows/ci.yml`) runs fmt, clippy and tests on **Ubuntu and Windows**, plus
@@ -160,7 +160,7 @@ check that rejected every valid-block re-proposal by a different validator (see 
 
 - **Read the logs of a failed run before rerunning it.** Here, commit rounds that climbed by one per height pointed straight at the proposer schedule.
 - **Turn the symptom into a deterministic `Sim` test that fails first**, then fix.
-- **Run the randomized sweep with many seeds after any consensus change:** `SEEDS=$(seq -s, 1 64) cargo test -p tessarq-core --test consensus_sim randomized_adversarial_sweep`.
+- **Run the randomized sweep with many seeds after any consensus change:** `SEEDS=$(seq -s, 1 64) cargo test -p civ1-core --test consensus_sim randomized_adversarial_sweep`.
 - **Multi-process tests must use ports below 49152 on Windows.** Blocks of the dynamic range are reserved, and binding there fails with `os error 10013`.
 
 ## Commits

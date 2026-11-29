@@ -85,7 +85,7 @@ ssh -i $key "root@$($ips[0])"
 fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
 apt-get install -y build-essential
 curl https://sh.rustup.rs -sSf | sh -s -- -y && . ~/.cargo/env
-cd ~/tessarq && cargo build --release -p tessarq-node -j 1
+cd ~/tessarq && cargo build --release -p civ1-node -j 1
 exit
 ```
 ```powershell

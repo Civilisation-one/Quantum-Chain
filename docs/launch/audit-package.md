@@ -24,12 +24,12 @@ in `docs/guides/expert/12-security-and-threat-model.md`.
 
 | Component | Files | Lines (approx., excl. blanks and comments) | Focus |
 |---|---|---|---|
-| Consensus engine | `crates/tessarq-core/src/consensus.rs` | 550 | Safety and liveness under <1/3 Byzantine power; locking, valid-value re-proposal, round skip, equivocation handling, proposer selection |
+| Consensus engine | `crates/civ1-core/src/consensus.rs` | 550 | Safety and liveness under <1/3 Byzantine power; locking, valid-value re-proposal, round skip, equivocation handling, proposer selection |
 | State machine | `state.rs`, `chain.rs`, `types.rs`, `genesis.rs` | 1,250 | Transaction validation and atomicity, replay protection, DePIN rules, block validity, mempool admission |
 | Economics | `economics.rs` | 200 (incl. tests) | Supply conservation, the fee split and burn floor, vesting, keyless protocol accounts |
 | State tree and proofs | `smt.rs`, `merkle.rs`, `ReceiptProof` in `chain.rs` | 280 (incl. tests) | Canonical form, proof soundness, domain separation |
 | Cryptography usage | `crypto.rs` | 180 | ML-DSA usage and context binding, hashing, key handling |
-| Node | `crates/tessarq-node/src/*.rs` | 1,960 (incl. `compact.rs` unit tests) | P2P framing and handshake, compact proposals and transaction fetches (`compact.rs`), sync, persistence, state snapshots and replay, RPC exposure, the upgrade halt |
+| Node | `crates/civ1-node/src/*.rs` | 1,960 (incl. `compact.rs` unit tests) | P2P framing and handshake, compact proposals and transaction fetches (`compact.rs`), sync, persistence, state snapshots and replay, RPC exposure, the upgrade halt |
 
 About **4,600 lines** in total (counted 2026-09-25). Tests (about 1,800 lines) are in `crates/*/tests/`, plus unit tests inside some modules.
 
@@ -64,9 +64,9 @@ Prior internal review: `docs/audits/2026-09-24-c1-contracts.md`.
 ## Known limitations (out of scope, or report only)
 
 - The `ml-dsa` crate (0.1.1) is **unaudited** by its authors. We'd like advice on replacing it with an audited implementation.
-- P2P peers authenticate with an ML-DSA handshake and validators admit only known identities, but the stream isn't encrypted after the handshake; hybrid post-quantum transport is planned. Please review the handshake (`crates/tessarq-node/src/handshake.rs`).
+- P2P peers authenticate with an ML-DSA handshake and validators admit only known identities, but the stream isn't encrypted after the handshake; hybrid post-quantum transport is planned. Please review the handshake (`crates/civ1-node/src/handshake.rs`).
 - No staking or slashing yet: the Mainnet Beta runs a fixed, identified validator set.
-- Validator keys are encrypted at rest (Argon2id + XChaCha20-Poly1305, `crates/tessarq-node/src/config.rs`), with the password on the same host; HSM or remote-signer support is planned.
+- Validator keys are encrypted at rest (Argon2id + XChaCha20-Poly1305, `crates/civ1-node/src/config.rs`), with the password on the same host; HSM or remote-signer support is planned.
 
 ## What we'd like to receive
 

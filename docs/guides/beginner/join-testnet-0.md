@@ -61,7 +61,7 @@ No prebuilt download yet: build from source with Rust (https://rustup.rs) in a c
 code:
 
 ```sh
-cargo build --release -p tessarq-node --bin tessarq
+cargo build --release -p civ1-node --bin tessarq
 Q=target/release/tessarq
 ```
 

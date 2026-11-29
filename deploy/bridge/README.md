@@ -31,7 +31,7 @@ machines. On Testnet-0, all five can run on our own VMs.
 
 ## 1. Install (each member's machine)
 
-`cargo build --release -p tessarq-node --bins` produces `target/release/tessarq-bridge` next to
+`cargo build --release -p civ1-node --bins` produces `target/release/tessarq-bridge` next to
 the node. Copy it and `deploy/bridge/` to the machine, then:
 
 ```sh

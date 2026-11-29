@@ -1,6 +1,6 @@
 # FRX: Tessarq's native router and factory, and the Civilisation.One country registry
 
-**Status:** built as protocol version 5, 2026-09-29. Code: `crates/tessarq-core/src/frx.rs`
+**Status:** built as protocol version 5, 2026-09-29. Code: `crates/civ1-core/src/frx.rs`
 (types, oracle, registry) and `src/state/frx.rs` (transactions, governance, DEX view). Tests:
 `tests/frx.rs` and the `frx` unit tests. Not yet active on Testnet-0: validators must schedule the
 upgrade (`signal-upgrade`, version 5).

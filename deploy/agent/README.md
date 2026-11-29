@@ -24,7 +24,7 @@ Build on the device (slow on a Pi, but simple) or cross-compile for its architec
 ```sh
 curl https://sh.rustup.rs -sSf | sh -s -- -y && . ~/.cargo/env
 git clone https://github.com/Civilisation-one/Quantum-Chain && cd Quantum-Chain
-cargo build --release -p tessarq-node --bins
+cargo build --release -p civ1-node --bins
 sudo deploy/agent/install-agent.sh target/release/tessarq-agent target/release/tessarq
 ```
 

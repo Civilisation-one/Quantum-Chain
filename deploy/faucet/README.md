@@ -17,7 +17,7 @@ with the key can drain the faucet, so it's encrypted at rest like a validator ke
 
 ## 1. Build and install (RPC server)
 
-Build where you built the node (`cargo build --release -p tessarq-node --bins` also produces
+Build where you built the node (`cargo build --release -p civ1-node --bins` also produces
 `target/release/tessarq-faucet`), copy the binary and `deploy/faucet/` to the RPC server, then:
 
 ```sh
