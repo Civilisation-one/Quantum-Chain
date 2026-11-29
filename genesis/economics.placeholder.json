@@ -1,5 +1,5 @@
 {
-  "_comment": "PLACEHOLDER fee recipients (TOKENOMICS.md), generated 2026-09-25 for Testnet-0. Replace before any mainnet genesis. Private keys live outside the repo in ~/.tessarq/placeholder-keys on the project owner's machine.",
+  "_comment": "PLACEHOLDER fee recipients (TOKENOMICS.md), generated 2026-09-25 for Testnet-0. Replace before any mainnet genesis. Private keys live outside the repo in ~/.civ1/placeholder-keys on the project owner's machine.",
   "platform": "fb41d32c47dee9b882cc5051f21839cf9b43163da28d6e3b33b1a45e0494501b",
   "developers": [
     "eca839bbcb76b0bed69d22a71e328d09732c00abb07ddf2ecba8e20066679846",
