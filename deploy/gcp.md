@@ -85,7 +85,7 @@ gcloud compute ssh tessarq-v1 --zone=$ZONE
 sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
 sudo apt-get update && sudo apt-get install -y build-essential wireguard
 curl https://sh.rustup.rs -sSf | sh -s -- -y && . ~/.cargo/env
-cd ~/tessarq && cargo build --release -p tessarq-node -j 2
+cd ~/tessarq && cargo build --release -p civ1-node -j 2
 exit
 ```
 
