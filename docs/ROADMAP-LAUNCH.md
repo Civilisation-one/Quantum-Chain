@@ -67,7 +67,7 @@ off-chain and checkpointed. This is recorded in the Developer 8 plan (task 8.27)
 ### Honest caveats
 
 - **Economic security of proof-of-stake is bounded by the value staked.** A new token with a small market cap is cheap to attack under pure PoS. That's why the plan launches as **PoA with reputable, identified validators** and moves to PoS only once staked value is meaningful.
-- **Only one client implementation exists.** A bug in `tessarq-core` is a bug in the whole network. Mitigations: an external audit, the adversarial simulation suites, and a tested upgrade path.
+- **Only one client implementation exists.** A bug in `civ1-core` is a bug in the whole network. Mitigations: an external audit, the adversarial simulation suites, and a tested upgrade path.
 - **The `ml-dsa` crate is unaudited** (its own README says so). Before mainnet, either get it audited or switch to an audited ML-DSA implementation behind the existing `crypto.rs` interface (for example, evaluate `aws-lc-rs`).
 - **"Quantum" means quantum-resistant.** Tessarq doesn't run on quantum hardware. Quantum computers enter as a **DePIN resource class** (the Q track: IBM Quantum + Q-CTRL). Marketing must not claim more.
 - **"AI" means deterministic, auditable assessment.** The on-chain recogniser is a deterministic rule engine. Non-deterministic ML inference can't be part of consensus. AI and ML workloads enter as **verifiable compute contributions** labelled with ThinLine evidence levels.
@@ -117,7 +117,7 @@ around week 26 (2027-03-29)**.
 | DePIN first slice 8.01–8.10 (Developer 8) | DePIN P1/P2 (topology, bounded jobs) |
 | Validator key custody (encrypted keystore or remote signer) | HSM integration for every validator |
 | D10 checkpoint anchoring of Tessarq headers to Ethereum | Trust-minimised (ZK) bridge |
-| External audit of `tessarq-core` + contracts, with findings fixed | wTSRQ on Ethereum mainnet (after the bridge committee and audit) |
+| External audit of `civ1-core` + contracts, with findings fixed | wTSRQ on Ethereum mainnet (after the bridge committee and audit) |
 
 ### Timeline
 
@@ -134,7 +134,7 @@ Week   0    1    2    3    4    5    6    7    8    9   10   11   12  ...  26
 
 #### Sprint 0: freeze and de-risk (week 0, 2026-09-28)
 
-- [ ] **Book the external audit this week.** It's the critical path, with a typical 4–8-week lead time. Scope: `tessarq-core` (consensus, state machine, crypto usage), `tessarq-node` P2P, and the three contracts. **Ready to send:** shortlist, request text and quote checklist in [launch/audit-outreach.md](launch/audit-outreach.md); owner sends.
+- [ ] **Book the external audit this week.** It's the critical path, with a typical 4–8-week lead time. Scope: `civ1-core` (consensus, state machine, crypto usage), `civ1-node` P2P, and the three contracts. **Ready to send:** shortlist, request text and quote checklist in [launch/audit-outreach.md](launch/audit-outreach.md); owner sends.
 - [x] Root-cause the e2e crash-and-restart liveness stall; add a `Sim` regression seed. **Done 2026-09-25**: two consensus bugs (proposer schedule and valid-block re-proposal check), both fixed with regression tests; the Byzantine sweep passes 64 seeds.
 - [ ] Decide the open tokenomics items: the developer and platform account addresses, key-rotation policy, and a **size-based fee** (every transaction is ≥ 5 KB).
 - [ ] Write the genesis ceremony plan: who generates which keys where, and how the genesis hash is verified independently.
