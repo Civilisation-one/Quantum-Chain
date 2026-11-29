@@ -29,7 +29,7 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 
 | # | Item | Status | Who | Notes |
 |---|---|---|---|---|
-| A1 | External audit of `tessarq-core`, `tessarq-node` P2P, contracts | ✗ | O (book, pay), C (package ready) | **The critical path.** 4–8 week lead time. [audit-outreach.md](audit-outreach.md) is ready to send |
+| A1 | External audit of `civ1-core`, `civ1-node` P2P, contracts | ✗ | O (book, pay), C (package ready) | **The critical path.** 4–8 week lead time. [audit-outreach.md](audit-outreach.md) is ready to send |
 | A2 | Audited ML-DSA implementation | ✗ | C | The `ml-dsa` crate is unaudited. Evaluate `aws-lc-rs` behind `crypto.rs`; differential tests against the current one |
 | A3 | Upgrades rehearsed on separate machines | ◐ | O | Code done; rehearse `signal-upgrade` on Testnet-0 |
 | A4 | Testnet-1: ≥ 7 validators, independent operators | ✗ | O (recruit), C (kit ready) | [validator-onboarding.md](validator-onboarding.md) |
