@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>Tessarq DEX</title>
+  <title>CIV1 DEX</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <script src="config.js"></script>
@@ -14,7 +14,7 @@
 </head>
 <body>
   <header>
-    <div class="brand">Tessarq <span>DEX</span></div>
+    <div class="brand">CIV1 <span>DEX</span></div>
     <div id="net" class="net">connecting…</div>
   </header>
   <nav id="tabs">
@@ -42,7 +42,7 @@
           </form>
           <form id="import-form">
             <h3>Import a key file</h3>
-            <label>Key file (from this wallet or <code>tessarq keygen</code>)<input type="file" name="file" accept=".json,application/json" required></label>
+            <label>Key file (from this wallet or <code>civ1 keygen</code>)<input type="file" name="file" accept=".json,application/json" required></label>
             <label>Its password (empty for a plaintext file)<input type="password" name="pw" autocomplete="current-password"></label>
             <label>New password to store it with (plaintext files only)<input type="password" name="newpw" autocomplete="new-password"></label>
             <button type="submit">Import</button>
@@ -75,7 +75,7 @@
         <form id="send-form" class="card">
           <h2>Send</h2>
           <label>Token<select name="token"></select></label>
-          <label>To (Tessarq address)<input name="to" pattern="[0-9a-fA-F]{64}" required></label>
+          <label>To (CIV1 address)<input name="to" pattern="[0-9a-fA-F]{64}" required></label>
           <label>Amount<input name="amount" inputmode="decimal" required></label>
           <button type="submit">Send</button>
         </form>
