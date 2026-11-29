@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 import {Test} from "forge-std/Test.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {TessarqVault} from "../src/TessarqVault.sol";
+import {Civ1Vault} from "../src/Civ1Vault.sol";
 
 /// USDC stand-in: 6 decimals, and a blacklist like Circle's.
 contract MockUSDC is ERC20 {
@@ -41,10 +41,10 @@ contract FeeToken is MockUSDC {
     }
 }
 
-contract TessarqVaultTest is Test {
+contract Civ1VaultTest is Test {
     uint256 constant USDC = 1e6;
     MockUSDC usdc;
-    TessarqVault vault;
+    Civ1Vault vault;
     address[] signers;
     address alice = makeAddr("alice");
     bytes32 constant TSRQ_ALICE = bytes32(uint256(0xa11ce));
@@ -55,7 +55,7 @@ contract TessarqVaultTest is Test {
         for (uint256 i = 0; i < 5; i++) {
             signers.push(makeAddr(string(abi.encode("signer", i))));
         }
-        vault = new TessarqVault(IERC20(address(usdc)), signers, 3, 250_000 * USDC, 50_000 * USDC);
+        vault = new Civ1Vault(IERC20(address(usdc)), signers, 3, 250_000 * USDC, 50_000 * USDC);
         usdc.mint(alice, 1_000_000 * USDC);
         vm.prank(alice);
         usdc.approve(address(vault), type(uint256).max);
@@ -75,7 +75,7 @@ contract TessarqVaultTest is Test {
 
     function test_depositsGetSequentialIdsAndEvents() public {
         vm.expectEmit(address(vault));
-        emit TessarqVault.Deposit(0, alice, TSRQ_ALICE, 100 * USDC);
+        emit Civ1Vault.Deposit(0, alice, TSRQ_ALICE, 100 * USDC);
         assertEq(_deposit(100 * USDC), 0);
         assertEq(_deposit(5 * USDC), 1);
         assertEq(usdc.balanceOf(address(vault)), 105 * USDC);
@@ -84,22 +84,22 @@ contract TessarqVaultTest is Test {
 
     function test_depositChecks() public {
         vm.startPrank(alice);
-        vm.expectRevert(TessarqVault.ZeroAmount.selector);
+        vm.expectRevert(Civ1Vault.ZeroAmount.selector);
         vault.deposit(0, TSRQ_ALICE);
-        vm.expectRevert(TessarqVault.ZeroRecipient.selector);
+        vm.expectRevert(Civ1Vault.ZeroRecipient.selector);
         vault.deposit(1, bytes32(0));
-        vm.expectRevert(TessarqVault.VaultCapExceeded.selector);
+        vm.expectRevert(Civ1Vault.VaultCapExceeded.selector);
         vault.deposit(250_001 * USDC, TSRQ_ALICE);
         vm.stopPrank();
     }
 
     function test_refusesFeeOnTransferTokens() public {
         FeeToken fee = new FeeToken();
-        TessarqVault v = new TessarqVault(IERC20(address(fee)), signers, 3, type(uint256).max, type(uint256).max);
+        Civ1Vault v = new Civ1Vault(IERC20(address(fee)), signers, 3, type(uint256).max, type(uint256).max);
         fee.mint(alice, 1_000);
         vm.startPrank(alice);
         fee.approve(address(v), 1_000);
-        vm.expectRevert(TessarqVault.FeeOnTransferToken.selector);
+        vm.expectRevert(Civ1Vault.FeeOnTransferToken.selector);
         v.deposit(1_000, TSRQ_ALICE);
         vm.stopPrank();
     }
@@ -117,7 +117,7 @@ contract TessarqVaultTest is Test {
         assertTrue(vault.released(7));
 
         vm.prank(signers[3]);
-        vm.expectRevert(abi.encodeWithSelector(TessarqVault.AlreadyReleased.selector, uint64(7)));
+        vm.expectRevert(abi.encodeWithSelector(Civ1Vault.AlreadyReleased.selector, uint64(7)));
         vault.approveWithdrawal(7, bob, 400 * USDC);
     }
 
@@ -137,11 +137,11 @@ contract TessarqVaultTest is Test {
 
     function test_onlySignersApproveAndNoneTwice() public {
         vm.prank(alice);
-        vm.expectRevert(TessarqVault.NotSigner.selector);
+        vm.expectRevert(Civ1Vault.NotSigner.selector);
         vault.approveWithdrawal(0, alice, 1);
         _approve(0, 0, alice, 1);
         vm.prank(signers[0]);
-        vm.expectRevert(TessarqVault.AlreadyApproved.selector);
+        vm.expectRevert(Civ1Vault.AlreadyApproved.selector);
         vault.approveWithdrawal(0, alice, 1);
     }
 
@@ -154,7 +154,7 @@ contract TessarqVaultTest is Test {
         _approve(0, 1, bob, 20_000 * USDC);
         _approve(1, 1, bob, 20_000 * USDC);
         vm.prank(signers[2]);
-        vm.expectRevert(TessarqVault.DailyLimitExceeded.selector);
+        vm.expectRevert(Civ1Vault.DailyLimitExceeded.selector);
         vault.approveWithdrawal(1, bob, 20_000 * USDC);
 
         vm.warp(block.timestamp - (block.timestamp % 1 days) + 1 days);
@@ -180,16 +180,16 @@ contract TessarqVaultTest is Test {
     function test_oneSignerPausesAndThresholdResumes() public {
         _deposit(100 * USDC);
         vm.prank(alice);
-        vm.expectRevert(TessarqVault.NotSigner.selector);
+        vm.expectRevert(Civ1Vault.NotSigner.selector);
         vault.pause();
         vm.prank(signers[4]);
         vault.pause();
 
         vm.prank(alice);
-        vm.expectRevert(TessarqVault.IsPaused.selector);
+        vm.expectRevert(Civ1Vault.IsPaused.selector);
         vault.deposit(1, TSRQ_ALICE);
         vm.prank(signers[0]);
-        vm.expectRevert(TessarqVault.IsPaused.selector);
+        vm.expectRevert(Civ1Vault.IsPaused.selector);
         vault.approveWithdrawal(0, alice, 1);
 
         for (uint256 s = 0; s < 2; s++) {
@@ -230,11 +230,11 @@ contract TessarqVaultTest is Test {
     function test_badSignerSetsAreRefused() public {
         address[] memory two = new address[](2);
         (two[0], two[1]) = (makeAddr("x"), makeAddr("y"));
-        vm.expectRevert(TessarqVault.BadSignerSet.selector);
-        new TessarqVault(IERC20(address(usdc)), two, 1, 1, 1); // 1 of 2 isn't a majority
+        vm.expectRevert(Civ1Vault.BadSignerSet.selector);
+        new Civ1Vault(IERC20(address(usdc)), two, 1, 1, 1); // 1 of 2 isn't a majority
         (two[1]) = two[0];
-        vm.expectRevert(TessarqVault.BadSignerSet.selector);
-        new TessarqVault(IERC20(address(usdc)), two, 2, 1, 1); // duplicate
+        vm.expectRevert(Civ1Vault.BadSignerSet.selector);
+        new Civ1Vault(IERC20(address(usdc)), two, 2, 1, 1); // duplicate
     }
 
     function test_limitsChangeOnlyAtThreshold() public {
@@ -250,7 +250,7 @@ contract TessarqVaultTest is Test {
         vault.approveLimits(1, 1, 0);
         assertEq((vault.vaultCap()), 1);
         vm.prank(signers[3]);
-        vm.expectRevert(TessarqVault.AlreadyExecuted.selector);
+        vm.expectRevert(Civ1Vault.AlreadyExecuted.selector);
         vault.approveLimits(1, 1, 0);
     }
 
@@ -267,7 +267,7 @@ contract TessarqVaultTest is Test {
 /// Random deposits and approvals (honest and conflicting) by the handler; the vault's USDC always
 /// equals deposits minus releases, and no withdrawal id is released twice.
 contract VaultHandler is Test {
-    TessarqVault public vault;
+    Civ1Vault public vault;
     MockUSDC public usdc;
     address[] public signers;
     uint256 public deposited;
@@ -275,7 +275,7 @@ contract VaultHandler is Test {
     mapping(uint64 => uint256) public timesReleased;
     uint64 public maxId;
 
-    constructor(TessarqVault v, MockUSDC u, address[] memory s) {
+    constructor(Civ1Vault v, MockUSDC u, address[] memory s) {
         (vault, usdc, signers) = (v, u, s);
         usdc.mint(address(this), type(uint128).max);
         usdc.approve(address(vault), type(uint256).max);
@@ -309,8 +309,8 @@ contract VaultHandler is Test {
     }
 }
 
-contract TessarqVaultInvariants is Test {
-    TessarqVault vault;
+contract Civ1VaultInvariants is Test {
+    Civ1Vault vault;
     MockUSDC usdc;
     VaultHandler handler;
 
@@ -320,7 +320,7 @@ contract TessarqVaultInvariants is Test {
         for (uint256 i = 0; i < 5; i++) {
             signers[i] = makeAddr(string(abi.encode("signer", i)));
         }
-        vault = new TessarqVault(IERC20(address(usdc)), signers, 3, 1_000_000e6, 20_000e6);
+        vault = new Civ1Vault(IERC20(address(usdc)), signers, 3, 1_000_000e6, 20_000e6);
         handler = new VaultHandler(vault, usdc, signers);
         targetContract(address(handler));
     }

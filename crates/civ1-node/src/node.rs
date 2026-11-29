@@ -7,11 +7,11 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use tessarq_core::chain::{Chain, FinalizedBlock};
-use tessarq_core::consensus::{Engine, Message, Output, Proposal, Step};
-use tessarq_core::crypto::{random_bytes, Address, Hash32, Keypair, PublicKey, Signature};
-use tessarq_core::state::TxError;
-use tessarq_core::types::SignedTx;
+use civ1_core::chain::{Chain, FinalizedBlock};
+use civ1_core::consensus::{Engine, Message, Output, Proposal, Step};
+use civ1_core::crypto::{random_bytes, Address, Hash32, Keypair, PublicKey, Signature};
+use civ1_core::state::TxError;
+use civ1_core::types::SignedTx;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot};
@@ -269,7 +269,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
         Some(p) => {
             let kf = KeyFile::read(&base.join(p))?;
             if kf.seed.is_some() {
-                warn!("key file {} stores its seed in plaintext; encrypt it with `tessarq key-encrypt` and set key_password_file", p.display());
+                warn!("key file {} stores its seed in plaintext; encrypt it with `civ1 key-encrypt` and set key_password_file", p.display());
             }
             let password = match &cfg.key_password_file {
                 Some(pf) => Some(crate::config::read_password_file(&base.join(pf))?),

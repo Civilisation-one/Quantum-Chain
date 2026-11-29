@@ -1,8 +1,8 @@
 # Deployments
 
-## Current: Ethereum Sepolia (chain id 11155111), 2026-09-25, after the rename to Tessarq
+## Current: Ethereum Sepolia (chain id 11155111), 2026-09-25, after the rename to Civ1
 
-The project was renamed from Quantum Mesh Chain (QMC) to **Tessarq**, with the token **TSRQ**.
+The project was renamed from Quantum Mesh Chain (QMC) to **Civ1**, with the token **TSRQ**.
 The wrapped token and the stake contract were redeployed under the new names. The **D10 registry
 was kept**: it is name-neutral, and it holds the anchored audit commitment and each node's hash
 chain. For that reason its source (`CivilisationOneD10.sol`) is intentionally left byte-identical,
@@ -14,14 +14,14 @@ Deployed with `script/Deploy.s.sol` and `D10=0x0D8C…3515` (reuse). The raw bro
 | Contract | Address | Deploy tx | Block | Gas |
 |---|---|---|---|---|
 | C1-DePIN-D10 Message Commitment Registry (kept) | [`0x0D8CB2d3D08B920e8396E89c76be1d76E5D73515`](https://sepolia.etherscan.io/address/0x0D8CB2d3D08B920e8396E89c76be1d76E5D73515) | `0x7e9fdc6a5133ef6ee9004021d771c0cb3f9d5091621ab2c9e0ec32f614fa9fe7` | 11773507 | (2026-09-24) |
-| **wTSRQ (Wrapped Tessarq)** | [`0xA30E893B28Cc59Fce57CA33A99c942fB947E0a0d`](https://sepolia.etherscan.io/address/0xA30E893B28Cc59Fce57CA33A99c942fB947E0a0d) | `0x362ccb66de0bb9e9ff7d1ed6b875676d6c0ec8a12ac7e10cf782109806461835` | 11778436 | 2,626,320 |
+| **wTSRQ (Wrapped Civ1)** | [`0xA30E893B28Cc59Fce57CA33A99c942fB947E0a0d`](https://sepolia.etherscan.io/address/0xA30E893B28Cc59Fce57CA33A99c942fB947E0a0d) | `0x362ccb66de0bb9e9ff7d1ed6b875676d6c0ec8a12ac7e10cf782109806461835` | 11778436 | 2,626,320 |
 | **QuantumJobStake** | [`0xe9EFE9de0fc1A3B0b1584ce2bf4245943678Ac99`](https://sepolia.etherscan.io/address/0xe9EFE9de0fc1A3B0b1584ce2bf4245943678Ac99) | `0xef153f15883357a10f1586689fd01c811fbb358c09d6ecd68ab73a65cf1292d2` | 11778436 | 2,380,130 |
 
 ### Configuration verified on-chain after the redeploy
 
 | Check | Value |
 |---|---|
-| wTSRQ name, symbol, decimals | Wrapped Tessarq, wTSRQ, 9 |
+| wTSRQ name, symbol, decimals | Wrapped Civ1, wTSRQ, 9 |
 | wTSRQ `MAX_SUPPLY` / daily mint limit / supply | 1,000,000,000 / 10,000,000 / 0 (in whole tokens) |
 | wTSRQ `defaultAdmin` | deployer |
 | QuantumJobStake → wTSRQ, D10 | `0xA30E…0a0d`, `0x0D8C…3515` |

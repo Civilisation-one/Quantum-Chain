@@ -1,22 +1,22 @@
-//! `tessarq-bridge`: the relayer each bridge committee member runs (docs/design/native-exchange.md
-//! §2). It holds the member's two keys, a Tessarq key and an Ethereum signer key, and connects
-//! Tessarq with `TessarqVault` on Base:
+//! `civ1-bridge`: the relayer each bridge committee member runs (docs/design/native-exchange.md
+//! §2). It holds the member's two keys, a Civ1 key and an Ethereum signer key, and connects
+//! Civ1 with `Civ1Vault` on Base:
 //!
 //! - **Deposits.** It reads the vault's `Deposit` events up to Base's *finalized* block (by
-//!   default) and sends `ConfirmDeposit` for each on Tessarq. The asset is minted once a threshold
+//!   default) and sends `ConfirmDeposit` for each on Civ1. The asset is minted once a threshold
 //!   of members has confirmed the same details.
-//! - **Withdrawals.** It reads `GET /withdrawals/{asset}` from its Tessarq node and calls
+//! - **Withdrawals.** It reads `GET /withdrawals/{asset}` from its Civ1 node and calls
 //!   `approveWithdrawal(id, recipient, amount)` on the vault with exactly those details. Each call is
 //!   simulated first, so an approval the vault would refuse (already approved, a blacklisted
 //!   recipient, the daily limit) is logged and retried later instead of sent.
-//! - **Watching.** Every release by the vault must match a withdrawal recorded on Tessarq, every
+//! - **Watching.** Every release by the vault must match a withdrawal recorded on Civ1, every
 //!   minted deposit must match the vault's event, and the vault must hold at least the asset's
-//!   supply on Tessarq. On a mismatch the relayer pauses the vault and the asset (any single member
+//!   supply on Civ1. On a mismatch the relayer pauses the vault and the asset (any single member
 //!   may) and stops acting until it's restarted: pausing costs only delay, a theft costs funds.
 //!
-//! It acts only while its Tessarq key is on the committee, its Ethereum key is that member's
+//! It acts only while its Civ1 key is on the committee, its Ethereum key is that member's
 //! signer, and the committee names the vault this relayer is configured for. While the asset is
-//! paused on Tessarq it confirms and releases nothing.
+//! paused on Civ1 it confirms and releases nothing.
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -27,18 +27,18 @@ use clap::{Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tessarq_core::bridge::{self, AssetInfo, BridgeCommittee, DepositRecord, EthAddress, Withdrawal};
-use tessarq_core::crypto::{address_of, Address, Hash32, Keypair};
-use tessarq_core::state::Account;
-use tessarq_core::types::{Transaction, TxPayload};
-use tessarq_node::config::{password_from_env, read_password_file, KeyFile};
-use tessarq_node::eth::{
+use civ1_core::bridge::{self, AssetInfo, BridgeCommittee, DepositRecord, EthAddress, Withdrawal};
+use civ1_core::crypto::{address_of, Address, Hash32, Keypair};
+use civ1_core::state::Account;
+use civ1_core::types::{Transaction, TxPayload};
+use civ1_node::config::{password_from_env, read_password_file, KeyFile};
+use civ1_node::eth::{
     self, call_data, keccak, revert_reason, word, word_address, word_to_address, word_to_u64, word_u64, Eip1559Tx, EthKey, EthKeyFile, EthRpc,
 };
 use tracing::{error, info, warn};
 
 #[derive(Parser)]
-#[command(name = "tessarq-bridge", version, about = "Tessarq bridge relayer for committee members: confirms vault deposits and approves withdrawals")]
+#[command(name = "civ1-bridge", version, about = "Civ1 bridge relayer for committee members: confirms vault deposits and approves withdrawals")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -51,8 +51,8 @@ enum Cmd {
         #[arg(long)]
         config: PathBuf,
     },
-    /// Make a new Ethereum signer key, encrypted with the password from TESSARQ_KEY_PASSWORD_FILE
-    /// or TESSARQ_KEY_PASSWORD, and print its address.
+    /// Make a new Ethereum signer key, encrypted with the password from CIV1_KEY_PASSWORD_FILE
+    /// or CIV1_KEY_PASSWORD, and print its address.
     EthKeygen {
         #[arg(long)]
         out: PathBuf,
@@ -72,23 +72,23 @@ enum Cmd {
 /// Relayer configuration. Relative paths resolve against the config file's directory.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct BridgeConfig {
-    /// The member's Tessarq key (on the committee).
-    tessarq_key_file: PathBuf,
+    /// The member's Civ1 key (on the committee).
+    civ1_key_file: PathBuf,
     #[serde(default)]
-    tessarq_key_password_file: Option<PathBuf>,
-    /// The member's Ethereum signer key (`tessarq-bridge eth-keygen`).
+    civ1_key_password_file: Option<PathBuf>,
+    /// The member's Ethereum signer key (`civ1-bridge eth-keygen`).
     eth_key_file: PathBuf,
-    /// Defaults to the Tessarq key's password source.
+    /// Defaults to the Civ1 key's password source.
     #[serde(default)]
     eth_key_password_file: Option<PathBuf>,
-    /// This member's own Tessarq node, ideally: withdrawals are approved as it reports them.
+    /// This member's own Civ1 node, ideally: withdrawals are approved as it reports them.
     #[serde(default = "default_rpc")]
     rpc: String,
     #[serde(default)]
     genesis_hash: Option<Hash32>,
     /// Base JSON-RPC endpoint.
     eth_rpc: String,
-    /// The vault this relayer serves. It acts only while the committee on Tessarq names it.
+    /// The vault this relayer serves. It acts only while the committee on Civ1 names it.
     vault: EthAddress,
     /// The block the vault was deployed in: where the first scan for its events starts.
     from_block: u64,
@@ -105,7 +105,7 @@ struct BridgeConfig {
     poll_secs: u64,
     /// Scan progress and deposits seen but not yet minted.
     state_file: PathBuf,
-    /// Tessarq fee floor in base units; raised to the chain's size-based minimum when higher.
+    /// Civ1 fee floor in base units; raised to the chain's size-based minimum when higher.
     #[serde(default = "default_fee")]
     fee: u64,
     /// Refuse to send a Base transaction above this max fee per gas (wei).
@@ -153,7 +153,7 @@ impl BridgeConfig {
     }
 }
 
-/// A vault deposit seen on Base and not yet minted on Tessarq.
+/// A vault deposit seen on Base and not yet minted on Civ1.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct SeenDeposit {
     to: Address,
@@ -229,9 +229,9 @@ impl Relayer {
         self.state.save(&self.state_file)
     }
 
-    // ------------------------------------------------------------------------------- Tessarq
+    // ------------------------------------------------------------------------------- Civ1
 
-    /// `GET` from the Tessarq node; `Ok(None)` on 404.
+    /// `GET` from the Civ1 node; `Ok(None)` on 404.
     async fn get_opt<T: DeserializeOwned>(&self, path: &str) -> Result<Option<T>, String> {
         let url = format!("{}/{path}", self.cfg.rpc.trim_end_matches('/'));
         let resp = self.http.get(&url).send().await.map_err(|e| format!("{url}: {e}"))?;
@@ -251,7 +251,7 @@ impl Relayer {
     }
 
     async fn post_tx(&self, payload: &TxPayload, nonce: u64) -> Result<Value, String> {
-        let version = tessarq_node::client::fee_protocol_version(&self.get::<Value>("status").await?);
+        let version = civ1_node::client::fee_protocol_version(&self.get::<Value>("status").await?);
         let tx =
             Transaction { chain_id: self.chain_id.clone(), sender_public_key: self.key.public().clone(), nonce, fee: self.cfg.fee, payload: payload.clone() }
                 .sign_with_min_fee(&self.key, self.flat_min_fee, version);
@@ -370,11 +370,11 @@ impl Relayer {
         }
         match self.get_opt::<AssetInfo>(&format!("asset/{asset}")).await {
             Ok(Some(a)) if !a.paused => match self.submit(TxPayload::PauseAsset { asset: *asset }).await {
-                Ok(h) => error!(tx = %h, "paused the asset on Tessarq"),
-                Err(e) => error!("pausing the asset on Tessarq failed: {e}"),
+                Ok(h) => error!(tx = %h, "paused the asset on Civ1"),
+                Err(e) => error!("pausing the asset on Civ1 failed: {e}"),
             },
             Ok(_) => {}
-            Err(e) => error!("reading the asset on Tessarq failed: {e}"),
+            Err(e) => error!("reading the asset on Civ1 failed: {e}"),
         }
         error!("the relayer has stopped acting: investigate, and restart it once validators have resolved the incident");
     }
@@ -387,7 +387,7 @@ impl Relayer {
             return Ok(());
         }
         let Some(committee) = self.get_opt::<BridgeCommittee>("bridge").await? else {
-            self.note("no bridge committee on Tessarq yet".into());
+            self.note("no bridge committee on Civ1 yet".into());
             return Ok(());
         };
         if committee.vault != self.cfg.vault {
@@ -401,7 +401,7 @@ impl Relayer {
         let me = self.key.address();
         match committee.members.iter().position(|pk| address_of(pk) == me) {
             None => {
-                self.note(format!("Tessarq key {me} is not on the bridge committee; idle"));
+                self.note(format!("Civ1 key {me} is not on the bridge committee; idle"));
                 return Ok(());
             }
             Some(i) if committee.eth_signers[i] != self.signer => {
@@ -416,27 +416,27 @@ impl Relayer {
             return Ok(());
         }
         // The vault balance is read before the asset, so a release in between (which follows its
-        // burn on Tessarq) can't make the vault look short.
+        // burn on Civ1) can't make the vault look short.
         let backing = self.token_balance_of_vault().await?;
         let Some(asset) = self.get_opt::<AssetInfo>(&format!("asset/{asset_id}")).await? else {
-            self.note(format!("the vault's token {} is not listed on Tessarq yet", self.token));
+            self.note(format!("the vault's token {} is not listed on Civ1 yet", self.token));
             return Ok(());
         };
         if asset.decimals != self.token_decimals {
-            self.note(format!("asset decimals on Tessarq ({}) differ from the token's ({}); refusing to act", asset.decimals, self.token_decimals));
+            self.note(format!("asset decimals on Civ1 ({}) differ from the token's ({}); refusing to act", asset.decimals, self.token_decimals));
             return Ok(());
         }
         if backing < asset.supply as u128 {
             self.backing_strikes += 1;
             if self.backing_strikes >= 2 {
-                self.alarm(&asset_id, format!("the vault holds {backing} but {} is minted on Tessarq", asset.supply)).await;
+                self.alarm(&asset_id, format!("the vault holds {backing} but {} is minted on Civ1", asset.supply)).await;
                 return Ok(());
             }
         } else {
             self.backing_strikes = 0;
         }
         if asset.paused {
-            self.note(format!("{} is paused on Tessarq; holding deposits and withdrawals", asset.symbol));
+            self.note(format!("{} is paused on Civ1; holding deposits and withdrawals", asset.symbol));
             return Ok(());
         }
         self.confirm_deposits(&asset_id).await?;
@@ -487,7 +487,7 @@ impl Relayer {
         Ok(())
     }
 
-    /// A release by the vault must match a withdrawal burned on Tessarq for this vault.
+    /// A release by the vault must match a withdrawal burned on Civ1 for this vault.
     async fn check_release(&mut self, asset: &Hash32, id: u64, recipient: EthAddress, amount: Option<u64>) -> Result<(), String> {
         let rows: Vec<Withdrawal> = self.get(&format!("withdrawals/{asset}?from={id}&limit=1")).await?;
         let ok = rows.first().is_some_and(|w| w.id == id && w.vault == self.cfg.vault && w.eth_recipient == recipient && Some(w.amount) == amount);
@@ -496,7 +496,7 @@ impl Relayer {
         } else {
             self.alarm(
                 asset,
-                format!("the vault released withdrawal {id} ({amount:?} to {recipient}), which doesn't match Tessarq's record {:?}", rows.first()),
+                format!("the vault released withdrawal {id} ({amount:?} to {recipient}), which doesn't match Civ1's record {:?}", rows.first()),
             )
             .await;
         }
@@ -585,12 +585,12 @@ fn password(file: &Option<PathBuf>, base: &Path) -> Result<Option<String>, Strin
 
 async fn start(config: &Path) -> Result<Relayer, String> {
     let (cfg, base) = BridgeConfig::load(config)?;
-    let key_path = base.join(&cfg.tessarq_key_file);
+    let key_path = base.join(&cfg.civ1_key_file);
     let kf = KeyFile::read(&key_path)?;
-    let key = kf.unlock(password(&cfg.tessarq_key_password_file, &base)?.as_deref()).map_err(|e| format!("{}: {e}", key_path.display()))?;
+    let key = kf.unlock(password(&cfg.civ1_key_password_file, &base)?.as_deref()).map_err(|e| format!("{}: {e}", key_path.display()))?;
     let eth_path = base.join(&cfg.eth_key_file);
     let ef = EthKeyFile::read(&eth_path)?;
-    let eth_pw = password(if cfg.eth_key_password_file.is_some() { &cfg.eth_key_password_file } else { &cfg.tessarq_key_password_file }, &base)?;
+    let eth_pw = password(if cfg.eth_key_password_file.is_some() { &cfg.eth_key_password_file } else { &cfg.civ1_key_password_file }, &base)?;
     let eth_key = ef.unlock(eth_pw.as_deref()).map_err(|e| format!("{}: {e}", eth_path.display()))?;
     if kf.seed.is_some() || ef.secret.is_some() {
         warn!("a relayer key is stored in plaintext; use encrypted keys outside local test networks");
@@ -605,7 +605,7 @@ async fn start(config: &Path) -> Result<Relayer, String> {
     let eth_chain_id = eth.chain_id().await?;
     let token = word(&eth.call(None, &cfg.vault, &call_data("usdc()", &[])).await?, 0)
         .and_then(word_to_address)
-        .ok_or_else(|| format!("{} doesn't look like a TessarqVault (no usdc())", cfg.vault))?;
+        .ok_or_else(|| format!("{} doesn't look like a Civ1Vault (no usdc())", cfg.vault))?;
     let token_decimals = word(&eth.call(None, &token, &call_data("decimals()", &[])).await?, 0).and_then(word_to_u64).ok_or("token decimals() failed")? as u8;
     let signer = eth_key.address();
     let mut r = Relayer {
@@ -651,7 +651,7 @@ fn write_eth_key(key: &EthKey, out: &Path, plaintext: bool) -> Result<(), String
     let file = if plaintext {
         EthKeyFile::plaintext(key)
     } else {
-        let pw = password_from_env()?.ok_or("set TESSARQ_KEY_PASSWORD_FILE (or TESSARQ_KEY_PASSWORD) to encrypt the key, or pass --plaintext")?;
+        let pw = password_from_env()?.ok_or("set CIV1_KEY_PASSWORD_FILE (or CIV1_KEY_PASSWORD) to encrypt the key, or pass --plaintext")?;
         EthKeyFile::encrypted(key, &pw)?
     };
     file.write(out)?;
@@ -714,7 +714,7 @@ mod tests {
     #[test]
     fn config_defaults() {
         let cfg: BridgeConfig = serde_json::from_value(serde_json::json!({
-            "tessarq_key_file": "bridge.enc.json", "eth_key_file": "eth.enc.json", "eth_rpc": "https://sepolia.base.org",
+            "civ1_key_file": "bridge.enc.json", "eth_key_file": "eth.enc.json", "eth_rpc": "https://sepolia.base.org",
             "vault": format!("0x{}", "aa".repeat(20)), "from_block": 1, "state_file": "bridge-state.json"
         }))
         .unwrap();

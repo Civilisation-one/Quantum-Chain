@@ -1,26 +1,26 @@
-# systemd unit for a Tessarq node. Installed by deploy/install.sh as /etc/systemd/system/tessarq.service.
+# systemd unit for a Civ1 node. Installed by deploy/install.sh as /etc/systemd/system/civ1.service.
 [Unit]
-Description=Tessarq node
+Description=Civ1 node
 Documentation=https://github.com/Civilisation-one/Quantum-Chain/tree/main/deploy
 After=network-online.target wg-quick@wg0.service
 Wants=network-online.target
 
 [Service]
-User=tessarq
-Group=tessarq
-ExecStart=/opt/tessarq/bin/tessarq run --config /etc/tessarq/config.json
+User=civ1
+Group=civ1
+ExecStart=/opt/civ1/bin/civ1 run --config /etc/civ1/config.json
 Environment=RUST_LOG=info
 Restart=on-failure
 RestartSec=5
 # Exit status 3 = halted at a protocol upgrade this binary can't run. Restarting would halt again:
-# install the new release, then `systemctl start tessarq`.
+# install the new release, then `systemctl start civ1`.
 RestartPreventExitStatus=3
 LimitNOFILE=65536
 
 # Hardening: the node needs only its data directory and outbound/inbound TCP.
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/tessarq
+ReadWritePaths=/var/lib/civ1
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

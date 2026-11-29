@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tessarq_core::consensus::Timeouts;
-use tessarq_core::crypto::{Address, Keypair, PublicKey};
-use tessarq_core::genesis::Genesis;
+use civ1_core::consensus::Timeouts;
+use civ1_core::crypto::{Address, Keypair, PublicKey};
+use civ1_core::genesis::Genesis;
 
 use crate::handshake::PeerPolicy;
 
@@ -92,15 +92,15 @@ impl NodeConfig {
 
 /// Argon2id + XChaCha20-Poly1305 protection of key seeds, shared with the browser wallet so
 /// key files move between them.
-pub use tessarq_wallet::keyfile::{decrypt_secret, encrypt_secret, EncryptedSeed};
+pub use civ1_wallet::keyfile::{decrypt_secret, encrypt_secret, EncryptedSeed};
 
 /// Password source for encrypted key files outside the node (CLI): a file named by
-/// `TESSARQ_KEY_PASSWORD_FILE`, else `TESSARQ_KEY_PASSWORD`.
+/// `CIV1_KEY_PASSWORD_FILE`, else `CIV1_KEY_PASSWORD`.
 pub fn password_from_env() -> Result<Option<String>, String> {
-    if let Ok(p) = std::env::var("TESSARQ_KEY_PASSWORD_FILE") {
+    if let Ok(p) = std::env::var("CIV1_KEY_PASSWORD_FILE") {
         return read_password_file(Path::new(&p)).map(Some);
     }
-    Ok(std::env::var("TESSARQ_KEY_PASSWORD").ok())
+    Ok(std::env::var("CIV1_KEY_PASSWORD").ok())
 }
 
 pub fn read_password_file(path: &Path) -> Result<String, String> {
@@ -155,7 +155,7 @@ impl KeyFile {
         let seed: [u8; 32] = match (&self.seed, &self.encrypted_seed) {
             (Some(hexseed), None) => hex::decode(hexseed).ok().and_then(|b| b.try_into().ok()).ok_or("key seed must be 32 hex bytes")?,
             (None, Some(e)) => {
-                let password = password.ok_or("key file is encrypted: set key_password_file (node) or TESSARQ_KEY_PASSWORD_FILE (CLI)")?;
+                let password = password.ok_or("key file is encrypted: set key_password_file (node) or CIV1_KEY_PASSWORD_FILE (CLI)")?;
                 decrypt_secret(e, &self.public_key.0, password)?
             }
             _ => return Err("key file must contain exactly one of `seed` or `encrypted_seed`".into()),
@@ -224,10 +224,10 @@ mod tests {
     #[test]
     fn browser_wallet_key_files_load_in_the_cli_and_back() {
         let k = Keypair::from_seed([8; 32]);
-        let wallet = serde_json::to_string(&tessarq_wallet::keyfile::KeyFile::encrypted(&k, "correct horse battery").unwrap()).unwrap();
+        let wallet = serde_json::to_string(&civ1_wallet::keyfile::KeyFile::encrypted(&k, "correct horse battery").unwrap()).unwrap();
         let cli: KeyFile = serde_json::from_str(&wallet).unwrap();
         assert_eq!(cli.unlock(Some("correct horse battery")).unwrap().public(), k.public());
-        let back: tessarq_wallet::keyfile::KeyFile =
+        let back: civ1_wallet::keyfile::KeyFile =
             serde_json::from_str(&serde_json::to_string(&KeyFile::encrypted(&k, "correct horse battery").unwrap()).unwrap()).unwrap();
         assert_eq!(back.unlock(Some("correct horse battery")).unwrap().public(), k.public());
     }

@@ -7,27 +7,27 @@ license.workspace = true
 rust-version.workspace = true
 
 [lib]
-name = "tessarq_node"
+name = "civ1_node"
 
 [[bin]]
-name = "tessarq"
+name = "civ1"
 path = "src/main.rs"
 
 [[bin]]
-name = "tessarq-agent"
-path = "src/bin/tessarq-agent.rs"
+name = "civ1-agent"
+path = "src/bin/civ1-agent.rs"
 
 [[bin]]
-name = "tessarq-faucet"
-path = "src/bin/tessarq-faucet.rs"
+name = "civ1-faucet"
+path = "src/bin/civ1-faucet.rs"
 
 [[bin]]
-name = "tessarq-bridge"
-path = "src/bin/tessarq-bridge.rs"
+name = "civ1-bridge"
+path = "src/bin/civ1-bridge.rs"
 
 [dependencies]
-tessarq-core = { package = "civ1-core", path = "../civ1-core" }
-tessarq-wallet = { package = "civ1-wallet", path = "../civ1-wallet" }
+civ1-core = { package = "civ1-core", path = "../civ1-core" }
+civ1-wallet = { package = "civ1-wallet", path = "../civ1-wallet" }
 borsh.workspace = true
 serde.workspace = true
 serde_json.workspace = true

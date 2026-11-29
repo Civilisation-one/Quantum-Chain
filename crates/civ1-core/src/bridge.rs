@@ -1,6 +1,6 @@
 //! Bridged assets and the committee bridge (protocol version 3; docs/design/native-exchange.md).
 //!
-//! Assets other than TSRQ exist on Tessarq only as bridged representations of tokens locked in a
+//! Assets other than TSRQ exist on Civ1 only as bridged representations of tokens locked in a
 //! vault contract on Ethereum. A committee named by a validator quorum confirms each vault deposit
 //! with its own on-chain transaction; the asset is minted once `threshold` members confirm the same
 //! deposit. Burning an asset records a withdrawal that the committee releases from the vault.
@@ -62,33 +62,33 @@ pub type AssetId = Hash32;
 
 /// An asset is identified by where it comes from: the Ethereum chain and token contract.
 pub fn asset_id(origin_chain_id: u64, origin_token: &EthAddress) -> AssetId {
-    hash_borsh(b"tessarq/asset/v1", &(origin_chain_id, origin_token))
+    hash_borsh(b"civ1/asset/v1", &(origin_chain_id, origin_token))
 }
 
 /// State key of `owner`'s balance of `asset`.
 pub fn balance_key(owner: &Address, asset: &AssetId) -> Hash32 {
-    hash_parts(b"tessarq/asset-balance/v1", &[&owner.0, &asset.0])
+    hash_parts(b"civ1/asset-balance/v1", &[&owner.0, &asset.0])
 }
 
 /// State key of a minted deposit. The vault address is part of it, so a redeployed vault (whose
 /// deposit ids restart at 0) can never collide with the old one.
 pub fn deposit_key(vault: &EthAddress, asset: &AssetId, deposit_id: u64) -> Hash32 {
-    hash_borsh(b"tessarq/bridge-deposit/v1", &(vault, asset, deposit_id))
+    hash_borsh(b"civ1/bridge-deposit/v1", &(vault, asset, deposit_id))
 }
 
 /// State key of one committee-confirmed claim about a deposit (members confirming different
 /// recipients or amounts for the same deposit end up under different keys, and never mint).
 pub fn claim_key(vault: &EthAddress, asset: &AssetId, deposit_id: u64, to: &Address, amount: u64) -> Hash32 {
-    hash_borsh(b"tessarq/bridge-claim/v1", &(vault, asset, deposit_id, to, amount))
+    hash_borsh(b"civ1/bridge-claim/v1", &(vault, asset, deposit_id, to, amount))
 }
 
 pub fn withdrawal_key(asset: &AssetId, id: u64) -> Hash32 {
-    hash_borsh(b"tessarq/bridge-withdrawal/v1", &(asset, id))
+    hash_borsh(b"civ1/bridge-withdrawal/v1", &(asset, id))
 }
 
 /// Key of the single committee entry in the state tree.
 pub fn committee_key() -> Hash32 {
-    hash_parts(b"tessarq/bridge-committee/v1", &[])
+    hash_parts(b"civ1/bridge-committee/v1", &[])
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
@@ -98,14 +98,14 @@ pub struct AssetInfo {
     pub decimals: u8,
     pub origin_chain_id: u64,
     pub origin_token: EthAddress,
-    /// Units in existence on Tessarq: minted minus burned. Always equals the sum of all balances
+    /// Units in existence on Civ1: minted minus burned. Always equals the sum of all balances
     /// (and, from version 4, pool reserves).
     pub supply: u64,
     /// Minting stops at this supply.
     pub supply_cap: u64,
     /// Most that can be minted, and separately most that can be withdrawn, per UTC day.
     pub daily_limit: u64,
-    /// Paused assets can't be minted or withdrawn; transfers between Tessarq accounts continue.
+    /// Paused assets can't be minted or withdrawn; transfers between Civ1 accounts continue.
     pub paused: bool,
     pub window_start_ms: u64,
     pub minted_in_window: u64,
@@ -135,7 +135,7 @@ pub struct AssetBalance {
 /// The bridge committee and the Ethereum side it serves, set by a validator quorum.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct BridgeCommittee {
-    /// Members' Tessarq keys, which confirm deposits and may pause.
+    /// Members' Civ1 keys, which confirm deposits and may pause.
     pub members: Vec<PublicKey>,
     /// The same members' Ethereum signer addresses, in the same order, which the vault contract
     /// accepts for releasing withdrawals (recorded here so both chains name the same people).
@@ -233,7 +233,7 @@ pub struct BridgeProposal {
 
 impl BridgeProposal {
     pub fn id(&self) -> Hash32 {
-        hash_borsh(b"tessarq/bridge-proposal/v1", self)
+        hash_borsh(b"civ1/bridge-proposal/v1", self)
     }
 }
 
@@ -263,7 +263,7 @@ pub struct DepositRecord {
     pub height: u64,
 }
 
-/// A burn on Tessarq, waiting for the committee to release it from the vault.
+/// A burn on Civ1, waiting for the committee to release it from the vault.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct Withdrawal {
     pub asset: AssetId,

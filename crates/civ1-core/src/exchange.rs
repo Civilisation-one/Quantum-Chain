@@ -29,7 +29,7 @@ pub fn vault() -> Address {
 }
 
 pub fn position_key(owner: &Address, asset: &AssetId) -> Hash32 {
-    hash_parts(b"tessarq/lp-position/v1", &[&owner.0, &asset.0])
+    hash_parts(b"civ1/lp-position/v1", &[&owner.0, &asset.0])
 }
 
 /// A TSRQ/asset pool, keyed by the asset.

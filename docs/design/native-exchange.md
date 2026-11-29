@@ -1,6 +1,6 @@
-# Native exchange on Tessarq: design
+# Native exchange on Civ1: design
 
-**Status:** built. Owner decision (2026-09-27): TSRQ gets its market **on Tessarq itself**, as an
+**Status:** built. Owner decision (2026-09-27): TSRQ gets its market **on Civ1 itself**, as an
 exchange built into the protocol, not a pool on another chain (see
 [mainnet-readiness.md](../launch/mainnet-readiness.md), C1–C2). The multi-asset ledger and bridge
 are protocol version 3, the pools protocol version 4, and the FRX router, factory and oracles
@@ -10,19 +10,19 @@ a live testnet pool are still to do (build order below). The proposed 0.05% burn
 
 ## What it takes
 
-A market needs a second asset to trade TSRQ against. Tessarq has only TSRQ, so the exchange has
+A market needs a second asset to trade TSRQ against. Civ1 has only TSRQ, so the exchange has
 four parts, each a protocol change shipped through the upgrade mechanism:
 
 **Where the USDC lives (decided 2026-09-28): Base.** USDC exists only on chains its issuer, Circle,
-supports, so real USDC can't be created on Tessarq; it's held by our own vault contract on Base
+supports, so real USDC can't be created on Civ1; it's held by our own vault contract on Base
 (an Ethereum rollup where Circle issues native USDC, and fees are cents rather than dollars), and
-Tessarq holds a 1:1 bridged representation. Base is EVM, so everything below that says "Ethereum"
+Civ1 holds a 1:1 bridged representation. Base is EVM, so everything below that says "Ethereum"
 applies to it unchanged: the committee's `eth_chain_id` is 8453 (Base Sepolia: 84532).
 
 ```
- Base                                   Tessarq
+ Base                                   Civ1
  ┌──────────────┐   deposits    ┌───────────────────────────┐
- │ TessarqVault │ ────────────▶ │ 1. Multi-asset ledger     │
+ │ Civ1Vault │ ────────────▶ │ 1. Multi-asset ledger     │
  │ (locks USDC) │ ◀──────────── │ 2. Bridge mint / burn     │
  └──────────────┘  withdrawals  │ 3. AMM pools (TSRQ/USDC)  │
         ▲                       │ 4. Protocol-owned liquidity│
@@ -34,25 +34,25 @@ applies to it unchanged: the committee's `eth_chain_id` is 8453 (Base Sepolia: 8
 
 ## 1. Multi-asset ledger (protocol version 3)
 
-- An **asset registry** in state: `AssetId = SHA3("tessarq/asset/v1", origin chain, origin
+- An **asset registry** in state: `AssetId = SHA3("civ1/asset/v1", origin chain, origin
   contract)`, with symbol, decimals, the bridge that may mint it, and a **supply cap**.
 - Balances of non-native assets live in their own sparse-Merkle leaves `(address, asset) →
   amount`, so they're provable to light clients like TSRQ balances. TSRQ stays the native balance.
 - `TransferAsset { asset, to, amount }`. Fees are always paid in TSRQ, which keeps TSRQ the gas
   token and preserves the fee split and burn.
-- Invariant, checked every block: the Tessarq supply of each bridged asset equals what the vault
+- Invariant, checked every block: the Civ1 supply of each bridged asset equals what the vault
   holds for it (minted − burned), and never exceeds its cap.
 
 ## 2. Bridge (protocol version 3, plus our vault contract on Base)
 
-**Built (2026-09-28):** the Tessarq side, as protocol version 3 (`crate::bridge`,
+**Built (2026-09-28):** the Civ1 side, as protocol version 3 (`crate::bridge`,
 `state/assets.rs`), with tests in `tests/bridge.rs` and a multi-process test in `e2e_testnet`; and
-the vault, `contracts/src/TessarqVault.sol` (no owner, no admin key, no upgrade path; tests and
-invariants in `contracts/test/TessarqVault.t.sol`; deploy with `script/DeployVault.s.sol`).
+the vault, `contracts/src/Civ1Vault.sol` (no owner, no admin key, no upgrade path; tests and
+invariants in `contracts/test/Civ1Vault.t.sol`; deploy with `script/DeployVault.s.sol`).
 
-**Deposits (Base → Tessarq).**
-1. A user calls `TessarqVault.deposit(amount, tessarqRecipient)` on Base, which locks the USDC
-   (refusing anything above the vault cap) and emits `Deposit(id, from, tessarqRecipient, amount)`
+**Deposits (Base → Civ1).**
+1. A user calls `Civ1Vault.deposit(amount, civ1Recipient)` on Base, which locks the USDC
+   (refusing anything above the vault cap) and emits `Deposit(id, from, civ1Recipient, amount)`
    with a sequential id.
 2. Committee members each watch Base and wait for **finality** (the L1 batch containing it is
    final on Ethereum), not just a sequencer confirmation.
@@ -64,23 +64,23 @@ invariants in `contracts/test/TessarqVault.t.sol`; deploy with `script/DeployVau
    confirmations need no off-chain signature gathering between members, and every confirmation is
    on the public record.)*
 
-**Relayer (built 2026-09-28):** `tessarq-bridge` (`crates/civ1-node/src/bin/tessarq-bridge.rs`,
+**Relayer (built 2026-09-28):** `civ1-bridge` (`crates/civ1-node/src/bin/civ1-bridge.rs`,
 Ethereum client in `src/eth.rs`, deploy kit in `deploy/bridge/`). Each member runs one with both
 keys. It confirms deposits once their Base block is finalized, approves withdrawals exactly as
-Tessarq recorded them (simulating each approval first), and watches both chains. A vault release
-with no matching Tessarq withdrawal, a minted deposit that differs from the vault's event, or a
-vault holding less than the Tessarq supply (seen twice) makes it pause the vault and the asset
+Civ1 recorded them (simulating each approval first), and watches both chains. A vault release
+with no matching Civ1 withdrawal, a minted deposit that differs from the vault's event, or a
+vault holding less than the Civ1 supply (seen twice) makes it pause the vault and the asset
 and stop. It is tested end to end against anvil running the real vault
 (`e2e_testnet::bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release`).
 
-**Withdrawals (Tessarq → Base).**
-1. `Withdraw { asset, amount, eth_recipient }` burns the asset on Tessarq and records a
+**Withdrawals (Civ1 → Base).**
+1. `Withdraw { asset, amount, eth_recipient }` burns the asset on Civ1 and records a
    withdrawal with a sequential id (`GET /withdrawals/{asset}`).
 2. Each signer calls `approveWithdrawal(id, recipient, amount)` on the vault with its **ECDSA
    key**; the USDC is released once `threshold` signers have approved exactly the same details,
    within the daily limit, and the id is marked used. Same pattern, no signature gathering.
 
-**The vault's own rules** mirror Tessarq's: the signer set, threshold and limits change only with
+**The vault's own rules** mirror Civ1's: the signer set, threshold and limits change only with
 `threshold` signer approvals of the exact change (approvals under a replaced signer set stop
 counting); any single signer can pause, and resuming takes `threshold`. It refuses fee-on-transfer
 tokens. **Known limit:** Circle can blacklist an address; a withdrawal to a blacklisted recipient
@@ -90,11 +90,11 @@ change where a burned withdrawal goes).
 **Limits (in code, not policy):** a per-asset supply cap, separate per-UTC-day mint and
 withdrawal limits, and a pause that **any single member** can trigger (a false alarm costs only
 delay, while a real one must be stopped fast) and only a **validator quorum** can lift. A pause
-stops minting and withdrawing; transfers between Tessarq accounts continue, so nobody's balance
+stops minting and withdrawing; transfers between Civ1 accounts continue, so nobody's balance
 is frozen.
 
 **The committee, listings and limits are decided by validators** (`VoteBridge`, >2/3 of power):
-n members (1–16) with separate ML-DSA (Tessarq) and ECDSA (Ethereum) keys, on separate machines
+n members (1–16) with separate ML-DSA (Civ1) and ECDSA (Ethereum) keys, on separate machines
 run by separate people, and a threshold that must be a strict majority. Proposed: **3-of-5**. When
 the committee is replaced, confirmations from removed members stop counting.
 
@@ -200,12 +200,12 @@ deposits against the TSRQ it releases. That is the launch valuation, and it's an
 
 ## 5. Wallet
 
-Ordinary Ethereum wallets can't sign ML-DSA transactions, so users need a Tessarq wallet:
+Ordinary Ethereum wallets can't sign ML-DSA transactions, so users need a Civ1 wallet:
 
 - **Web wallet** served by the RPC nodes: ML-DSA-65 in WebAssembly (compiled from the same
   `civ1-core` crypto code), keys encrypted in the browser with a passphrase (Argon2id +
   XChaCha20-Poly1305, as for validator keys), and export and import of CLI key files.
-- Screens: balances, send, deposit (shows the vault address and the user's Tessarq address to put
+- Screens: balances, send, deposit (shows the vault address and the user's Civ1 address to put
   in the deposit), withdraw, swap, add or remove liquidity.
 - Later: a browser extension, so keys don't depend on a web page.
 
@@ -214,9 +214,9 @@ Ordinary Ethereum wallets can't sign ML-DSA transactions, so users need a Tessar
 | Step | Protocol | What | Estimate | Status |
 |---|---|---|---|---|
 | 1 | v3 | Multi-asset ledger, asset registry, `TransferAsset` | 3–4 days | ✅ built |
-| 2 | v3 | Bridge mint and burn on Tessarq, committee, caps, pause | 4–5 days | ✅ built |
-| 3 | — | `TessarqVault.sol` (Foundry, with fuzz and invariant tests) | 3–4 days | ✅ built |
-| 4 | — | `tessarq-bridge` relayer daemon for committee members | 4–5 days | ✅ built |
+| 2 | v3 | Bridge mint and burn on Civ1, committee, caps, pause | 4–5 days | ✅ built |
+| 3 | — | `Civ1Vault.sol` (Foundry, with fuzz and invariant tests) | 3–4 days | ✅ built |
+| 4 | — | `civ1-bridge` relayer daemon for committee members | 4–5 days | ✅ built |
 | 5 | v4 | AMM pools, swaps, LP shares (one clearing price per block) | 5–6 days | ✅ built |
 | 6 | v4 | Protocol-owned liquidity (`SeedPool`) | 2 days | ✅ built |
 | 7 | — | Web wallet and DEX (WASM ML-DSA, `crates/civ1-wallet`, `web/dex`) | 8–10 days | ✅ built |

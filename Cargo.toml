@@ -29,7 +29,7 @@ k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"]
 [profile.dev.package."*"]
 opt-level = 3
 
-# The ML-DSA code is generic and gets instantiated (and compiled) inside tessarq-core, so the
+# The ML-DSA code is generic and gets instantiated (and compiled) inside civ1-core, so the
 # dependency setting above doesn't reach it. Optimise the core too; overflow checks stay on.
 [profile.dev.package.civ1-core]
 opt-level = 2

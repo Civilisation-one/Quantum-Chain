@@ -1,5 +1,5 @@
-//! Tessarq node library: networking, consensus driving, persistence, RPC and key handling,
-//! shared by the `tessarq` node and CLI and the `tessarq-agent` device agent.
+//! Civ1 node library: networking, consensus driving, persistence, RPC and key handling,
+//! shared by the `civ1` node and CLI and the `civ1-agent` device agent.
 
 pub mod client;
 pub mod compact;

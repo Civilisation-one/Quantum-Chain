@@ -14,14 +14,14 @@ pub const PUBLIC_KEY_LEN: usize = 1952;
 pub const SIGNATURE_LEN: usize = 3309;
 
 pub mod ctx {
-    pub const TX: &[u8] = b"tessarq/tx/v1";
-    pub const VOTE: &[u8] = b"tessarq/vote/v1";
-    pub const PROPOSAL: &[u8] = b"tessarq/proposal/v1";
+    pub const TX: &[u8] = b"civ1/tx/v1";
+    pub const VOTE: &[u8] = b"civ1/vote/v1";
+    pub const PROPOSAL: &[u8] = b"civ1/proposal/v1";
     /// v2: the node also signs its class and whether it is simulated.
-    pub const ENROLL: &[u8] = b"tessarq/depin/enroll/v2";
-    pub const EVENT: &[u8] = b"tessarq/depin/event/v1";
-    pub const HEARTBEAT: &[u8] = b"tessarq/depin/heartbeat/v1";
-    pub const P2P_HANDSHAKE: &[u8] = b"tessarq/p2p/handshake/v1";
+    pub const ENROLL: &[u8] = b"civ1/depin/enroll/v2";
+    pub const EVENT: &[u8] = b"civ1/depin/event/v1";
+    pub const HEARTBEAT: &[u8] = b"civ1/depin/heartbeat/v1";
+    pub const P2P_HANDSHAKE: &[u8] = b"civ1/p2p/handshake/v1";
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, BorshSerialize, BorshDeserialize)]
@@ -128,7 +128,7 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
 }
 
 pub fn address_of(pk: &PublicKey) -> Address {
-    hash(b"tessarq/address/v1", &pk.0)
+    hash(b"civ1/address/v1", &pk.0)
 }
 
 /// An ML-DSA-65 key pair. Only the 32-byte seed is secret material worth storing.

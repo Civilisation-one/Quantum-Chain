@@ -1,15 +1,15 @@
-# systemd unit for the Tessarq DePIN node agent. Installed by deploy/agent/install-agent.sh as
-# /etc/systemd/system/tessarq-agent.service.
+# systemd unit for the Civ1 DePIN node agent. Installed by deploy/agent/install-agent.sh as
+# /etc/systemd/system/civ1-agent.service.
 [Unit]
-Description=Tessarq DePIN node agent
+Description=Civ1 DePIN node agent
 Documentation=https://github.com/Civilisation-one/Quantum-Chain/tree/main/deploy/agent
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=tessarq-agent
-Group=tessarq-agent
-ExecStart=/opt/tessarq/bin/tessarq-agent --config /etc/tessarq-agent/agent.json
+User=civ1-agent
+Group=civ1-agent
+ExecStart=/opt/civ1/bin/civ1-agent --config /etc/civ1-agent/agent.json
 Environment=RUST_LOG=info
 Restart=on-failure
 RestartSec=10

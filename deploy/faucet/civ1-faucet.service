@@ -1,20 +1,20 @@
-# systemd unit for the Tessarq testnet faucet. Installed by deploy/faucet/install-faucet.sh as
-# /etc/systemd/system/tessarq-faucet.service.
+# systemd unit for the Civ1 testnet faucet. Installed by deploy/faucet/install-faucet.sh as
+# /etc/systemd/system/civ1-faucet.service.
 [Unit]
-Description=Tessarq testnet faucet
+Description=Civ1 testnet faucet
 Documentation=https://github.com/Civilisation-one/Quantum-Chain/tree/main/deploy/faucet
-After=network-online.target tessarq.service
+After=network-online.target civ1.service
 Wants=network-online.target
 
 [Service]
-User=tessarq-faucet
-Group=tessarq-faucet
-ExecStart=/opt/tessarq/bin/tessarq-faucet --config /etc/tessarq-faucet/faucet.json
+User=civ1-faucet
+Group=civ1-faucet
+ExecStart=/opt/civ1/bin/civ1-faucet --config /etc/civ1-faucet/faucet.json
 Environment=RUST_LOG=info
 Restart=on-failure
 RestartSec=10
-# The claim record (/var/lib/tessarq-faucet), created and owned by the service user.
-StateDirectory=tessarq-faucet
+# The claim record (/var/lib/civ1-faucet), created and owned by the service user.
+StateDirectory=civ1-faucet
 StateDirectoryMode=0700
 
 # Hardening: the faucet reads its config and key, writes its claim record, and talks HTTP.

@@ -1,20 +1,20 @@
-# systemd unit for the Tessarq bridge relayer (one committee member). Installed by
-# deploy/bridge/install-bridge.sh as /etc/systemd/system/tessarq-bridge.service.
+# systemd unit for the Civ1 bridge relayer (one committee member). Installed by
+# deploy/bridge/install-bridge.sh as /etc/systemd/system/civ1-bridge.service.
 [Unit]
-Description=Tessarq bridge relayer (one committee member)
+Description=Civ1 bridge relayer (one committee member)
 Documentation=https://github.com/Civilisation-one/Quantum-Chain/tree/main/deploy/bridge
-After=network-online.target tessarq.service
+After=network-online.target civ1.service
 Wants=network-online.target
 
 [Service]
-User=tessarq-bridge
-Group=tessarq-bridge
-ExecStart=/opt/tessarq/bin/tessarq-bridge run --config /etc/tessarq-bridge/bridge.json
+User=civ1-bridge
+Group=civ1-bridge
+ExecStart=/opt/civ1/bin/civ1-bridge run --config /etc/civ1-bridge/bridge.json
 Environment=RUST_LOG=info
 Restart=on-failure
 RestartSec=10
-# Scan progress and pending deposits (/var/lib/tessarq-bridge), created and owned by the service user.
-StateDirectory=tessarq-bridge
+# Scan progress and pending deposits (/var/lib/civ1-bridge), created and owned by the service user.
+StateDirectory=civ1-bridge
 StateDirectoryMode=0700
 
 # Hardening: the relayer reads its config and keys, writes its progress file, and talks HTTP(S).

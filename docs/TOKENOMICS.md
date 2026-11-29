@@ -69,7 +69,7 @@ DePIN contribution rewards and validator emissions are paid **out of a genesis-a
 
 ## DePIN burn-and-release (decided)
 
-This is Tessarq's DePIN-native burn. It is separate from the fee split above, which applies to ordinary transaction fees.
+This is Civ1's DePIN-native burn. It is separate from the fee split above, which applies to ordinary transaction fees.
 
 1. Customers pay for DePIN services (storage, compute, sensor data, quantum jobs) in TSRQ. **That payment is burned.**
 2. Each burn **releases** an equal value of rewards from the genesis pool to the operators whose **verified work** served the request, pro rata by verified units. Unverified or quarantined work releases nothing.
@@ -103,7 +103,7 @@ Supply falls only through real infrastructure usage, and rewards go only to prov
 | Item | Status |
 |---|---|
 | 1B fixed supply, 9 decimals, 850M floor | **Implemented** (`economics.rs`). Genesis must allocate exactly 1B TSRQ or the chain refuses to start. |
-| Genesis allocation and vesting | **Implemented.** The table above, with developer (4 y, 1 y cliff) and platform (25% + 3 y linear) vesting enforced on spending. Pools and reserves sit at keyless protocol addresses `SHA3("tessarq/protocol-account/v1", name)`: no private key exists, so only protocol rules move them. The treasury, liquidity and bootstrap buckets stay locked until governance adds a spending path. |
+| Genesis allocation and vesting | **Implemented.** The table above, with developer (4 y, 1 y cliff) and platform (25% + 3 y linear) vesting enforced on spending. Pools and reserves sit at keyless protocol addresses `SHA3("civ1/protocol-account/v1", name)`: no private key exists, so only protocol rules move them. The treasury, liquidity and bootstrap buckets stay locked until governance adds a spending path. |
 | Size-based minimum fee | **Implemented** as protocol version 2 (activate with `signal-upgrade`). |
 | Fee distribution with quadratic burn | **Implemented**, split at the end of each block, reproducing the table above exactly (tested). Validator share to the signers of the parent block's certificate; 3% of it to the insurance fund. |
 | DePIN rewards from the pool | **Implemented** (acceptance rewards; never minted). |

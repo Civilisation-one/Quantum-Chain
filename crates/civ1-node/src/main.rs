@@ -1,25 +1,25 @@
-//! `tessarq`: Tessarq node and CLI.
+//! `civ1`: Civ1 node and CLI.
 
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use serde_json::Value;
-use tessarq_core::amm::SwapDirection;
-use tessarq_core::bridge::{BridgeProposal, EthAddress};
-use tessarq_core::chain::{NodeProof, ReceiptProof};
-use tessarq_core::crypto::{address_of, ctx, Address, Hash32, Keypair, PublicKey, Signature};
-use tessarq_core::economics::{self, Economics, UNIT};
-use tessarq_core::frx::{FrxProposal, Token};
-use tessarq_core::genesis::{Genesis, GenesisValidator};
-use tessarq_core::recogniser::FieldObservation;
-use tessarq_core::state::{Account, ChainParams, NodeView};
-use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
-use tessarq_core::types::{
+use civ1_core::amm::SwapDirection;
+use civ1_core::bridge::{BridgeProposal, EthAddress};
+use civ1_core::chain::{NodeProof, ReceiptProof};
+use civ1_core::crypto::{address_of, ctx, Address, Hash32, Keypair, PublicKey, Signature};
+use civ1_core::economics::{self, Economics, UNIT};
+use civ1_core::frx::{FrxProposal, Token};
+use civ1_core::genesis::{Genesis, GenesisValidator};
+use civ1_core::recogniser::FieldObservation;
+use civ1_core::state::{Account, ChainParams, NodeView};
+use civ1_core::thinline::{EvidenceLabel, ExperimentRecord};
+use civ1_core::types::{
     evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, Transaction, TxPayload, UpgradePlan, Verdict,
 };
 
-use tessarq_node::config::{self, load_genesis, KeyFile, NodeConfig, TimeoutConfig};
-use tessarq_node::node;
+use civ1_node::config::{self, load_genesis, KeyFile, NodeConfig, TimeoutConfig};
+use civ1_node::node;
 
 /// A device's signed enrollment, carried to the operator (`enroll-request` → `enroll-submit`).
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -31,11 +31,11 @@ struct EnrollRequest {
 
 /// The software version and the highest protocol version this build implements.
 fn version() -> &'static str {
-    Box::leak(format!("{} (protocol {})", env!("CARGO_PKG_VERSION"), tessarq_core::chain::PROTOCOL_VERSION).into_boxed_str())
+    Box::leak(format!("{} (protocol {})", env!("CARGO_PKG_VERSION"), civ1_core::chain::PROTOCOL_VERSION).into_boxed_str())
 }
 
 #[derive(Parser)]
-#[command(name = "tessarq", version = version(), about = "Tessarq: post-quantum BFT chain with native DePIN verification")]
+#[command(name = "civ1", version = version(), about = "Civ1: post-quantum BFT chain with native DePIN verification")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -60,7 +60,7 @@ enum Cmd {
     Keygen {
         #[arg(long)]
         out: PathBuf,
-        /// Encrypt the key file (password from TESSARQ_KEY_PASSWORD_FILE or TESSARQ_KEY_PASSWORD).
+        /// Encrypt the key file (password from CIV1_KEY_PASSWORD_FILE or CIV1_KEY_PASSWORD).
         #[arg(long)]
         encrypt: bool,
     },
@@ -102,7 +102,7 @@ enum Cmd {
         validators: usize,
         #[arg(long)]
         dir: PathBuf,
-        #[arg(long, default_value = "tessarq-local")]
+        #[arg(long, default_value = "civ1-local")]
         chain_id: String,
         #[arg(long, default_value_t = 26650)]
         base_p2p: u16,
@@ -145,7 +145,7 @@ enum Cmd {
     AssetTransfer {
         #[command(flatten)]
         tx: TxArgs,
-        /// Asset id (`tessarq get assets`).
+        /// Asset id (`civ1 get assets`).
         #[arg(long)]
         asset: String,
         #[arg(long)]
@@ -440,7 +440,7 @@ async fn send(args: &TxArgs, payload: TxPayload) -> Result<Value, String> {
     let tx = match args.fee {
         Some(_) => unsigned.sign(&key),
         None => {
-            let version = tessarq_node::client::fee_protocol_version(&get_json(&args.rpc, "status").await?);
+            let version = civ1_node::client::fee_protocol_version(&get_json(&args.rpc, "status").await?);
             unsigned.sign_with_min_fee(&key, genesis.params.min_fee, version)
         }
     };
@@ -474,7 +474,7 @@ fn load_recipients(path: &std::path::Path) -> Result<Recipients, String> {
 fn build_genesis(
     chain_id: String,
     genesis_time_ms: u64,
-    validators: &[(String, tessarq_core::crypto::PublicKey)],
+    validators: &[(String, civ1_core::crypto::PublicKey)],
     recipients: Recipients,
     faucet: Option<Address>,
     min_upgrade_lead_blocks: u64,
@@ -484,7 +484,7 @@ fn build_genesis(
     }
     let mut accounts = economics::genesis_allocation(genesis_time_ms, recipients.platform, &recipients.developers);
     for (_, pk) in validators {
-        economics::carve(&mut accounts, economics::early_operators(), tessarq_core::crypto::address_of(pk), VALIDATOR_FEE_BALANCE)?;
+        economics::carve(&mut accounts, economics::early_operators(), civ1_core::crypto::address_of(pk), VALIDATOR_FEE_BALANCE)?;
     }
     let rest = accounts.iter().find(|a| a.address == economics::early_operators()).map_or(0, |a| a.balance);
     if let Some(f) = faucet {
@@ -499,7 +499,7 @@ fn build_genesis(
         accounts,
         params: ChainParams { min_upgrade_lead_blocks, economics, ..ChainParams::default() },
     };
-    tessarq_core::state::State::from_genesis(&genesis)?; // the same checks every node will run
+    civ1_core::state::State::from_genesis(&genesis)?; // the same checks every node will run
     Ok((genesis, if faucet.is_some() { rest } else { 0 }))
 }
 
@@ -538,7 +538,7 @@ fn testnet(
     KeyFile::save(&faucet, &dir.join("faucet.json"))?;
 
     // For a local network the faucet takes the rest of the early-operators bucket (unlocked).
-    let vals: Vec<(String, tessarq_core::crypto::PublicKey)> = keys.iter().enumerate().map(|(i, k)| (format!("node{i}"), k.public().clone())).collect();
+    let vals: Vec<(String, civ1_core::crypto::PublicKey)> = keys.iter().enumerate().map(|(i, k)| (format!("node{i}"), k.public().clone())).collect();
     let (genesis, rest) = build_genesis(chain_id, node::now_ms(), &vals, recipients, Some(faucet.address()), min_upgrade_lead_blocks)?;
     std::fs::write(dir.join("genesis.json"), serde_json::to_string_pretty(&genesis).unwrap()).map_err(|e| e.to_string())?;
     let p2p = |i: usize| format!("127.0.0.1:{}", base_p2p as usize + i);
@@ -574,7 +574,7 @@ async fn real_main() -> Result<(), String> {
         Cmd::Keygen { out, encrypt } => {
             let k = Keypair::generate();
             if encrypt {
-                let password = config::password_from_env()?.ok_or("--encrypt needs TESSARQ_KEY_PASSWORD_FILE or TESSARQ_KEY_PASSWORD")?;
+                let password = config::password_from_env()?.ok_or("--encrypt needs CIV1_KEY_PASSWORD_FILE or CIV1_KEY_PASSWORD")?;
                 KeyFile::encrypted(&k, &password)?.write(&out)?;
             } else {
                 KeyFile::save(&k, &out)?;
@@ -583,7 +583,7 @@ async fn real_main() -> Result<(), String> {
         }
         Cmd::KeyEncrypt { key, out } => {
             let k = KeyFile::read(&key)?.unlock(None).map_err(|e| format!("{}: {e} (expected a plaintext key file)", key.display()))?;
-            let password = config::password_from_env()?.ok_or("set TESSARQ_KEY_PASSWORD_FILE or TESSARQ_KEY_PASSWORD")?;
+            let password = config::password_from_env()?.ok_or("set CIV1_KEY_PASSWORD_FILE or CIV1_KEY_PASSWORD")?;
             KeyFile::encrypted(&k, &password)?.write(&out)?;
             KeyFile::read(&out)?.unlock(Some(&password))?; // round-trip check before the user deletes the original
             println!("encrypted key for {} written to {}; now securely delete {}", k.address(), out.display(), key.display());
@@ -600,7 +600,7 @@ async fn real_main() -> Result<(), String> {
                 let (name, file) = v.split_once('=').ok_or(format!("--validator `{v}`: expected NAME=FILE"))?;
                 #[derive(serde::Deserialize)]
                 struct Public {
-                    public_key: tessarq_core::crypto::PublicKey,
+                    public_key: civ1_core::crypto::PublicKey,
                 }
                 let p: Public =
                     serde_json::from_str(&std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?).map_err(|e| format!("{file}: {e}"))?;
@@ -746,7 +746,7 @@ async fn real_main() -> Result<(), String> {
                 return Err(format!("the request is for chain {:?}, but the RPC serves {:?}", p.chain_id, genesis.chain_id));
             }
             if address_of(&req.node_public_key) != p.node_id
-                || !tessarq_core::crypto::verify(&req.node_public_key, ctx::ENROLL, &borsh::to_vec(p).unwrap(), &req.node_signature)
+                || !civ1_core::crypto::verify(&req.node_public_key, ctx::ENROLL, &borsh::to_vec(p).unwrap(), &req.node_signature)
             {
                 return Err("the request's node signature is invalid".into());
             }
@@ -869,7 +869,7 @@ fn main() {
     // Windows gives unoptimised builds (boxing the future was no longer enough), so the runtime
     // runs on a thread with a larger one.
     let worker = std::thread::Builder::new()
-        .name("tessarq-main".into())
+        .name("civ1-main".into())
         .stack_size(16 * 1024 * 1024)
         .spawn(|| tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?.block_on(Box::pin(real_main())))
         .expect("spawn the main thread");

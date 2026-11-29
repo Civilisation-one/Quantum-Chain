@@ -111,7 +111,7 @@ pub struct ContributionEvent {
 
 impl ContributionEvent {
     pub fn id(&self, chain_id: &str) -> Hash32 {
-        hash_borsh(b"tessarq/depin/event-id/v1", &(chain_id, self))
+        hash_borsh(b"civ1/depin/event-id/v1", &(chain_id, self))
     }
 
     fn sign_bytes(&self, chain_id: &str) -> Vec<u8> {
@@ -128,7 +128,7 @@ impl ContributionEvent {
 }
 
 pub fn evidence_hash(evidence: &[u8]) -> Hash32 {
-    crypto::hash(b"tessarq/depin/evidence/v1", evidence)
+    crypto::hash(b"civ1/depin/evidence/v1", evidence)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
@@ -191,7 +191,7 @@ pub enum TxPayload {
     SignalUpgrade {
         plan: Option<UpgradePlan>,
     },
-    /// Protocol v3. Move a bridged asset between Tessarq accounts.
+    /// Protocol v3. Move a bridged asset between Civ1 accounts.
     TransferAsset {
         asset: AssetId,
         to: Address,
@@ -308,7 +308,7 @@ pub struct SignedTx {
 
 impl SignedTx {
     pub fn hash(&self) -> Hash32 {
-        hash_borsh(b"tessarq/tx-hash/v1", self)
+        hash_borsh(b"civ1/tx-hash/v1", self)
     }
 
     pub fn verify_signature(&self) -> bool {
@@ -335,7 +335,7 @@ pub struct BlockHeader {
 
 impl BlockHeader {
     pub fn hash(&self) -> Hash32 {
-        hash_borsh(b"tessarq/block/v1", self)
+        hash_borsh(b"civ1/block/v1", self)
     }
 }
 
@@ -359,7 +359,7 @@ pub fn tx_root(txs: &[SignedTx]) -> Hash32 {
 
 pub fn commit_hash(c: &Option<CommitCertificate>) -> Hash32 {
     match c {
-        Some(c) => hash_borsh(b"tessarq/commit/v1", c),
+        Some(c) => hash_borsh(b"civ1/commit/v1", c),
         None => Hash32::ZERO,
     }
 }

@@ -6,15 +6,15 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 /**
- * @title TessarqVault
- * @notice Holds real USDC (Circle's native USDC on Base) that backs bridged USDC on Tessarq.
+ * @title Civ1Vault
+ * @notice Holds real USDC (Circle's native USDC on Base) that backs bridged USDC on Civ1.
  *         docs/design/native-exchange.md §2.
  *
- * Deposits: a user locks USDC here naming a Tessarq address; the `Deposit` event carries a
- * sequential id. The Tessarq bridge committee confirms it on Tessarq, where it's minted once a
+ * Deposits: a user locks USDC here naming a Civ1 address; the `Deposit` event carries a
+ * sequential id. The Civ1 bridge committee confirms it on Civ1, where it's minted once a
  * threshold of members agree.
  *
- * Withdrawals: burning on Tessarq records a withdrawal with a sequential id. Each committee signer
+ * Withdrawals: burning on Civ1 records a withdrawal with a sequential id. Each committee signer
  * approves `(id, recipient, amount)` here with its own transaction; the USDC is released once
  * `threshold` signers have approved exactly the same details, and an id is released at most once.
  * Approvals of different details for the same id never combine.
@@ -26,7 +26,7 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
  * Limits bound what a compromised committee or a bug can cost: `vaultCap` on the USDC held, and
  * `dailyLimit` on USDC released per UTC day.
  */
-contract TessarqVault is ReentrancyGuard {
+contract Civ1Vault is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     uint256 public constant MAX_SIGNERS = 16;
@@ -46,7 +46,7 @@ contract TessarqVault is ReentrancyGuard {
     bool public paused;
 
     uint64 public nextDepositId;
-    /// @notice Withdrawal ids (from Tessarq) already released.
+    /// @notice Withdrawal ids (from Civ1) already released.
     mapping(uint64 => bool) public released;
 
     /// @dev approvals[actionHash][signer]; the hash includes the signer epoch.
@@ -55,7 +55,7 @@ contract TessarqVault is ReentrancyGuard {
     /// @notice Actions (by hash) already executed, so none runs twice.
     mapping(bytes32 => bool) public executed;
 
-    event Deposit(uint64 indexed id, address indexed from, bytes32 indexed tessarqRecipient, uint256 amount);
+    event Deposit(uint64 indexed id, address indexed from, bytes32 indexed civ1Recipient, uint256 amount);
     event WithdrawalApproved(
         uint64 indexed id, address indexed signer, address recipient, uint256 amount, uint256 approvals
     );
@@ -100,25 +100,25 @@ contract TessarqVault is ReentrancyGuard {
 
     // ------------------------------------------------------------------ deposits
 
-    /// @notice Lock `amount` USDC for `tessarqRecipient` (a 32-byte Tessarq address). Approve the
+    /// @notice Lock `amount` USDC for `civ1Recipient` (a 32-byte Civ1 address). Approve the
     ///         vault on the USDC contract first.
-    function deposit(uint256 amount, bytes32 tessarqRecipient) external nonReentrant whenNotPaused returns (uint64 id) {
+    function deposit(uint256 amount, bytes32 civ1Recipient) external nonReentrant whenNotPaused returns (uint64 id) {
         if (amount == 0) revert ZeroAmount();
-        if (tessarqRecipient == bytes32(0)) revert ZeroRecipient();
-        // Tessarq amounts are u64.
+        if (civ1Recipient == bytes32(0)) revert ZeroRecipient();
+        // Civ1 amounts are u64.
         if (amount > type(uint64).max) revert AmountTooLarge();
         uint256 before = usdc.balanceOf(address(this));
         if (before + amount > vaultCap) revert VaultCapExceeded();
         usdc.safeTransferFrom(msg.sender, address(this), amount);
         if (usdc.balanceOf(address(this)) != before + amount) revert FeeOnTransferToken();
         id = nextDepositId++;
-        emit Deposit(id, msg.sender, tessarqRecipient, amount);
+        emit Deposit(id, msg.sender, civ1Recipient, amount);
     }
 
     // ------------------------------------------------------------------ withdrawals
 
-    /// @notice Approve releasing Tessarq withdrawal `id`: `amount` USDC to `recipient`, exactly as
-    ///         recorded on Tessarq (`GET /withdrawals/{asset}`). Released at `threshold` approvals.
+    /// @notice Approve releasing Civ1 withdrawal `id`: `amount` USDC to `recipient`, exactly as
+    ///         recorded on Civ1 (`GET /withdrawals/{asset}`). Released at `threshold` approvals.
     function approveWithdrawal(uint64 id, address recipient, uint256 amount)
         external
         onlySigner
@@ -210,7 +210,7 @@ contract TessarqVault is ReentrancyGuard {
 
     function _setSigners(address[] memory newSigners, uint256 newThreshold) private {
         uint256 n = newSigners.length;
-        // A strict majority, as on Tessarq.
+        // A strict majority, as on Civ1.
         if (n == 0 || n > MAX_SIGNERS || newThreshold <= n / 2 || newThreshold > n) revert BadSignerSet();
         for (uint256 i = 0; i < signers.length; i++) {
             isSigner[signers[i]] = false;

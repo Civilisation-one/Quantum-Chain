@@ -1,4 +1,4 @@
-//! `tessarq-agent`: the DePIN node agent (Developer 8 task 8.05, launch track T6).
+//! `civ1-agent`: the DePIN node agent (Developer 8 task 8.05, launch track T6).
 //!
 //! Runs on the device and keeps its node's lease alive with node-signed heartbeats. Only the node
 //! key lives on the device: the node's own account pays the heartbeat fees (the operator funds it
@@ -15,11 +15,11 @@ use std::time::Duration;
 use clap::Parser;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tessarq_core::crypto::{Hash32, Keypair};
-use tessarq_core::state::{Account, NodeStatus, NodeView};
-use tessarq_core::types::{HeartbeatPayload, NodeHealth, Transaction, TxPayload};
-use tessarq_node::config::{password_from_env, read_password_file, KeyFile};
-use tessarq_node::node::now_ms;
+use civ1_core::crypto::{Hash32, Keypair};
+use civ1_core::state::{Account, NodeStatus, NodeView};
+use civ1_core::types::{HeartbeatPayload, NodeHealth, Transaction, TxPayload};
+use civ1_node::config::{password_from_env, read_password_file, KeyFile};
+use civ1_node::node::now_ms;
 use tracing::{error, info, warn};
 
 /// Exit status when the node is revoked.
@@ -30,7 +30,7 @@ const CONFIRM_TIMEOUT: Duration = Duration::from_secs(30);
 const RETRY_AFTER: Duration = Duration::from_secs(10);
 
 #[derive(Parser)]
-#[command(name = "tessarq-agent", version, about = "Tessarq DePIN node agent: keeps a node's lease alive with signed heartbeats")]
+#[command(name = "civ1-agent", version, about = "Civ1 DePIN node agent: keeps a node's lease alive with signed heartbeats")]
 struct Cli {
     #[arg(long)]
     config: PathBuf,
@@ -44,8 +44,8 @@ struct Cli {
 struct AgentConfig {
     /// The node key (never the operator key).
     node_key_file: PathBuf,
-    /// Password for an encrypted node key. Otherwise `TESSARQ_KEY_PASSWORD_FILE` or
-    /// `TESSARQ_KEY_PASSWORD` is used.
+    /// Password for an encrypted node key. Otherwise `CIV1_KEY_PASSWORD_FILE` or
+    /// `CIV1_KEY_PASSWORD` is used.
     #[serde(default)]
     key_password_file: Option<PathBuf>,
     /// RPC endpoints, tried in order until one answers.
@@ -170,7 +170,7 @@ impl Agent {
     async fn beat(&mut self) -> Result<u64, Stop> {
         let view = self.view().await?;
         let acct: Account = serde_json::from_value(self.get(&format!("account/{}", self.key.address())).await?).map_err(|e| e.to_string())?;
-        let version = tessarq_node::client::fee_protocol_version(&self.get("status").await?);
+        let version = civ1_node::client::fee_protocol_version(&self.get("status").await?);
         let sequence = view.heartbeat_sequence + 1;
         let heartbeat = HeartbeatPayload {
             chain_id: self.chain_id.clone(),
@@ -223,7 +223,7 @@ async fn start(cli: &Cli) -> Result<Agent, String> {
     };
     let key = kf.unlock(password.as_deref()).map_err(|e| format!("{}: {e}", key_path.display()))?;
     if kf.seed.is_some() {
-        warn!("node key {} is stored in plaintext; encrypt it with `tessarq key-encrypt`", key_path.display());
+        warn!("node key {} is stored in plaintext; encrypt it with `civ1 key-encrypt`", key_path.display());
     }
     let mut agent = Agent { cfg, base, key, chain_id: String::new(), flat_min_fee: 0, http: reqwest::Client::new(), current: 0 };
     let status = agent.get("status").await?;

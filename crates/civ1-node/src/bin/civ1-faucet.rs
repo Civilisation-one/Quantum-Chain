@@ -1,4 +1,4 @@
-//! `tessarq-faucet`: hands out testnet TSRQ over HTTP.
+//! `civ1-faucet`: hands out testnet TSRQ over HTTP.
 //!
 //! Serves a small web page and `POST /claim {"address": ".."}`, which sends a fixed transfer from
 //! the faucet key through one RPC node. Each address and each client IP may claim once per
@@ -24,17 +24,17 @@ use axum::{Json, Router};
 use clap::Parser;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tessarq_core::crypto::{Address, Hash32, Keypair};
-use tessarq_core::economics::UNIT;
-use tessarq_core::state::Account;
-use tessarq_core::types::{SignedTx, Transaction, TxPayload};
-use tessarq_node::config::{password_from_env, read_password_file, KeyFile};
-use tessarq_node::node::now_ms;
+use civ1_core::crypto::{Address, Hash32, Keypair};
+use civ1_core::economics::UNIT;
+use civ1_core::state::Account;
+use civ1_core::types::{SignedTx, Transaction, TxPayload};
+use civ1_node::config::{password_from_env, read_password_file, KeyFile};
+use civ1_node::node::now_ms;
 use tokio::sync::Mutex;
 use tracing::{error, info, warn};
 
 #[derive(Parser)]
-#[command(name = "tessarq-faucet", version, about = "Tessarq testnet faucet: sends a fixed amount of TSRQ per address and IP per cooldown")]
+#[command(name = "civ1-faucet", version, about = "Civ1 testnet faucet: sends a fixed amount of TSRQ per address and IP per cooldown")]
 struct Cli {
     #[arg(long)]
     config: PathBuf,
@@ -44,8 +44,8 @@ struct Cli {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct FaucetConfig {
     key_file: PathBuf,
-    /// Password for an encrypted key. Otherwise `TESSARQ_KEY_PASSWORD_FILE` or
-    /// `TESSARQ_KEY_PASSWORD` is used.
+    /// Password for an encrypted key. Otherwise `CIV1_KEY_PASSWORD_FILE` or
+    /// `CIV1_KEY_PASSWORD` is used.
     #[serde(default)]
     key_password_file: Option<PathBuf>,
     #[serde(default = "default_rpc")]
@@ -187,7 +187,7 @@ impl Faucet {
 
     /// Sign a transfer at the chain's minimum fee (at least the configured floor).
     async fn sign_transfer(&self, to: Address, nonce: u64) -> Result<SignedTx, String> {
-        let version = tessarq_node::client::fee_protocol_version(&self.get("status").await?);
+        let version = civ1_node::client::fee_protocol_version(&self.get("status").await?);
         Ok(Transaction {
             chain_id: self.chain_id.clone(),
             sender_public_key: self.key.public().clone(),
@@ -231,7 +231,7 @@ struct ClaimRequest {
 async fn claim(State(f): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(req): Json<ClaimRequest>) -> Response {
     let to = match Hash32::from_hex(req.address.trim()) {
         Ok(a) => a,
-        Err(_) => return err(StatusCode::BAD_REQUEST, "address must be 64 hex characters (the output of `tessarq keygen`)"),
+        Err(_) => return err(StatusCode::BAD_REQUEST, "address must be 64 hex characters (the output of `civ1 keygen`)"),
     };
     if to == f.key.address() {
         return err(StatusCode::BAD_REQUEST, "that is the faucet's own address");
@@ -337,7 +337,7 @@ async fn start(cli: &Cli) -> Result<(Arc<Faucet>, String), String> {
     };
     let key = kf.unlock(password.as_deref()).map_err(|e| format!("{}: {e}", key_path.display()))?;
     if kf.seed.is_some() {
-        warn!("faucet key {} is stored in plaintext; encrypt it with `tessarq key-encrypt`", key_path.display());
+        warn!("faucet key {} is stored in plaintext; encrypt it with `civ1 key-encrypt`", key_path.display());
     }
     let state_file = base.join(&cfg.state_file);
     let mut claims = Claims::load(&state_file)?;
