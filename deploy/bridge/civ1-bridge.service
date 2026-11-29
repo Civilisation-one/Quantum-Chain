@@ -1,0 +1,43 @@
+# systemd unit for the Civ1 bridge relayer (one committee member). Installed by
+# deploy/bridge/install-bridge.sh as /etc/systemd/system/civ1-bridge.service.
+[Unit]
+Description=Civ1 bridge relayer (one committee member)
+Documentation=https://github.com/Civilisation-one/Quantum-Chain/tree/main/deploy/bridge
+After=network-online.target civ1.service
+Wants=network-online.target
+
+[Service]
+User=civ1-bridge
+Group=civ1-bridge
+ExecStart=/opt/civ1/bin/civ1-bridge run --config /etc/civ1-bridge/bridge.json
+Environment=RUST_LOG=info
+Restart=on-failure
+RestartSec=10
+# Scan progress and pending deposits (/var/lib/civ1-bridge), created and owned by the service user.
+StateDirectory=civ1-bridge
+StateDirectoryMode=0700
+
+# Hardening: the relayer reads its config and keys, writes its progress file, and talks HTTP(S).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
