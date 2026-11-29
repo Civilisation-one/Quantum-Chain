@@ -2,11 +2,11 @@
 
 **Level:** intermediate · **Time:** 20 minutes · **Needs:** [Foundry](https://book.getfoundry.sh/getting-started/installation) (`cast`, `forge`)
 
-Tessarq has a second, smaller half that runs on **Ethereum's Sepolia testnet**. It doesn't verify
+CIV1 has a second, smaller half that runs on **Ethereum's Sepolia testnet**. It doesn't verify
 anything by itself. It's the **public anchor** and the **wrapped-token** layer:
 
 ```
-device signs (ML-DSA) → Tessarq validators verify → commitment anchored on Ethereum (D10) → anyone can audit
+device signs (ML-DSA) → CIV1 validators verify → commitment anchored on Ethereum (D10) → anyone can audit
                                                wTSRQ ⇄ native TSRQ (bridge)
                                                QuantumJobStake (bond for the quantum tier)
 ```
@@ -69,13 +69,13 @@ The contract **requires** `C_{i-1}` to be the node's latest commitment (zero for
 node's history is therefore a single unbroken chain: it can't fork, skip entries or have entries
 spliced in. Timestamps must be non-decreasing along the chain.
 
-> **Hash gotcha.** Ethereum uses **Keccak-256**. Native Tessarq uses **SHA3-256**. They're different
+> **Hash gotcha.** Ethereum uses **Keccak-256**. Native CIV1 uses **SHA3-256**. They're different
 > functions: same family, different padding. Anything anchored in D10 must be hashed with Keccak.
-> A Tessarq evidence hash can't be reused as-is.
+> A CIV1 evidence hash can't be reused as-is.
 
 ## Trust model, briefly
 
-- **The bridge isn't post-quantum.** Ethereum can't cheaply verify ML-DSA signatures, so wTSRQ is minted by a committee holding classical ECDSA keys. Safeguards: each Tessarq lock can be used once, a 10M-per-day mint limit, and a pause switch. Redemption can never be paused.
+- **The bridge isn't post-quantum.** Ethereum can't cheaply verify ML-DSA signatures, so wTSRQ is minted by a committee holding classical ECDSA keys. Safeguards: each CIV1 lock can be used once, a 10M-per-day mint limit, and a pause switch. Redemption can never be paused.
 - **Admin keys are still held by the deployer.** Moving them to a multisig is pending ([DEPLOYMENTS.md](../../DEPLOYMENTS.md#pending-before-wider-use)).
 - **Internally reviewed, not externally audited.** [Audit report](../../audits/2026-09-24-c1-contracts.md). Testnet only.
 
