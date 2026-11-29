@@ -2,7 +2,7 @@
 //!
 //! Each side sends a fresh random nonce and (if it has one) its ML-DSA public key, then signs the
 //! transcript `(chain_id, genesis_hash, own nonce, peer's nonce, own public key)` under the
-//! context `tessarq/p2p/handshake/v1`. Signing the *peer's* fresh nonce proves the key is held
+//! context `civ1/p2p/handshake/v1`. Signing the *peer's* fresh nonce proves the key is held
 //! right now, so a recorded handshake can't be replayed. The peer policy then decides who may
 //! stay connected.
 //!
@@ -13,7 +13,7 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use tessarq_core::crypto::{self, address_of, ctx, Address, Hash32, Keypair, PublicKey, Signature};
+use civ1_core::crypto::{self, address_of, ctx, Address, Hash32, Keypair, PublicKey, Signature};
 
 /// Wire version of the P2P protocol; peers on a different version are refused.
 /// 2: proposals travel as compact proposals (transaction hashes), with transaction fetches.
@@ -86,7 +86,7 @@ pub fn identity(pk: &PublicKey) -> Address {
 mod tests {
     use super::*;
 
-    const CHAIN: &str = "tessarq-test";
+    const CHAIN: &str = "civ1-test";
     const G: Hash32 = Hash32([9; 32]);
 
     #[test]
