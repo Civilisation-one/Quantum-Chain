@@ -1,13 +1,13 @@
-// Tessarq DEX: a wallet and exchange in the browser. Keys are made, encrypted and used here, with
-// the same WebAssembly code the CLI's key files and signatures come from (crates/tessarq-wallet).
+// CIV1 DEX: a wallet and exchange in the browser. Keys are made, encrypted and used here, with
+// the same WebAssembly code the CLI's key files and signatures come from (crates/civ1-wallet).
 // Data from the chain is only ever inserted as text.
 
-import init, * as wallet from "./pkg/tessarq_wallet.js";
+import init, * as wallet from "./pkg/civ1_wallet.js";
 import { parseJson, stringifyJson } from "./json.js";
 
-const cfg = window.TESSARQ_CONFIG ?? {};
+const cfg = window.CIV1_CONFIG ?? {};
 const RPC = (new URLSearchParams(location.search).get("rpc") ?? cfg.rpc ?? location.origin).replace(/\/$/, "");
-const KEY_STORE = "tessarq.keyfile";
+const KEY_STORE = "civ1.keyfile";
 const TSRQ_DECIMALS = 9;
 const LOCK_AFTER_MS = 15 * 60 * 1000;
 
@@ -224,7 +224,7 @@ function setupWallet() {
     const kf = await slow(() => wallet.encrypt_key(seed, f.get("pw")));
     localStorage.setItem(KEY_STORE, kf);
     S.seed = seed;
-    download(`tessarq-${JSON.parse(kf).address.slice(0, 8)}.json`, kf);
+    download(`civ1-${JSON.parse(kf).address.slice(0, 8)}.json`, kf);
     notice("Wallet created. Its encrypted key file was downloaded: keep it safe, with your password.");
     showWallet();
   });
@@ -251,7 +251,7 @@ function setupWallet() {
   });
   $("lock").onclick = lock;
   $("refresh").onclick = () => refreshAll();
-  $("export").onclick = () => download(`tessarq-${S.address.slice(0, 8)}.json`, storedKeyfile());
+  $("export").onclick = () => download(`civ1-${S.address.slice(0, 8)}.json`, storedKeyfile());
   $("copy-address").onclick = () => navigator.clipboard?.writeText(S.address);
   $("forget-locked").onclick = () => {
     if (confirm("Remove the wallet from this browser? Without your key file backup, its funds are lost.")) {
@@ -448,7 +448,7 @@ async function renderBridge() {
     el("p", {}, "On Base (chain id ", String(committee.eth_chain_id), "), deposits go to the vault ", link, "."),
     el("ol", {},
       el("li", {}, "Approve the vault to spend the token (e.g. USDC) from your Base wallet."),
-      el("li", {}, "Call ", el("code", {}, "deposit(amount, tessarqRecipient)"), " on the vault with your Tessarq address as ", el("code", {}, "tessarqRecipient"), ":"),
+      el("li", {}, "Call ", el("code", {}, "deposit(amount, civ1Recipient)"), " on the vault with your CIV1 address as ", el("code", {}, "civ1Recipient"), ":"),
     ),
     el("p", {}, el("code", { class: "wrap" }, recipient)),
     el("p", { class: "muted small" }, `The committee mints it here once the Base block is final (about 15–30 minutes) and ${committee.threshold} of ${committee.members.length} members confirm.`),
