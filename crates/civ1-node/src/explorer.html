@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tessarq Explorer</title>
+<title>CIV1 Explorer</title>
 <style>
   :root {
     --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e3e3e0;
@@ -46,7 +46,7 @@
 </head>
 <body>
 <header>
-  <h1>Tessarq <span>explorer</span></h1>
+  <h1>CIV1 <span>explorer</span></h1>
   <form id="search">
     <input id="q" placeholder="Block height, or address / node ID / event ID (64 hex)" autocomplete="off" aria-label="Search">
     <button type="submit">Search</button>
@@ -66,7 +66,7 @@
       <tbody id="blocks"></tbody>
     </table></div>
   </section>
-  <p class="note">Read-only view served by this node's RPC. Receipts shown here are what this node reports; verify them independently with <span class="mono">tessarq verify-receipt</span>, which needs only genesis.json.</p>
+  <p class="note">Read-only view served by this node's RPC. Receipts shown here are what this node reports; verify them independently with <span class="mono">civ1 verify-receipt</span>, which needs only genesis.json.</p>
 </main>
 <script>
 "use strict";
