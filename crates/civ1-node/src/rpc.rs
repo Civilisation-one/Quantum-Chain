@@ -13,8 +13,8 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Value};
-use tessarq_core::crypto::Hash32;
-use tessarq_core::types::SignedTx;
+use civ1_core::crypto::Hash32;
+use civ1_core::types::SignedTx;
 use tokio::sync::oneshot;
 
 use crate::node::{Event, Shared};
@@ -51,16 +51,16 @@ async fn status(State(s): S) -> Json<Value> {
         "mempool": c.mempool_len(),
         "total_supply": c.state.total_supply,
         "supply_floor": c.state.params.economics.supply_floor,
-        "rewards_pool": c.state.account(&tessarq_core::economics::rewards_pool()).balance,
-        "insurance_fund": c.state.account(&tessarq_core::economics::insurance_fund()).balance,
+        "rewards_pool": c.state.account(&civ1_core::economics::rewards_pool()).balance,
+        "insurance_fund": c.state.account(&civ1_core::economics::insurance_fund()).balance,
         "burned": c.state.burned,
         // Keyless accounts that only protocol rules move: send pool USDC to the liquidity bucket
         // before validators seed a pool from it.
         "protocol_accounts": {
-            "rewards_pool": tessarq_core::economics::rewards_pool(),
-            "insurance_fund": tessarq_core::economics::insurance_fund(),
-            "liquidity_bucket": tessarq_core::economics::liquidity_bridge(),
-            "exchange_vault": tessarq_core::exchange::vault(),
+            "rewards_pool": civ1_core::economics::rewards_pool(),
+            "insurance_fund": civ1_core::economics::insurance_fund(),
+            "liquidity_bucket": civ1_core::economics::liquidity_bridge(),
+            "exchange_vault": civ1_core::exchange::vault(),
         },
         "protocol_version": c.state.protocol_version,
         "supported_protocol_version": c.max_protocol_version,
@@ -180,7 +180,7 @@ async fn lp_position(State(s): S, Path((asset, owner)): Path<(String, String)>) 
 
 #[derive(serde::Deserialize)]
 struct QuoteQuery {
-    direction: tessarq_core::amm::SwapDirection,
+    direction: civ1_core::amm::SwapDirection,
     amount_in: u64,
 }
 
@@ -193,7 +193,7 @@ async fn quote(State(s): S, Path(asset): Path<String>, Query(q): Query<QuoteQuer
     };
     let c = s.chain.read().unwrap();
     let Some(p) = c.state.pools.get(&asset) else { return err(StatusCode::NOT_FOUND, "no such pool") };
-    match tessarq_core::amm::swap_exact_in(p.reserves(), q.direction, q.amount_in, 0) {
+    match civ1_core::amm::swap_exact_in(p.reserves(), q.direction, q.amount_in, 0) {
         Ok(v) => Json(json!({ "amount_in": v.amount_in, "amount_out": v.amount_out, "fee": v.fee_amount })).into_response(),
         Err(e) => err(StatusCode::BAD_REQUEST, e.to_string()),
     }
@@ -201,7 +201,7 @@ async fn quote(State(s): S, Path(asset): Path<String>, Query(q): Query<QuoteQuer
 
 /// FRX (protocol v5): the router and factory identifiers and rules.
 async fn frx_info(State(s): S) -> Json<Value> {
-    use tessarq_core::frx;
+    use civ1_core::frx;
     let c = s.chain.read().unwrap();
     Json(json!({
         "active": c.state.protocol_version >= frx::PROTOCOL,
@@ -209,7 +209,7 @@ async fn frx_info(State(s): S) -> Json<Value> {
         "router": frx::router(),
         "factory": frx::factory(),
         "router_version": frx::ROUTER_VERSION,
-        "fee_bps": tessarq_core::amm::SWAP_FEE_BPS,
+        "fee_bps": civ1_core::amm::SWAP_FEE_BPS,
         "timelock_blocks": frx::TIMELOCK_BLOCKS,
         "pools": c.state.frx_pools.len(),
         "countries": c.state.countries.len(),
@@ -247,7 +247,7 @@ async fn frx_twap(State(s): S, Path(asset): Path<String>, Query(q): Query<TwapQu
     };
     let c = s.chain.read().unwrap();
     let (Some(r), Some(p)) = (c.state.frx_pools.get(&asset), c.state.pools.get(&asset)) else { return err(StatusCode::NOT_FOUND, "no such pool") };
-    let window = q.window_ms.unwrap_or(tessarq_core::exchange::HOUR_MS);
+    let window = q.window_ms.unwrap_or(civ1_core::exchange::HOUR_MS);
     match r.twap(p.reserves(), c.state.last_time_ms, window) {
         Some((a, t, used)) => {
             let f = |v: u128| v as f64 / (1u128 << 64) as f64;
@@ -297,7 +297,7 @@ async fn frx_decision(State(s): S, Path(id): Path<String>) -> Response {
     }
 }
 
-/// The Civilisation.One registry in its own format, with Tessarq accounts for its addresses.
+/// The Civilisation.One registry in its own format, with Civ1 accounts for its addresses.
 async fn civ1_countries(State(s): S) -> Json<Value> {
     let c = s.chain.read().unwrap();
     let mut rows: Vec<_> = c.state.countries.values().map(|c| c.civ1_record()).collect();
@@ -342,7 +342,7 @@ async fn withdrawals(State(s): S, Path(asset): Path<String>, Query(q): Query<Pag
     let c = s.chain.read().unwrap();
     let from = q.from.unwrap_or(0);
     let rows: Vec<_> = (from..from.saturating_add(q.limit.unwrap_or(100).min(100)))
-        .map_while(|id| c.state.withdrawals.get(&tessarq_core::bridge::withdrawal_key(&asset, id)).cloned())
+        .map_while(|id| c.state.withdrawals.get(&civ1_core::bridge::withdrawal_key(&asset, id)).cloned())
         .collect();
     Json(json!(rows)).into_response()
 }
@@ -354,7 +354,7 @@ async fn deposit(State(s): S, Path((asset, id)): Path<(String, u64)>) -> Respons
         Err(e) => return e,
     };
     let c = s.chain.read().unwrap();
-    let record = c.state.committee().and_then(|b| c.state.deposits.get(&tessarq_core::bridge::deposit_key(&b.vault, &asset, id)).cloned());
+    let record = c.state.committee().and_then(|b| c.state.deposits.get(&civ1_core::bridge::deposit_key(&b.vault, &asset, id)).cloned());
     found(record)
 }
 
