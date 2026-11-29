@@ -80,7 +80,7 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 |---|---|---|---|---|
 | E1 | Legal entity to hold the platform reserve and sign contracts | ✗ | O | |
 | E2 | Counsel's review of the token | ✗ | O | Questions ready: [legal-questions.md](legal-questions.md). Ask specifically about the developer fee shares, any sale, and the bridge |
-| E3 | Trademark, domain, ticker checks for "Tessarq" / TSRQ | ✗ | O | |
+| E3 | Trademark, domain, ticker checks for "CIV1" / TSRQ | ✗ | O | |
 | E4 | Terms of use, privacy notice (RPC, faucet, explorer) | ✗ | O (counsel), C (draft) | |
 | E5 | Public docs: whitepaper-level overview, honest limits | ◐ | C | ARCHITECTURE.md exists; needs a public-facing version |
 
@@ -91,7 +91,7 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 | B1 Fee model | **Size-based**, built as protocol version 2: fee = per-KB price × transaction size, price adjustable only inside hard bounds | Starting price (proposed 0.001 TSRQ/KB, ≈ 0.005 TSRQ per transfer) |
 | B5 Validator income | **Emissions from the rewards pool** to signing validators, tapering as their fee share grows | Year-1 size (proposed ~2% of the pool) and taper |
 | D1 Recipients | **Shrink the developer seats** to match the real team; reopens TOKENOMICS.md | Number of seats, what happens to the freed share, final addresses |
-| C1–C2 Market | **A native exchange on Tessarq** (option 2): an AMM built into the chain, TSRQ against assets bridged in | Design in [native-exchange.md](../design/native-exchange.md) |
+| C1–C2 Market | **A native exchange on CIV1** (option 2): an AMM built into the chain, TSRQ against assets bridged in | Design in [native-exchange.md](../design/native-exchange.md) |
 
 ## Recommended order
 

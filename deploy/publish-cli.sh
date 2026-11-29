@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build a static Linux release of the Tessarq binaries and publish it on the public RPC server,
-# at https://<rpc site>/downloads/. Run on tessarq-v1 from the source directory:
+# Build a static Linux release of the CIV1 binaries and publish it on the public RPC server,
+# at https://<rpc site>/downloads/. Run on civ1-v1 from the source directory:
 #
 #   deploy/publish-cli.sh
 #
@@ -9,7 +9,7 @@
 # RPC_VM=… and the public site with SITE=….
 set -euo pipefail
 
-RPC_VM=${RPC_VM:-tessarq-rpc}
+RPC_VM=${RPC_VM:-civ1-rpc}
 SITE=${SITE:-https://rpc.34-27-178-146.sslip.io}
 TARGET=x86_64-unknown-linux-musl
 ZONE=${ZONE:-$(curl -s -H 'Metadata-Flavor: Google' \
@@ -24,20 +24,20 @@ rustup target list --installed | grep -qx "$TARGET" || rustup target add "$TARGE
 
 cargo build --release --locked --target "$TARGET" -p civ1-node --bins -j 2
 bin=target/$TARGET/release
-version="$("$bin/tessarq" --version | awk '{print $2}')-$(date -u +%Y%m%d%H%M)"
-file "$bin/tessarq" | grep -q 'static' || { echo "the build is not statically linked" >&2; exit 1; }
+version="$("$bin/civ1" --version | awk '{print $2}')-$(date -u +%Y%m%d%H%M)"
+file "$bin/civ1" | grep -q 'static' || { echo "the build is not statically linked" >&2; exit 1; }
 
 # Package: a fixed directory name inside, so the install commands never change.
 out=$(mktemp -d)
-pkg=$out/tessarq-linux-x86_64
+pkg=$out/civ1-linux-x86_64
 mkdir -p "$pkg"
-cp "$bin/tessarq" "$bin/tessarq-agent" "$bin/tessarq-faucet" "$bin/tessarq-bridge" LICENSE "$pkg/"
+cp "$bin/civ1" "$bin/civ1-agent" "$bin/civ1-faucet" "$bin/civ1-bridge" LICENSE "$pkg/"
 echo "$version" > "$pkg/VERSION"
 echo "$version" > "$out/VERSION"
-tar -C "$out" -czf "$out/tessarq-linux-x86_64.tar.gz" tessarq-linux-x86_64
-cp "$out/tessarq-linux-x86_64.tar.gz" "$out/tessarq-$version-linux-x86_64.tar.gz"
-(cd "$out" && sha256sum tessarq-linux-x86_64.tar.gz > tessarq-linux-x86_64.tar.gz.sha256 \
-  && sha256sum "tessarq-$version-linux-x86_64.tar.gz" > "tessarq-$version-linux-x86_64.tar.gz.sha256")
+tar -C "$out" -czf "$out/civ1-linux-x86_64.tar.gz" civ1-linux-x86_64
+cp "$out/civ1-linux-x86_64.tar.gz" "$out/civ1-$version-linux-x86_64.tar.gz"
+(cd "$out" && sha256sum civ1-linux-x86_64.tar.gz > civ1-linux-x86_64.tar.gz.sha256 \
+  && sha256sum "civ1-$version-linux-x86_64.tar.gz" > "civ1-$version-linux-x86_64.tar.gz.sha256")
 rm -rf "$pkg"   # only the packaged files are uploaded
 cp deploy/downloads/index.html "$out/"
 

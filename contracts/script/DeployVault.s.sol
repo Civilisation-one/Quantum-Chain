@@ -3,13 +3,13 @@ pragma solidity ^0.8.20;
 
 import {Script, console2} from "forge-std/Script.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {TessarqVault} from "../src/TessarqVault.sol";
+import {CIV1Vault} from "../src/CIV1Vault.sol";
 
-/// Deploys TessarqVault on Base: Base Sepolia (chain id 84532) first, then Base mainnet (8453)
+/// Deploys CIV1Vault on Base: Base Sepolia (chain id 84532) first, then Base mainnet (8453)
 /// after the audit. USDC is Circle's native USDC on that chain.
 ///
 /// Env: SIGNERS (comma-separated addresses of the bridge committee's Ethereum signers, in the same
-/// order as on Tessarq), THRESHOLD (default 3), optional VAULT_CAP and DAILY_LIMIT in USDC base
+/// order as on CIV1), THRESHOLD (default 3), optional VAULT_CAP and DAILY_LIMIT in USDC base
 /// units (defaults: 250,000 and 50,000 USDC), optional USDC (defaults by chain id).
 /// Usage: forge script script/DeployVault.s.sol --rpc-url $RPC --broadcast --account <keystore>
 contract DeployVault is Script {
@@ -30,11 +30,11 @@ contract DeployVault is Script {
         uint256 daily = vm.envOr("DAILY_LIMIT", uint256(50_000e6));
 
         vm.startBroadcast();
-        TessarqVault vault = new TessarqVault(IERC20(usdc), signers, threshold, cap, daily);
+        CIV1Vault vault = new CIV1Vault(IERC20(usdc), signers, threshold, cap, daily);
         vm.stopBroadcast();
 
         console2.log("chain id", block.chainid);
         console2.log("USDC", usdc);
-        console2.log("TessarqVault", address(vault));
+        console2.log("CIV1Vault", address(vault));
     }
 }

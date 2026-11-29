@@ -2,12 +2,12 @@
 
 **Level:** beginner · **Time:** 15–20 minutes (most of it is compiling) · **Needs:** a terminal
 
-You'll build Tessarq, start four validators on your own machine, create an account, and send it
+You'll build CIV1, start four validators on your own machine, create an account, and send it
 tokens. Everything runs locally: no real money, and nothing leaves your computer.
 
 ## Step 1: Install the tools
 
-You need **Rust** (the language Tessarq is written in) and **git**.
+You need **Rust** (the language CIV1 is written in) and **git**.
 
 - **Rust:** install from <https://rustup.rs>, then check that it works:
   ```sh
@@ -25,14 +25,14 @@ cd Quantum-Chain
 cargo build --release
 ```
 
-The first build takes a few minutes. When it finishes, the program is at `target/release/tessarq`
-(`target\release\tessarq.exe` on Windows). Save the path in a variable so the commands below stay short:
+The first build takes a few minutes. When it finishes, the program is at `target/release/civ1`
+(`target\release\civ1.exe` on Windows). Save the path in a variable so the commands below stay short:
 
 ```sh
-Q=target/release/tessarq              # bash
+Q=target/release/civ1              # bash
 ```
 ```powershell
-$Q = "target\release\tessarq.exe"     # PowerShell; then run commands as: & $Q status ...
+$Q = "target\release\civ1.exe"     # PowerShell; then run commands as: & $Q status ...
 ```
 
 Check that it runs:
@@ -50,7 +50,7 @@ $Q testnet --validators 4 --dir testnet
 Output:
 
 ```
-testnet `tessarq-local` with 4 validators written to testnet
+testnet `civ1-local` with 4 validators written to testnet
 genesis hash b7e483ea1408fd85160ac1b7ab167042234f672235a0bb1157879be19fac7149
 faucet 0693d6b6136841d1aad33582e50452c8cd290048f8aa07daf2ebf9ac6eddc6f4
 ```
@@ -86,7 +86,7 @@ $Q get status
 
 ```json
 {
-  "chain_id": "tessarq-local",
+  "chain_id": "civ1-local",
   "height": 13,
   "peers": 6,
   "total_supply": 1000000000000000000,
@@ -171,7 +171,7 @@ normally included within a second or two. It can still fail if something changes
 kill $(jobs -p)                                   # bash: stops the background validators
 ```
 ```powershell
-Get-Process tessarq | Stop-Process                    # PowerShell
+Get-Process civ1 | Stop-Process                    # PowerShell
 ```
 
 Each validator saved its blocks under `testnet/nodeN/data/`. Start them again and they carry on

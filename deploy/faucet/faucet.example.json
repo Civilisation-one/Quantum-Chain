@@ -2,12 +2,12 @@
   "key_file": "faucet.enc.json",
   "key_password_file": "faucet.password",
   "rpc": "http://127.0.0.1:8650",
-  "genesis_hash": "<genesis hash from `tessarq get status`>",
+  "genesis_hash": "<genesis hash from `civ1 get status`>",
   "listen": "127.0.0.1:8651",
   "amount": 100000000000,
   "fee": 10,
   "cooldown_secs": 86400,
   "max_claims_per_hour": 120,
-  "state_file": "/var/lib/tessarq-faucet/claims.json",
+  "state_file": "/var/lib/civ1-faucet/claims.json",
   "trust_forwarded_for": true
 }

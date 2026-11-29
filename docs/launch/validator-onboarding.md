@@ -1,12 +1,12 @@
-# Becoming a Tessarq validator (Testnet-0 → Mainnet Beta)
+# Becoming a CIV1 validator (Testnet-0 → Mainnet Beta)
 
-**Purpose:** send this to prospective validator operators. Tessarq is a post-quantum Layer-1 for
+**Purpose:** send this to prospective validator operators. CIV1 is a post-quantum Layer-1 for
 decentralised physical infrastructure (DePIN). We're looking for **7–10 independent
 organisations** to run validators, first on Testnet-0 and then on the permissioned Mainnet Beta.
 
 ## Why independent operators matter
 
-A blockchain is only as trustworthy as the independence of its validators. Tessarq finalises a
+A blockchain is only as trustworthy as the independence of its validators. CIV1 finalises a
 block when validators holding more than 2/3 of voting power sign it, and it stays safe while less
 than 1/3 misbehave. That guarantee means little if one organisation runs most of the validators.
 Your participation is what makes the network credible.

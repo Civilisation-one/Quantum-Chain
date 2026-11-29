@@ -2,7 +2,7 @@
 
 **Level:** beginner. **Time:** 15 minutes (plus about 10 to build the CLI the first time).
 
-Testnet-0 is Tessarq's public test network. The faucet gives out free test TSRQ so you can try
+Testnet-0 is CIV1's public test network. The faucet gives out free test TSRQ so you can try
 transfers, fees and DePIN nodes without spending anything.
 
 > **Testnet TSRQ has no value.** It can't be sold, and Testnet-0 may be reset at any time, which
@@ -13,10 +13,10 @@ transfers, fees and DePIN nodes without spending anything.
 | Faucet | https://faucet.34-27-178-146.sslip.io |
 | Explorer | https://rpc.34-27-178-146.sslip.io/explorer |
 | RPC endpoint | `https://rpc.34-27-178-146.sslip.io` |
-| Chain ID | `tessarq-testnet-0` |
+| Chain ID | `civ1-testnet-0` |
 | Genesis hash | `5b9f372e576fb7ccf048f5fd7d1aa02fdd75089291cc4f5d86c0a123f6887ef0` |
 
-## 1. Get the `tessarq` CLI
+## 1. Get the `civ1` CLI
 
 You need the CLI to make an address and to send TSRQ. Download it from
 **https://rpc.34-27-178-146.sslip.io/downloads/**.
@@ -24,17 +24,17 @@ You need the CLI to make an address and to send TSRQ. Download it from
 ### Linux
 
 ```sh
-curl -fsSLO https://rpc.34-27-178-146.sslip.io/downloads/tessarq-linux-x86_64.tar.gz
-curl -fsSLO https://rpc.34-27-178-146.sslip.io/downloads/tessarq-linux-x86_64.tar.gz.sha256
-sha256sum -c tessarq-linux-x86_64.tar.gz.sha256        # must say: OK
-tar xzf tessarq-linux-x86_64.tar.gz
-sudo install tessarq-linux-x86_64/tessarq /usr/local/bin/
-tessarq --version
-Q=tessarq
+curl -fsSLO https://rpc.34-27-178-146.sslip.io/downloads/civ1-linux-x86_64.tar.gz
+curl -fsSLO https://rpc.34-27-178-146.sslip.io/downloads/civ1-linux-x86_64.tar.gz.sha256
+sha256sum -c civ1-linux-x86_64.tar.gz.sha256        # must say: OK
+tar xzf civ1-linux-x86_64.tar.gz
+sudo install civ1-linux-x86_64/civ1 /usr/local/bin/
+civ1 --version
+Q=civ1
 ```
 
 The build is statically linked, so it runs on any 64-bit Intel/AMD Linux distribution. No `sudo`?
-Use `install -D tessarq-linux-x86_64/tessarq ~/.local/bin/tessarq` with `~/.local/bin` on your
+Use `install -D civ1-linux-x86_64/civ1 ~/.local/bin/civ1` with `~/.local/bin` on your
 `PATH`.
 
 ### Windows: use WSL
@@ -61,8 +61,8 @@ No prebuilt download yet: build from source with Rust (https://rustup.rs) in a c
 code:
 
 ```sh
-cargo build --release -p civ1-node --bin tessarq
-Q=target/release/tessarq
+cargo build --release -p civ1-node --bin civ1
+Q=target/release/civ1
 ```
 
 ## 2. Check you're on the right chain
@@ -92,11 +92,11 @@ characters in a file and add `--encrypt`:
 
 ```sh
 umask 077 && head -c 24 /dev/urandom | base64 > me.password
-TESSARQ_KEY_PASSWORD_FILE=me.password $Q keygen --encrypt --out me.enc.json
+CIV1_KEY_PASSWORD_FILE=me.password $Q keygen --encrypt --out me.enc.json
 ```
 
-Commands that sign with an encrypted key need the same `TESSARQ_KEY_PASSWORD_FILE` (in PowerShell:
-`$env:TESSARQ_KEY_PASSWORD_FILE = "me.password"`).
+Commands that sign with an encrypted key need the same `CIV1_KEY_PASSWORD_FILE` (in PowerShell:
+`$env:CIV1_KEY_PASSWORD_FILE = "me.password"`).
 
 Lost your address? `$Q export-pubkey --key me.json --out me.pub.json` prints it again.
 

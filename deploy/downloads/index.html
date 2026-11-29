@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tessarq Downloads</title>
+<title>CIV1 Downloads</title>
 <style>
   :root {
     --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e3e3e0;
@@ -34,15 +34,15 @@
 </head>
 <body>
 <main>
-  <h1>Tessarq Downloads</h1>
-  <p class="lede">The <code>tessarq</code> command-line tool for Testnet-0: make an address, get test TSRQ from the
+  <h1>CIV1 Downloads</h1>
+  <p class="lede">The <code>civ1</code> command-line tool for Testnet-0: make an address, get test TSRQ from the
     <a href="https://faucet.34-27-178-146.sslip.io">faucet</a>, send transfers, and run DePIN nodes.</p>
 
   <section class="files">
     <h2>Files</h2>
     <ul>
-      <li><a href="tessarq-linux-x86_64.tar.gz">tessarq-linux-x86_64.tar.gz</a>: Linux (any distribution, 64-bit Intel/AMD) and Windows through WSL. Contains <code>tessarq</code>, <code>tessarq-agent</code> and <code>tessarq-faucet</code>.</li>
-      <li><a href="tessarq-linux-x86_64.tar.gz.sha256">tessarq-linux-x86_64.tar.gz.sha256</a>: checksum</li>
+      <li><a href="civ1-linux-x86_64.tar.gz">civ1-linux-x86_64.tar.gz</a>: Linux (any distribution, 64-bit Intel/AMD) and Windows through WSL. Contains <code>civ1</code>, <code>civ1-agent</code> and <code>civ1-faucet</code>.</li>
+      <li><a href="civ1-linux-x86_64.tar.gz.sha256">civ1-linux-x86_64.tar.gz.sha256</a>: checksum</li>
       <li><a href="VERSION">VERSION</a>: which build this is</li>
     </ul>
     <p class="note">Testnet TSRQ has no value, and Testnet-0 may be reset at any time.</p>
@@ -50,13 +50,13 @@
 
   <section>
     <h2>Linux</h2>
-<pre><code>curl -fsSLO https://rpc.34-27-178-146.sslip.io/downloads/tessarq-linux-x86_64.tar.gz
-curl -fsSLO https://rpc.34-27-178-146.sslip.io/downloads/tessarq-linux-x86_64.tar.gz.sha256
-sha256sum -c tessarq-linux-x86_64.tar.gz.sha256        # must say: OK
-tar xzf tessarq-linux-x86_64.tar.gz
-sudo install tessarq-linux-x86_64/tessarq /usr/local/bin/
-tessarq --version</code></pre>
-    <p>No <code>sudo</code>? Use <code>install -D tessarq-linux-x86_64/tessarq ~/.local/bin/tessarq</code> and make sure <code>~/.local/bin</code> is on your <code>PATH</code>.</p>
+<pre><code>curl -fsSLO https://rpc.34-27-178-146.sslip.io/downloads/civ1-linux-x86_64.tar.gz
+curl -fsSLO https://rpc.34-27-178-146.sslip.io/downloads/civ1-linux-x86_64.tar.gz.sha256
+sha256sum -c civ1-linux-x86_64.tar.gz.sha256        # must say: OK
+tar xzf civ1-linux-x86_64.tar.gz
+sudo install civ1-linux-x86_64/civ1 /usr/local/bin/
+civ1 --version</code></pre>
+    <p>No <code>sudo</code>? Use <code>install -D civ1-linux-x86_64/civ1 ~/.local/bin/civ1</code> and make sure <code>~/.local/bin</code> is on your <code>PATH</code>.</p>
   </section>
 
   <section>
@@ -68,7 +68,7 @@ tessarq --version</code></pre>
         This installs WSL with Ubuntu. Restart when it asks.</li>
       <li>Open <b>Ubuntu</b> from the Start menu. The first time, it asks you to choose a Linux username and password.</li>
       <li>In the Ubuntu window, run the <b>Linux</b> commands above. The <code>sudo</code> password is the one you just chose.</li>
-      <li>Check: <code>tessarq --version</code></li>
+      <li>Check: <code>civ1 --version</code></li>
     </ol>
     <p><b>Where your files are.</b> Keys you create live in your Linux home folder (for example <code>~/me.json</code>). Windows
       Explorer can see it at <code>\\wsl$\Ubuntu\home\&lt;your Linux username&gt;</code>. Keep key files inside WSL: don't copy them into
@@ -79,19 +79,19 @@ tessarq --version</code></pre>
   <section>
     <h2>macOS</h2>
     <p>No prebuilt macOS download yet. Build from source with Rust (<a href="https://rustup.rs">rustup.rs</a>):</p>
-<pre><code>cargo build --release -p tessarq-node --bin tessarq</code></pre>
+<pre><code>cargo build --release -p civ1-node --bin civ1</code></pre>
   </section>
 
   <section>
     <h2>Quick start</h2>
 <pre><code>RPC=https://rpc.34-27-178-146.sslip.io
-tessarq get status --rpc $RPC            # chain_id: tessarq-testnet-0
-tessarq keygen --out me.json             # prints your address; me.json is your private key
+civ1 get status --rpc $RPC            # chain_id: civ1-testnet-0
+civ1 keygen --out me.json             # prints your address; me.json is your private key
 #   claim 100 TSRQ at https://faucet.34-27-178-146.sslip.io with that address, then:
-tessarq get account/&lt;your address&gt; --rpc $RPC
-tessarq transfer --rpc $RPC --key me.json --to &lt;address&gt; --amount 1000000000   # 1 TSRQ</code></pre>
+civ1 get account/&lt;your address&gt; --rpc $RPC
+civ1 transfer --rpc $RPC --key me.json --to &lt;address&gt; --amount 1000000000   # 1 TSRQ</code></pre>
     <p>Amounts are in base units: 1 TSRQ = 1,000,000,000. The fee (about 0.005 TSRQ) is added automatically.
-      Check you're on the right network: <code>genesis_hash</code> in <code>tessarq get status</code> must be
+      Check you're on the right network: <code>genesis_hash</code> in <code>civ1 get status</code> must be
       <code>5b9f372e576fb7ccf048f5fd7d1aa02fdd75089291cc4f5d86c0a123f6887ef0</code>.</p>
     <p>Explorer: <a href="/explorer">rpc.34-27-178-146.sslip.io/explorer</a></p>
   </section>

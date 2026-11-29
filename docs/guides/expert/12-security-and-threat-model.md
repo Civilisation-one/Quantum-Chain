@@ -1,10 +1,10 @@
 # 12. Security and threat model
 
-**Level:** expert · For auditors, reviewers and anyone deciding whether to trust Tessarq with something.
+**Level:** expert · For auditors, reviewers and anyone deciding whether to trust CIV1 with something.
 Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope) and the
 [contract audit](../../audits/2026-09-24-c1-contracts.md).
 
-## What Tessarq guarantees, and under which assumptions
+## What CIV1 guarantees, and under which assumptions
 
 | Guarantee | Holds if | Enforced by |
 |---|---|---|
@@ -15,7 +15,7 @@ Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope
 | **Integrity of history** | as above | Hash-linked headers; state root in every header; full re-verification of `blocks.log` on start-up |
 | **Receipt verifiability** | The genesis file is authentic | `ReceiptProof::verify`: certificate plus Merkle inclusion |
 
-## What Tessarq explicitly does **not** guarantee
+## What CIV1 explicitly does **not** guarantee
 
 - **Physical truth.** A receipt means ">2/3 of validator power reviewed this claim and gave it label X." A convincing forgery can fool validators. What limits the damage is that operators are identifiable, all evidence hashes are public, and (planned) stake can be slashed.
 - **That off-chain evidence still exists.** Only hashes are on-chain. If the operator deletes the raw file, the hash can no longer be checked against anything.
@@ -55,7 +55,7 @@ Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope
 | Attack | Why it fails |
 |---|---|
 | Replay a transfer | The nonce was already used, so it's rejected (`bad nonce`) |
-| Replay a transaction from another Tessarq network | The chain ID is inside the signed bytes |
+| Replay a transaction from another CIV1 network | The chain ID is inside the signed bytes |
 | Take a signature from one message type and reuse it on another | Different FIPS 204 context strings, so verification fails |
 | Enroll someone else's device | Needs a signature from the node key over the payload, including the operator's address |
 | Submit fake work for another operator's node | Needs the node key's signature |

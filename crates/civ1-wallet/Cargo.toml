@@ -7,17 +7,17 @@ license.workspace = true
 rust-version.workspace = true
 
 [lib]
-name = "tessarq_wallet"
+name = "civ1_wallet"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-tessarq-core = { package = "civ1-core", path = "../civ1-core" }
+civ1-core = { package = "civ1-core", path = "../civ1-core" }
 borsh.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 hex.workspace = true
 # Without default features: their randomness would come from getrandom 0.2, which doesn't build
-# for the browser. Salts and nonces come from `tessarq_core::crypto::random_bytes` instead.
+# for the browser. Salts and nonces come from `civ1_core::crypto::random_bytes` instead.
 argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
 

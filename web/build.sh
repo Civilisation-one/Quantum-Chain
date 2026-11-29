@@ -19,4 +19,4 @@ rm -f web/dex/pkg/.gitignore web/dex/pkg/package.json
 # Anyone can rebuild from the same commit and compare: the page's code is what it claims to be.
 echo
 echo "built web/dex for $(git describe --always --dirty 2>/dev/null || echo 'this tree'):"
-(cd web/dex && sha256sum pkg/tessarq_wallet_bg.wasm pkg/tessarq_wallet.js app.js json.js index.html style.css)
+(cd web/dex && sha256sum pkg/civ1_wallet_bg.wasm pkg/civ1_wallet.js app.js json.js index.html style.css)

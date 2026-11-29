@@ -2,9 +2,9 @@
   "node_key_file": "node.enc.json",
   "key_password_file": "node.password",
   "rpc": ["http://10.77.0.1:8650", "http://10.77.0.2:8650"],
-  "genesis_hash": "<genesis hash from `tessarq get status`>",
+  "genesis_hash": "<genesis hash from `civ1 get status`>",
   "lease_ms": 600000,
   "renew_every_ms": 180000,
   "fee": 10,
-  "degraded_flag_file": "/run/tessarq-agent/degraded"
+  "degraded_flag_file": "/run/civ1-agent/degraded"
 }

@@ -91,7 +91,7 @@ Every handler performs all checks first, then writes. Tests enforce this with th
 
 ### Rule 4: Domain-separate every signature and hash
 
-A new signed message gets its **own** context in `crypto::ctx` (`tessarq/<area>/<thing>/v1`). A new
+A new signed message gets its **own** context in `crypto::ctx` (`civ1/<area>/<thing>/v1`). A new
 hash gets its own domain string. Include the chain ID in anything a node signs.
 
 ### Rule 5: Replay protection for every node-signed message

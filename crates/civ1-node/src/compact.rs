@@ -11,10 +11,10 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use tessarq_core::consensus::{CommitCertificate, Proposal, ValidatorSet};
-use tessarq_core::crypto::{Hash32, Signature};
-use tessarq_core::merkle;
-use tessarq_core::types::{commit_hash, Block, BlockHeader, SignedTx};
+use civ1_core::consensus::{CommitCertificate, Proposal, ValidatorSet};
+use civ1_core::crypto::{Hash32, Signature};
+use civ1_core::merkle;
+use civ1_core::types::{commit_hash, Block, BlockHeader, SignedTx};
 
 /// Proposals being rebuilt at once; more are dropped until some complete or are pruned.
 const MAX_PENDING: usize = 32;
@@ -201,10 +201,10 @@ impl Reassembler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tessarq_core::crypto::Keypair;
-    use tessarq_core::types::{tx_root, Transaction, TxPayload};
+    use civ1_core::crypto::Keypair;
+    use civ1_core::types::{tx_root, Transaction, TxPayload};
 
-    const CHAIN: &str = "tessarq-compact-test";
+    const CHAIN: &str = "civ1-compact-test";
 
     fn keys() -> Vec<Keypair> {
         (0..4).map(|i| Keypair::from_seed([i + 1; 32])).collect()
