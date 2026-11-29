@@ -1,4 +1,4 @@
-//! Tessarq wallet core: what a wallet needs and nothing it doesn't (no network, no storage).
+//! CIV1 wallet core: what a wallet needs and nothing it doesn't (no network, no storage).
 //!
 //! - `keyfile`: the CLI's key-file format, plaintext or encrypted, so keys move between the CLI
 //!   and the browser.
@@ -15,8 +15,8 @@ pub mod keyfile;
 mod wasm;
 
 use serde::{Deserialize, Serialize};
-use tessarq_core::crypto::Keypair;
-use tessarq_core::types::{SignedTx, Transaction, TxPayload};
+use civ1_core::crypto::Keypair;
+use civ1_core::types::{SignedTx, Transaction, TxPayload};
 
 /// What to sign: everything a transaction needs besides the key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,21 +60,21 @@ pub fn sign(k: &Keypair, req: TxRequest) -> SignedTx {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tessarq_core::frx::Token;
+    use civ1_core::frx::Token;
 
     #[test]
     fn signs_what_the_chain_accepts() {
         let k = Keypair::from_seed([9; 32]);
         let req: TxRequest = serde_json::from_str(
-            r#"{"chain_id":"tessarq-x","nonce":3,"min_fee":10,"protocol_version":5,
+            r#"{"chain_id":"civ1-x","nonce":3,"min_fee":10,"protocol_version":5,
                 "payload":{"type":"route_swap","input":"tsrq","output":{"asset":"0000000000000000000000000000000000000000000000000000000000000000"},
                            "amount_in":18446744073709551615,"min_out":1,"expires_at_height":99}}"#,
         )
         .unwrap();
         let stx = sign(&k, req);
         assert!(stx.verify_signature());
-        assert_eq!((stx.tx.nonce, stx.tx.chain_id.as_str()), (3, "tessarq-x"));
-        let need = tessarq_core::economics::min_fee(10, 5, borsh::object_length(&stx).unwrap());
+        assert_eq!((stx.tx.nonce, stx.tx.chain_id.as_str()), (3, "civ1-x"));
+        let need = civ1_core::economics::min_fee(10, 5, borsh::object_length(&stx).unwrap());
         assert_eq!(stx.tx.fee, need, "priced at exactly the minimum");
         assert!(matches!(stx.tx.payload, TxPayload::RouteSwap { input: Token::Tsrq, amount_in: u64::MAX, .. }), "full u64 range survives JSON");
 
