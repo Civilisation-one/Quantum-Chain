@@ -3,7 +3,7 @@
 Four validators as DigitalOcean droplets, paid for by a new account's promotional credit (often
 $200 for 60 days). Everything runs from **PowerShell on your Windows PC** using the built-in
 `ssh`/`scp`, so you don't need to install anything. This page covers the DigitalOcean parts; the
-Tessarq steps are in [README.md](README.md).
+CIV1 steps are in [README.md](README.md).
 
 ## Budget
 
@@ -27,8 +27,8 @@ Tessarq steps are in [README.md](README.md).
 ## 2. SSH key (PowerShell on your PC)
 
 ```powershell
-ssh-keygen -t ed25519 -f $HOME\.ssh\tessarq_do          # press Enter for no passphrase, or set one
-Get-Content $HOME\.ssh\tessarq_do.pub                    # copy this line
+ssh-keygen -t ed25519 -f $HOME\.ssh\civ1_do          # press Enter for no passphrase, or set one
+Get-Content $HOME\.ssh\civ1_do.pub                    # copy this line
 ```
 
 ## 3. Create the four droplets (browser)
@@ -42,34 +42,34 @@ Get-Content $HOME\.ssh\tessarq_do.pub                    # copy this line
 | Size | **Basic → Regular → $12/mo (2 GB / 1 CPU / 50 GB)** |
 | Authentication | **SSH Key → New SSH Key**: paste the line from step 2 |
 | Quantity | **4** |
-| Hostnames | `tessarq-v1`, `tessarq-v2`, `tessarq-v3`, `tessarq-v4` |
-| Tags | `tessarq` |
+| Hostnames | `civ1-v1`, `civ1-v2`, `civ1-v3`, `civ1-v4` |
+| Tags | `civ1` |
 
 After a minute, each droplet's page (**Networking**) shows a **public IPv4** and a **private IP**
 (10.x.x.x, the VPC). Write down both for all four.
 
 ## 4. Firewall (browser)
 
-**Networking → Firewalls → Create Firewall**, name `tessarq`:
+**Networking → Firewalls → Create Firewall**, name `civ1`:
 
 | Inbound rule | Protocol / port | Sources |
 |---|---|---|
 | SSH | TCP 22 | **your own IP** only |
-| Custom | **UDP 51820** | tag **`tessarq`** (only the four droplets) |
+| Custom | **UDP 51820** | tag **`civ1`** (only the four droplets) |
 
-Keep the default outbound rules, and under **Apply to droplets** choose the tag `tessarq`.
+Keep the default outbound rules, and under **Apply to droplets** choose the tag `civ1`.
 
 ## 5. Get the code onto the droplets (PowerShell)
 
-Use the source archive (`git archive --format=tar.gz -o $HOME\Downloads\tessarq-src.tar.gz HEAD`
+Use the source archive (`git archive --format=tar.gz -o $HOME\Downloads\civ1-src.tar.gz HEAD`
 in the repository), or `git clone` on each droplet if `main` is pushed.
 
 ```powershell
 $ips = @("PUBLIC_IP_1", "PUBLIC_IP_2", "PUBLIC_IP_3", "PUBLIC_IP_4")   # in order v1..v4
-$key = "$HOME\.ssh\tessarq_do"
+$key = "$HOME\.ssh\civ1_do"
 foreach ($ip in $ips) {
-  scp -i $key -o StrictHostKeyChecking=accept-new $HOME\Downloads\tessarq-src.tar.gz "root@${ip}:"
-  ssh -i $key "root@$ip" "mkdir -p tessarq && tar xzf tessarq-src.tar.gz -C tessarq && apt-get update -q && apt-get install -y -q wireguard"
+  scp -i $key -o StrictHostKeyChecking=accept-new $HOME\Downloads\civ1-src.tar.gz "root@${ip}:"
+  ssh -i $key "root@$ip" "mkdir -p civ1 && tar xzf civ1-src.tar.gz -C civ1 && apt-get update -q && apt-get install -y -q wireguard"
 }
 ```
 
@@ -81,23 +81,23 @@ foreach ($ip in $ips) {
 ssh -i $key "root@$($ips[0])"
 ```
 ```sh
-# --- on tessarq-v1 ---
+# --- on civ1-v1 ---
 fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
 apt-get install -y build-essential
 curl https://sh.rustup.rs -sSf | sh -s -- -y && . ~/.cargo/env
-cd ~/tessarq && cargo build --release -p civ1-node -j 1
+cd ~/civ1 && cargo build --release -p civ1-node -j 1
 exit
 ```
 ```powershell
-scp -i $key "root@$($ips[0]):tessarq/target/release/tessarq" $HOME\Downloads\tessarq
-foreach ($ip in $ips[1..3]) { scp -i $key $HOME\Downloads\tessarq "root@${ip}:tessarq/tessarq-bin" }
+scp -i $key "root@$($ips[0]):civ1/target/release/civ1" $HOME\Downloads\civ1
+foreach ($ip in $ips[1..3]) { scp -i $key $HOME\Downloads\civ1 "root@${ip}:civ1/civ1-bin" }
 ```
 
 ## 7. Install (each droplet)
 
 ```powershell
-ssh -i $key "root@$($ips[0])" "~/tessarq/deploy/install.sh ~/tessarq/target/release/tessarq"
-foreach ($ip in $ips[1..3]) { ssh -i $key "root@$ip" "chmod +x ~/tessarq/tessarq-bin && ~/tessarq/deploy/install.sh ~/tessarq/tessarq-bin" }
+ssh -i $key "root@$($ips[0])" "~/civ1/deploy/install.sh ~/civ1/target/release/civ1"
+foreach ($ip in $ips[1..3]) { ssh -i $key "root@$ip" "chmod +x ~/civ1/civ1-bin && ~/civ1/deploy/install.sh ~/civ1/civ1-bin" }
 ```
 
 You're logged in as `root` on droplets, so `sudo` in the runbook is optional.
