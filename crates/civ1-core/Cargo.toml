@@ -7,7 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [lib]
-name = "tessarq_core"
+name = "civ1_core"
 
 [dependencies]
 ml-dsa.workspace = true
