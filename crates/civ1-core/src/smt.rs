@@ -33,11 +33,11 @@ fn link_hash(l: &Link) -> Hash32 {
 }
 
 pub fn leaf_hash(key: &Hash32, value: &Hash32) -> Hash32 {
-    hash_parts(b"tessarq/smt/leaf/v1", &[&key.0, &value.0])
+    hash_parts(b"civ1/smt/leaf/v1", &[&key.0, &value.0])
 }
 
 fn branch_hash(left: &Hash32, right: &Hash32) -> Hash32 {
-    hash_parts(b"tessarq/smt/node/v1", &[&left.0, &right.0])
+    hash_parts(b"civ1/smt/node/v1", &[&left.0, &right.0])
 }
 
 /// Bit `depth` of `key`, most significant bit first.
