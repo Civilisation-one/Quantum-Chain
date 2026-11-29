@@ -13,8 +13,8 @@ use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
-use tessarq_core::chain::{Chain, FinalizedBlock};
-use tessarq_core::state::State;
+use civ1_core::chain::{Chain, FinalizedBlock};
+use civ1_core::state::State;
 use tracing::warn;
 
 const SNAPSHOT_FILE: &str = "state.snap";
