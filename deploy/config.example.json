@@ -3,7 +3,7 @@
   "key_file": "key.enc.json",
   "key_password_file": "key.password",
   "genesis_file": "genesis.json",
-  "data_dir": "/var/lib/tessarq/data",
+  "data_dir": "/var/lib/civ1/data",
   "p2p_listen": "10.77.0.1:26650",
   "rpc_listen": "127.0.0.1:8650",
   "peers": [
