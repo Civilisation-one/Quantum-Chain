@@ -1,6 +1,6 @@
 # Native exchange on Civ1: design
 
-**Status:** built. Owner decision (2026-09-27): TSRQ gets its market **on Civ1 itself**, as an
+**Status:** built. Owner decision (2026-09-27): CIV1 gets its market **on Civ1 itself**, as an
 exchange built into the protocol, not a pool on another chain (see
 [mainnet-readiness.md](../launch/mainnet-readiness.md), C1–C2). The multi-asset ledger and bridge
 are protocol version 3, the pools protocol version 4, and the FRX router, factory and oracles
@@ -10,7 +10,7 @@ a live testnet pool are still to do (build order below). The proposed 0.05% burn
 
 ## What it takes
 
-A market needs a second asset to trade TSRQ against. Civ1 has only TSRQ, so the exchange has
+A market needs a second asset to trade CIV1 against. Civ1 has only CIV1, so the exchange has
 four parts, each a protocol change shipped through the upgrade mechanism:
 
 **Where the USDC lives (decided 2026-09-28): Base.** USDC exists only on chains its issuer, Circle,
@@ -180,13 +180,13 @@ pool, and tests assert that the reserve product never decreases after a swap.
 
 **Built** as validator decisions (`SeedPool`, `UnseedPool`, >2/3 of power) rather than a separate
 liquidity committee: the validators already decide the bridge, and one decision process is simpler
-to secure. USDC to pair with the bucket's TSRQ is first sent to the bucket's address
+to secure. USDC to pair with the bucket's CIV1 is first sent to the bucket's address
 (`asset-transfer` to `economics::liquidity_bridge()`), where it becomes protocol-owned.
 
-The 100M TSRQ liquidity-and-bridge bucket sits at a keyless address. Version 4 adds exactly one
+The 100M CIV1 liquidity-and-bridge bucket sits at a keyless address. Version 4 adds exactly one
 way to move it:
 
-- `SeedLiquidity { pool, tsrq }`, signed by k-of-n of a **liquidity committee** named at genesis,
+- `SeedLiquidity { pool, civ1 }`, signed by k-of-n of a **liquidity committee** named at genesis,
   moves TSRQ from the bucket **into a pool only**, together with the matching amount of the other
   asset, which the committee must deposit (so the committee sets the price with real money). The
   LP shares are credited to the **bucket's own address**, not to any person.
@@ -196,7 +196,7 @@ way to move it:
 - Per-block and per-day limits on how much can be seeded or removed.
 
 The first pool's starting price is set by the first `SeedLiquidity`: the USDC the committee
-deposits against the TSRQ it releases. That is the launch valuation, and it's an owner decision.
+deposits against the CIV1 it releases. That is the launch valuation, and it's an owner decision.
 
 ## 5. Wallet
 
@@ -220,7 +220,7 @@ Ordinary Ethereum wallets can't sign ML-DSA transactions, so users need a Civ1 w
 | 5 | v4 | AMM pools, swaps, LP shares (one clearing price per block) | 5–6 days | ✅ built |
 | 6 | v4 | Protocol-owned liquidity (`SeedPool`) | 2 days | ✅ built |
 | 7 | — | Web wallet and DEX (WASM ML-DSA, `crates/civ1-wallet`, `web/dex`) | 8–10 days | ✅ built |
-| 8 | — | Testnet: Base Sepolia vault, test USDC, a live TSRQ/USDC pool on Testnet-0 | 2–3 days | |
+| 8 | — | Testnet: Base Sepolia vault, test USDC, a live CIV1/USDC pool on Testnet-0 | 2–3 days | |
 | 9 | v5 | FRX router and factory, pool oracles, pause, timelocked governance, the 137 CIV1 countries and their treasuries ([frx.md](frx.md)) | — | ✅ built |
 
 About **6–7 weeks of building**, in sequence, each step with adversarial tests and an upgrade on
