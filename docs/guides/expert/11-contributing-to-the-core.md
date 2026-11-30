@@ -186,7 +186,8 @@ check that rejected every valid-block re-proposal by a different validator (see 
 - **Read the logs of a failed run before rerunning it.** Here, commit rounds that climbed by one per height pointed straight at the proposer schedule.
 - **Turn the symptom into a deterministic `Sim` test that fails first**, then fix.
 - **Run the randomized sweep with many seeds after any consensus change:** `SEEDS=$(seq -s, 1 64) cargo test -p civ1-core --test consensus_sim randomized_adversarial_sweep`.
-- **Multi-process tests must use ports below 49152 on Windows.** Blocks of the dynamic range are reserved, and binding there fails with `os error 10013`.
+- **Multi-process tests must listen below port 32768.** Above it, on Linux, is the range the system hands out as source ports for outgoing connections (on Windows and macOS, above 49152, where Windows also reserves blocks and binding fails with `os error 10013`). A node that tries to listen on a port some connection happens to hold fails with "address already in use". That was the second flake found here: the e2e tests listened in that range, the validators dial each other every second, and about one CI run in ten a validator or the faucet never came up. It looked like a stalled chain; three validators were finalising the whole time. Use `ports()` in `e2e_testnet.rs`.
+- **A test that times out should say what the processes were doing.** `Net::wait` prints the last lines of every node's log, so a process that failed to start is named in the failure instead of being found an hour later.
 
 ## Commits
 

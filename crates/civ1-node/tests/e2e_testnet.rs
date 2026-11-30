@@ -12,6 +12,28 @@ const BIN: &str = env!("CARGO_BIN_EXE_civ1");
 const AGENT: &str = env!("CARGO_BIN_EXE_civ1-agent");
 const FAUCET: &str = env!("CARGO_BIN_EXE_civ1-faucet");
 
+/// The first of 16 consecutive TCP ports for one test: `(p2p, rpc)` bases eight apart, with two
+/// more for a test's own service. No other test in this run uses them, and the operating system
+/// never hands them out by itself.
+///
+/// That last part matters. Every outgoing connection is given a source port from the system's
+/// ephemeral range (Linux: 32768-60999; Windows and macOS: 49152-65535), and a node that tries to
+/// listen on a port which some connection happens to hold fails with "address already in use".
+/// The validators here dial each other every second, so with listening ports in that range a
+/// validator or the faucet now and then never came up, and the test timed out waiting for it
+/// (seen on Linux CI on 2026-10-01 and 2026-11-30). All test ports are therefore below 32768.
+/// The block is chosen by process id, so that two test runs on one machine rarely meet.
+fn ports(test: u16) -> (u16, u16) {
+    const PER_TEST: u16 = 16;
+    const TESTS: u16 = 6;
+    const FIRST: u16 = 10_000;
+    const EPHEMERAL: u16 = 32_768;
+    assert!(test < TESTS);
+    let block = TESTS * PER_TEST;
+    let base = FIRST + (std::process::id() as u16 % ((EPHEMERAL - FIRST) / block)) * block + test * PER_TEST;
+    (base, base + 8)
+}
+
 struct Net {
     dir: PathBuf,
     rpc_base: u16,
@@ -81,7 +103,18 @@ impl Net {
             }
             std::thread::sleep(Duration::from_millis(300));
         }
-        panic!("timed out waiting for: {what}");
+        // What each process last said: a node that never started says why here.
+        let mut tails = String::new();
+        if let Ok(entries) = std::fs::read_dir(&self.dir) {
+            let mut logs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "log")).collect();
+            logs.sort();
+            for log in logs {
+                let text = std::fs::read_to_string(&log).unwrap_or_default();
+                let last: Vec<&str> = text.lines().rev().take(3).collect();
+                tails += &format!("\n  {}: {}", log.file_name().unwrap().to_string_lossy(), last.into_iter().rev().collect::<Vec<_>>().join(" | "));
+            }
+        }
+        panic!("timed out waiting for: {what}{tails}");
     }
 }
 
@@ -130,7 +163,7 @@ fn last_start(net: &Net, i: usize) -> (u64, u64) {
 #[test]
 fn four_process_testnet_end_to_end() {
     let pid = std::process::id() as u16;
-    let (p2p_base, rpc_base) = (20000 + (pid % 2000) * 4, 30000 + (pid % 2000) * 4);
+    let (p2p_base, rpc_base) = ports(0);
     let dir = std::env::temp_dir().join(format!("civ1-e2e-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
@@ -434,9 +467,7 @@ fn four_process_testnet_end_to_end() {
 #[test]
 fn upgrade_drill_old_binary_halts_new_binary_continues() {
     let pid = std::process::id() as u16;
-    // Below 49152: Windows reserves blocks of the dynamic range (bind fails with os error 10013).
-    // Disjoint from the other e2e test's ranges so both can run in parallel.
-    let (p2p_base, rpc_base) = (38000 + (pid % 1500) * 4, 10000 + (pid % 2000) * 4);
+    let (p2p_base, rpc_base) = ports(1);
     let dir = std::env::temp_dir().join(format!("civ1-upgrade-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
@@ -507,8 +538,7 @@ fn upgrade_drill_old_binary_halts_new_binary_continues() {
 #[test]
 fn only_authenticated_validators_and_trusted_peers_are_admitted() {
     let pid = std::process::id() as u16;
-    // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
-    let (p2p_base, rpc_base) = (44000 + (pid % 400) * 6, 18000 + (pid % 330) * 6);
+    let (p2p_base, rpc_base) = ports(2);
     let dir = std::env::temp_dir().join(format!("civ1-peers-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
@@ -738,9 +768,8 @@ fn http_post(port: u16, path: &str, body: &str, forwarded_for: &str) -> (u16, Va
 #[test]
 fn faucet_sends_once_per_address_and_ip() {
     let pid = std::process::id() as u16;
-    // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
-    let (p2p_base, rpc_base) = (46300 + (pid % 250) * 5, 47600 + (pid % 250) * 5);
-    let faucet_port = rpc_base + 4;
+    let (p2p_base, rpc_base) = ports(3);
+    let faucet_port = rpc_base + 6;
     let dir = std::env::temp_dir().join(format!("civ1-faucet-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
@@ -826,8 +855,7 @@ fn faucet_sends_once_per_address_and_ip() {
 #[test]
 fn bridge_and_exchange_over_rpc_through_protocol_5() {
     let pid = std::process::id() as u16;
-    // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
-    let (p2p_base, rpc_base) = (48900 + (pid % 50) * 5, 9000 + (pid % 200) * 5);
+    let (p2p_base, rpc_base) = ports(4);
     let dir = std::env::temp_dir().join(format!("civ1-bridge-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
@@ -1060,8 +1088,8 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
         return;
     };
     let pid = std::process::id() as u16;
-    // Ranges no other test here uses, below Windows' reserved dynamic ports.
-    let (p2p_base, rpc_base, anvil_port) = (7000 + (pid % 190) * 5, 8000 + (pid % 190) * 5, 6500 + pid % 400);
+    let (p2p_base, rpc_base) = ports(5);
+    let anvil_port = rpc_base + 6;
     let dir = std::env::temp_dir().join(format!("civ1-relayer-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
