@@ -2,7 +2,9 @@ name: Civ1 chain validation
 on:
   pull_request:
   push:
-    branches: [main]
+    # Branches named claude/* are checked on push as well: where a repository has no main yet,
+    # there is no pull request for them to run against.
+    branches: [main, "claude/**"]
 permissions:
   contents: read
 jobs:
