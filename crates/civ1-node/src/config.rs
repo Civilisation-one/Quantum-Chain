@@ -67,6 +67,13 @@ pub struct NodeConfig {
     /// memory doesn't grow with the chain's age.
     #[serde(default = "default_blocks_in_memory")]
     pub blocks_in_memory: usize,
+    /// Take a client's address for the RPC rate limits from the last `X-Forwarded-For` entry
+    /// instead of from the connection. Set it on a node whose RPC is reached only through a
+    /// reverse proxy (Caddy) that sets the header: otherwise every client shares the proxy's
+    /// address and one limit. Leave it off anywhere a client can connect directly, where the
+    /// header would let it pick its own address.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trust_forwarded_for: bool,
 }
 
 pub const DEFAULT_BLOCKS_IN_MEMORY: usize = 1000;

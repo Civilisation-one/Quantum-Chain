@@ -6,6 +6,7 @@ pub mod compact;
 pub mod config;
 pub mod eth;
 pub mod handshake;
+pub mod metrics;
 pub mod node;
 pub mod rpc;
 pub mod store;

@@ -118,6 +118,10 @@ impl Net {
     }
 }
 
+fn now_s() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64()
+}
+
 /// Minimal HTTP GET (the explorer returns HTML, which `civ1 get` doesn't parse).
 fn http_get(port: u16, path: &str) -> String {
     use std::io::{Read, Write};
@@ -203,6 +207,30 @@ fn four_process_testnet_end_to_end() {
     let page = http_get(rpc_base, "/explorer");
     assert!(page.starts_with("HTTP/1.1 200") && page.contains("CIV1 Explorer") && page.to_lowercase().contains("content-security-policy"), "{page:.300}");
 
+    // Monitoring: the Prometheus endpoint is well formed and agrees with the chain.
+    let metrics = |i: u16| -> String {
+        let scrape = http_get(rpc_base + i, "/metrics");
+        let (head, body) = scrape.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 200") && head.to_lowercase().contains("text/plain; version=0.0.4"), "{head}");
+        for line in body.lines().filter(|l| !l.starts_with('#') && !l.is_empty()) {
+            let (name, value) = line.rsplit_once(' ').unwrap();
+            assert!(name.starts_with("civ1_") && value.parse::<f64>().is_ok(), "malformed sample: {line}");
+        }
+        body.to_string()
+    };
+    let sample = |body: &str, name: &str| -> f64 {
+        body.lines().find_map(|l| l.strip_prefix(name).and_then(|rest| rest.strip_prefix(' '))).unwrap_or_else(|| panic!("no sample {name}")).parse().unwrap()
+    };
+    let m = metrics(0);
+    assert!(sample(&m, "civ1_height") >= 3.0 && sample(&m, "civ1_validators") == 4.0 && sample(&m, "civ1_is_validator") == 1.0);
+    assert!(sample(&m, "civ1_peers") >= 3.0, "connected to the other three validators");
+    assert!(sample(&m, "civ1_last_commit_power") >= 30.0 && sample(&m, "civ1_validator_power") == 40.0, "more than 2/3 of the power signed the last block");
+    assert_eq!(m.lines().filter(|l| l.starts_with("civ1_validator_signed_last_block{")).count(), 4, "one sample per validator");
+    assert!(sample(&m, "civ1_protocol_version") == 1.0 && sample(&m, "civ1_scheduled_upgrade_version") == 0.0);
+    assert!(m.contains(r#"civ1_depin_nodes{status="active"} 0"#) && m.contains(r#"civ1_build_info{version=""#));
+    let age_s = now_s() - sample(&m, "civ1_last_block_time_seconds");
+    assert!((-5.0..30.0).contains(&age_s), "the last block is recent: {age_s} s old");
+
     // DePIN lifecycle through the CLI.
     let d = dir.to_str().unwrap();
     let rpc0 = net.rpc(0);
@@ -239,6 +267,7 @@ fn four_process_testnet_end_to_end() {
     let status_on_all = |want: &str| (0..4).all(|i| net.get(i, &format!("node/{node_id}")).is_some_and(|n| n["status"] == want));
     heartbeat("60000");
     net.wait("node active on every validator", 30, || status_on_all("active"));
+    assert!(metrics(1).contains(r#"civ1_depin_nodes{status="active"} 1"#), "and counted as active in the metrics");
     let rec = net.get(2, &format!("node/{node_id}")).unwrap();
     assert_eq!(rec["heartbeat_sequence"], 1);
     assert!(rec["last_heartbeat_receipt"].is_string(), "{rec}");

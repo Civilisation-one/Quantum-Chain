@@ -92,6 +92,8 @@ pub fn now_ms() -> u64 {
 pub struct Shared {
     pub chain: RwLock<Chain>,
     pub consensus: Mutex<String>,
+    /// The round the consensus engine is in for the next block (for `/metrics`).
+    pub round: AtomicU64,
     pub peers: AtomicU64,
     pub validator: Option<Address>,
     pub events: mpsc::UnboundedSender<Event>,
@@ -311,6 +313,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
     let shared = Arc::new(Shared {
         chain: RwLock::new(chain),
         consensus: Mutex::new(String::new()),
+        round: AtomicU64::new(0),
         peers: AtomicU64::new(0),
         validator: me,
         events: events_tx.clone(),
@@ -359,7 +362,7 @@ pub async fn run(config_path: PathBuf, max_protocol_version: Option<u32>) -> Res
             }
         });
     }
-    crate::rpc::serve(cfg.rpc_listen.clone(), shared.clone()).await?;
+    crate::rpc::serve(cfg.rpc_listen.clone(), shared.clone(), cfg.trust_forwarded_for).await?;
 
     let mut node = Node {
         shared,
@@ -390,6 +393,7 @@ impl Node {
         chain.now_ms = now_ms();
         let r = f(&mut self.engine, &mut chain);
         *self.shared.consensus.lock().unwrap() = self.engine.summary();
+        self.shared.round.store(self.engine.round as u64, Ordering::Relaxed);
         r
     }
 

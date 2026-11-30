@@ -4,10 +4,12 @@ A standalone Layer-1 blockchain. Its native transactions carry out the
 [Civilisation.One DePIN](https://github.com/Civilisation-one/DePIN) contribution lifecycle, and it
 uses post-quantum cryptography throughout.
 
-> **This repository** is the Developer 8 working line of the chain. It carries the full history of
-> [`Quantum-Chain`](https://github.com/Civilisation-one/Quantum-Chain) plus the work done since:
+> **Where this lives.** The chain has one history in two repositories:
+> [`Quantum-Chain`](https://github.com/Civilisation-one/Quantum-Chain) is the canonical one, and
+> [`Dev8-DePIN-Distributed-Systems-Engineer`](https://github.com/Civilisation-one/Dev8-DePIN-Distributed-Systems-Engineer)
+> is the Developer 8 working line, which can be ahead of it.
 > [docs/PLAN.md](docs/PLAN.md) says where things stand and what comes next,
-> [AGENTS.md](AGENTS.md) how work is done here, and [CLAUDE.md](CLAUDE.md) where things are.
+> [AGENTS.md](AGENTS.md) how work is done, and [CLAUDE.md](CLAUDE.md) where things are.
 
 - **Own chain, own validators.** Tendermint-style BFT consensus. A block is final once validators holding more than 2/3 of voting power sign it. There are no forks or reorgs, and consensus stays safe while less than 1/3 of voting power is Byzantine.
 - **Post-quantum by default.** Every transaction, vote, proposal, node enrollment and contribution event is signed with **ML-DSA-65** (FIPS 204, formerly Dilithium). Each message type signs under its own context string, so a signature for one type can't be replayed as another. All hashing is **SHA3-256**.
@@ -47,7 +49,7 @@ done
 $Q verify-receipt --genesis testnet/genesis.json --event <event_id>
 ```
 
-RPC endpoints: `GET /status /block/{h} /account/{addr} /node/{id} /contribution/{id} /receipt/{id} /experiment/{id} /validators /genesis`, `POST /tx`.
+RPC endpoints: `GET /status /block/{h} /account/{addr} /node/{id} /contribution/{id} /receipt/{id} /experiment/{id} /validators /genesis`, `POST /tx`, and `GET /metrics` for monitoring ([deploy/monitoring](deploy/monitoring/README.md)).
 
 ## Validation
 

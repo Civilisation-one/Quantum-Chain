@@ -646,6 +646,7 @@ fn testnet(
             key_password_file: None,
             snapshot_interval_blocks: config::DEFAULT_SNAPSHOT_INTERVAL,
             blocks_in_memory: config::DEFAULT_BLOCKS_IN_MEMORY,
+            trust_forwarded_for: false,
         };
         std::fs::write(nd.join("config.json"), serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
     }

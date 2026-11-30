@@ -18,8 +18,8 @@ where it lives, and the commands that prove it works. The plan is [`docs/PLAN.md
 
 | Repository | What it holds | Role |
 |---|---|---|
-| `Dev8-DePIN-Distributed-Systems-Engineer` (this one) | The whole chain: Rust workspace, Solidity contracts, browser wallet and DEX, deploy kit, docs; plus the plan and working rules | **Working line.** Ahead of `Quantum-Chain` |
-| [`Quantum-Chain`](https://github.com/Civilisation-one/Quantum-Chain) | The same chain, as of 2026-11-29 (`72dbaef`, which does not build) | **Upstream.** Takes this line when a human pulls it |
+| [`Quantum-Chain`](https://github.com/Civilisation-one/Quantum-Chain) | The whole chain: Rust workspace, Solidity contracts, browser wallet and DEX, deploy kit, docs, the plan and these rules | **Canonical** |
+| [`Dev8-DePIN-Distributed-Systems-Engineer`](https://github.com/Civilisation-one/Dev8-DePIN-Distributed-Systems-Engineer) | The same history. Developer 8's working line: changes are made and checked here first when they can't be pushed to the canonical repository | **Working line**, can be ahead |
 | [`DePIN`](https://github.com/Civilisation-one/DePIN) | DePIN architecture, the CIV1 compatibility profile, conformance vectors, a Python prototype | **Specification.** Must agree with the chain |
 
 ```

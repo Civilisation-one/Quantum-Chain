@@ -213,13 +213,7 @@ impl Faucet {
     }
 
     fn client_ip(&self, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
-        if self.cfg.trust_forwarded_for {
-            let last = headers.get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(',')).last();
-            if let Some(ip) = last.and_then(|s| s.trim().parse().ok()) {
-                return ip;
-            }
-        }
-        peer.ip()
+        civ1_node::rpc::client_ip(self.cfg.trust_forwarded_for, peer, headers)
     }
 }
 

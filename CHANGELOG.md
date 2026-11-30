@@ -43,6 +43,12 @@ is CIV1 in the CLI and RPC (`civ1`, `civ1_for_asset`, `civ1_reserve`), and the s
 `CIV1SNAP`. The protocol, P2P and snapshot version numbers are unchanged, because there is no
 earlier `civ1` network to tell apart.
 
+**Monitoring (2026-11-30).** Every node serves `GET /metrics` in the Prometheus format, and
+`deploy/monitoring/` has alert rules (a stalled chain, a validator that stopped signing, a thin
+quorum, lost peers, an upgrade this binary can't follow), tests for those rules, and what to do
+when each fires. A node behind a reverse proxy can limit each client separately
+(`trust_forwarded_for`), instead of all clients sharing the proxy's address.
+
 **One name everywhere (2026-11-30).** The wrapped token contract is `WrappedCIV1`, symbol
 `wCIV1`, and no earlier name of the project is left in the code, tests or docs. No contract is
 deployed for CIV1 yet: the Sepolia test deployments made under earlier names are retired

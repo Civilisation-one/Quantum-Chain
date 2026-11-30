@@ -10,18 +10,19 @@ two-developer chain project needs.
 
 ## What this repository is
 
-`Dev8-DePIN-Distributed-Systems-Engineer` is the **Developer 8 working line of the CIV1 chain**.
-Developer 8 owns the DePIN layer: node registration, heartbeats, status, bounded work and the
-public audit view.
+The CIV1 chain: the node and CLI, the contracts, the browser wallet and DEX, the deploy kit and
+the docs. It has one history in two repositories:
 
-It holds the whole chain, not a part of it: the full history of
-[`Civilisation-one/Quantum-Chain`](https://github.com/Civilisation-one/Quantum-Chain) up to
-`72dbaef` (2026-11-29), and everything built since. `Quantum-Chain` can take this line with one
-`git pull`; [`docs/PLAN.md`](docs/PLAN.md) says how. Until a human does that, this repository is
-ahead of it.
+- [`Civilisation-one/Quantum-Chain`](https://github.com/Civilisation-one/Quantum-Chain) is the
+  canonical one.
+- [`Civilisation-one/Dev8-DePIN-Distributed-Systems-Engineer`](https://github.com/Civilisation-one/Dev8-DePIN-Distributed-Systems-Engineer)
+  is the working line of Developer 8, who owns the DePIN layer: node registration, heartbeats,
+  status, bounded work and the public audit view. Changes are made and checked there first when
+  they can't be pushed to the canonical repository, so it can be ahead.
 
-The DePIN specification lives in [`Civilisation-one/DePIN`](https://github.com/Civilisation-one/DePIN).
-`CLAUDE.md` has the full map.
+The rules below are the same in both. [`docs/PLAN.md`](docs/PLAN.md) says how the two are brought
+together. The DePIN specification lives in
+[`Civilisation-one/DePIN`](https://github.com/Civilisation-one/DePIN). `CLAUDE.md` has the full map.
 
 ## The loop
 

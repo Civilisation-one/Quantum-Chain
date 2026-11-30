@@ -34,9 +34,9 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 | A3 | Upgrades rehearsed on separate machines | ◐ | O | Code done; rehearse `signal-upgrade` on Testnet-0 |
 | A4 | Testnet-1: ≥ 7 validators, independent operators | ✗ | O (recruit), C (kit ready) | [validator-onboarding.md](validator-onboarding.md) |
 | A5 | 24-hour soak with node kills, twice, no fork or stall | ✗ | C (harness), O (run) | |
-| A6 | Monitoring and alerting | ✗ | C | Metrics endpoint, dashboards, alerts on stalled height, missing validators, peer loss |
-| A7 | Incident runbook, on-call, rollback-by-upgrade procedure | ✗ | C (write), O (on call) | |
-| A8 | Public RPC fleet with per-client rate limits | ◐ | C | Behind Caddy all clients share one limit (node doesn't read `X-Forwarded-For` yet); need ≥ 2 RPC nodes |
+| A6 | Monitoring and alerting | ◐ | C (built), O (run it) | `GET /metrics`, alert rules with tests, and what to do for each alert: [deploy/monitoring](../../deploy/monitoring/README.md). Still to do: a Prometheus and an Alertmanager actually running, with someone receiving the alerts; dashboards |
+| A7 | Incident runbook, on-call, rollback-by-upgrade procedure | ◐ | C (written), O (on call) | Written: [deploy/monitoring/README.md](../../deploy/monitoring/README.md#when-an-alert-fires). Not yet rehearsed on a real network; no on-call rota |
+| A8 | Public RPC fleet with per-client rate limits | ◐ | C (built), O (machines) | Per-client limits behind Caddy are built and tested (`trust_forwarded_for`); still need ≥ 2 RPC nodes |
 | A9 | Checkpoint anchoring to Ethereum (T8) | ✗ | C (relayer), O (fund) | Makes history publicly checkable |
 | A10 | Contract admin to a multisig; Etherscan verification (T9) | ✗ | O (multisig), C (scripts) | [DEPLOYMENTS.md](../DEPLOYMENTS.md) pending list |
 | A11 | Bug bounty with a scope and payout table | ✗ | C (scope), O (fund) | |

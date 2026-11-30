@@ -1,0 +1,26 @@
+# Prometheus configuration for a CIV1 network. Copy to /etc/prometheus/prometheus.yml on the
+# monitoring machine, put alerts.yml beside it, and list every node under `targets`.
+# Check it:  promtool check config prometheus.yml
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["127.0.0.1:9093"]   # Alertmanager: where alerts become e-mail, chat or pages
+
+scrape_configs:
+  - job_name: civ1
+    metrics_path: /metrics
+    static_configs:
+      # Each node's RPC address, as seen from here. Validators listen on the private mesh only.
+      - targets: ["10.77.0.1:8650", "10.77.0.2:8650", "10.77.0.3:8650", "10.77.0.4:8650"]
+        labels:
+          role: validator
+      - targets: ["10.77.0.5:8650"]
+        labels:
+          role: rpc

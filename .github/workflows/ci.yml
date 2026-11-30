@@ -71,6 +71,14 @@ jobs:
         env:
           # The runner's kernel settings don't allow Chrome's sandbox for an unprivileged user.
           CIV1_BROWSER_ARGS: --no-sandbox
+  # The alert rules are code too: a healthy network must raise nothing, and each failure its alert.
+  monitoring:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends prometheus
+      - run: promtool check rules deploy/monitoring/alerts.yml
+      - run: promtool test rules deploy/monitoring/alerts.test.yml
   contracts:
     runs-on: ubuntu-latest
     defaults:
