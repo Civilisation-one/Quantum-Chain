@@ -62,8 +62,8 @@ and a client that sends its own `X-Forwarded-For` is still counted by its real a
 | `civ1_consensus_round` | Round the node is in for the next block. 0 is normal |
 | `civ1_peers` | Authenticated peers connected |
 | `civ1_validators`, `civ1_validator_power` | Size and total voting power of the validator set |
-| `civ1_last_commit_power` | Voting power that signed the last block. Finality needs more than 2/3 of the total |
-| `civ1_validator_signed_last_block{validator,address}` | 1 if that validator signed the last block |
+| `civ1_last_commit_power` | Voting power in this node's certificate for the last block. Always more than 2/3 of the total, and often not all of it: a block is final before the slowest signatures arrive |
+| `civ1_validator_last_signed_height{validator,address}` | The most recent block that validator signed, among the certificates this node holds for its last 200 blocks. Compare it with `civ1_height`, and take the highest value any node reports |
 | `civ1_is_validator` | 1 on a validator, 0 on a full node |
 | `civ1_protocol_version`, `civ1_supported_protocol_version` | What the chain runs, and the most this binary can run |
 | `civ1_scheduled_upgrade_version`, `civ1_scheduled_upgrade_height` | The scheduled upgrade, or 0 |
@@ -86,7 +86,7 @@ Read the node's log first, whatever the alert: `journalctl -u civ1 -n 200 --no-p
    (`sudo wg show`), then restart it: `sudo systemctl restart civ1`. It catches up by itself.
 3. **Every node:** fewer than 2/3 of the voting power is online and connected. The chain is safe:
    it cannot fork, it waits. Find which validators are down (`Civ1NodeDown`,
-   `civ1_validator_signed_last_block`) and bring them back. The chain resumes as soon as more than
+   `civ1_validator_last_signed_height`) and bring them back. The chain resumes as soon as more than
    2/3 is back; nothing needs to be reset.
 4. **Every node is up and connected, and it still does not move:** look for
    `halted for protocol upgrade` in the logs (see the upgrade section below). If that isn't it,
@@ -115,9 +115,12 @@ journalctl -u civ1 -n 100 --no-pager
 
 ### A validator has stopped signing
 
-`Civ1ValidatorNotSigning`: one validator's signature has been missing for five minutes. The chain
-still finalises while more than 2/3 sign, so this is a warning, and the moment to act: the next
-one to stop may cost finality. Tell that validator's operator; they follow "A node is down".
+`Civ1ValidatorNotSigning`: no node has seen this validator sign any of the last 100 blocks.
+Missing from a single block's certificate means nothing: a block is final as soon as more than
+2/3 of the power has signed, so in a healthy network of four most certificates carry three
+signatures, and which three varies. Missing from a hundred is a validator that has stopped. The
+chain still finalises while more than 2/3 sign, so this is a warning, and the moment to act: the
+next one to stop may cost finality. Tell that validator's operator; they follow "A node is down".
 
 ### An upgrade this node can't follow
 
@@ -143,7 +146,7 @@ There is no rollback of blocks: a finalised block stays final. A bad release is 
 
 | Alert | What to do |
 |---|---|
-| `Civ1ThinQuorum` | Find who is not signing (`civ1_validator_signed_last_block`) before another validator stops |
+| `Civ1ThinQuorum` | Only just more than 2/3 of the validators are signing. Bring back the ones `Civ1ValidatorNotSigning` names before another one stops |
 | `Civ1RoundsFailing` | A proposer is offline or messages are slow. Check `Civ1NodeDown` and the latency between validators |
 | `Civ1ValidatorIsolated` | Check the mesh, the firewall and the node's `peers` list |
 | `Civ1NodeBehind` | It is catching up. If the gap doesn't shrink, restart it and read its log |

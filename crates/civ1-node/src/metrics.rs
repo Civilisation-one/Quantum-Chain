@@ -16,6 +16,9 @@ use civ1_core::state::{ContributionStatus, NodeStatus};
 
 use crate::node::Shared;
 
+/// How many of the most recent blocks are searched for each validator's last signature.
+const SIGNING_WINDOW: usize = 200;
+
 /// The text of one scrape, built metric by metric.
 #[derive(Default)]
 struct Scrape(String);
@@ -93,25 +96,42 @@ pub fn render(s: &Shared) -> String {
         upgrade.map_or(0, |u| u.activation_height),
     );
 
-    // Who signed the certificate of the last block: a validator missing here for long has stopped.
+    // When each validator last signed. A block is final as soon as more than 2/3 of the power has
+    // signed it, so a certificate usually lacks the slowest validators: in a healthy network of
+    // four, most carry three signatures, and which three varies. Being absent from one
+    // certificate therefore means nothing; being absent from all the recent ones means the
+    // validator has stopped. Both the certificate this node made for each block and the one the
+    // next proposer put in its block are read, over the last blocks held in memory.
     let vset = &st.validators;
-    let signed: BTreeMap<_, _> = c.last_commit().map(|cert| cert.precommits.into_iter().map(|v| (v.validator, ())).collect()).unwrap_or_default();
+    let mut last_signed: BTreeMap<_, u64> = BTreeMap::new();
+    for fb in c.blocks.iter().rev().take(SIGNING_WINDOW) {
+        for cert in [Some(&fb.cert), fb.block.last_commit.as_ref()].into_iter().flatten() {
+            for v in cert.precommits.iter().filter(|v| v.block_hash == Some(cert.block_hash)) {
+                let h = last_signed.entry(v.validator).or_default();
+                *h = (*h).max(cert.height);
+            }
+        }
+    }
     let names: BTreeMap<_, _> = c.genesis.validators.iter().map(|v| (address_of(&v.public_key), v.name.as_str())).collect();
     let total_power: u64 = vset.validators.iter().map(|v| v.power).sum();
-    let signed_power: u64 = vset.validators.iter().filter(|v| signed.contains_key(&v.address)).map(|v| v.power).sum();
+    let signed_power: u64 = c.last_commit().map_or(0, |cert| cert.precommits.iter().map(|v| vset.power_of(&v.validator)).sum());
     m.gauge("validators", "Validators in the set.", vset.validators.len());
     m.gauge("validator_power", "Total voting power of the validator set.", total_power);
     m.gauge(
         "last_commit_power",
-        "Voting power that signed the certificate of the last finalised block. Finality needs more than 2/3 of the total.",
+        "Voting power in this node's certificate for the last block. Always more than 2/3 of the total, and often not all of it: the block was final before the slowest signatures arrived.",
         signed_power,
     );
     m.gauge("is_validator", "1 when this node is a validator, 0 when it is a full node.", u8::from(s.validator.is_some()));
-    m.metric("validator_signed_last_block", "gauge", "1 when the validator's signature is in the certificate of the last finalised block, else 0.");
+    m.metric(
+        "validator_last_signed_height",
+        "gauge",
+        "Height of the most recent block this validator signed, among the certificates this node holds for its last blocks. 0 if none of them.",
+    );
     for v in &vset.validators {
         let address = v.address.to_hex();
         let name = names.get(&v.address).copied().unwrap_or("");
-        m.sample("validator_signed_last_block", &[("validator", name), ("address", &address)], u8::from(signed.contains_key(&v.address)));
+        m.sample("validator_last_signed_height", &[("validator", name), ("address", &address)], last_signed.get(&v.address).copied().unwrap_or(0));
     }
 
     m.gauge("total_supply", "Total supply, in CIV1.", civ1(st.total_supply));

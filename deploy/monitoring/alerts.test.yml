@@ -14,10 +14,20 @@ tests:
         values: '100+30x20'
       - series: 'civ1_height{job="civ1", instance="v2"}'
         values: '100+30x20'
-      - series: 'civ1_validator_signed_last_block{job="civ1", instance="v1", validator="v3", address="aa"}'
-        values: '1x20'
+      # Four validators. v4 is the slowest: its signature misses the certificates v1 holds, but it
+      # still signs, and v2 sees it. That must not raise anything.
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v1", address="a1"}'
+        values: '100+30x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v2", address="a2"}'
+        values: '100+30x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v3", address="a3"}'
+        values: '99+30x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v4", address="a4"}'
+        values: '0x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v2", validator="v4", address="a4"}'
+        values: '98+30x20'
       - series: 'civ1_last_commit_power{job="civ1", instance="v1"}'
-        values: '40x20'
+        values: '30x20'
       - series: 'civ1_validator_power{job="civ1", instance="v1"}'
         values: '40x20'
       - series: 'civ1_consensus_round{job="civ1", instance="v1"}'
@@ -73,10 +83,17 @@ tests:
         values: '500x20'
       - series: 'civ1_height{job="civ1", instance="v2"}'
         values: '400x20'
-      - series: 'civ1_validator_signed_last_block{job="civ1", instance="v1", validator="v3", address="aa"}'
-        values: '1x3 0x16'
-      - series: 'civ1_validator_signed_last_block{job="civ1", instance="v2", validator="v3", address="aa"}'
-        values: '1x3 0x16'
+      # v3 stopped at height 200: no node has seen it sign since. v1, v2 and v4 still sign.
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v1", address="a1"}'
+        values: '500x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v2", address="a2"}'
+        values: '500x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v4", address="a4"}'
+        values: '499x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v3", address="a3"}'
+        values: '200x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v2", validator="v3", address="a3"}'
+        values: '200x20'
       - series: 'civ1_last_commit_power{job="civ1", instance="v1"}'
         values: '30x20'
       - series: 'civ1_validator_power{job="civ1", instance="v1"}'
@@ -115,17 +132,17 @@ tests:
       - eval_time: 10m
         alertname: Civ1ValidatorNotSigning
         exp_alerts:
-          - exp_labels: { severity: warning, validator: v3, address: aa }
+          - exp_labels: { severity: warning, validator: v3, address: a3 }
             exp_annotations:
-              summary: "validator v3 has not signed a block for 5 minutes"
-              description: "Address aa. Its node is down, cut off, or halted for an upgrade it does not implement. Runbook: deploy/monitoring/README.md#a-validator-has-stopped-signing"
+              summary: "validator v3 has signed none of the last 300 blocks"
+              description: "Address a3. Its node is down, cut off, or halted for an upgrade it does not implement. Runbook: deploy/monitoring/README.md#a-validator-has-stopped-signing"
       - eval_time: 12m
         alertname: Civ1ThinQuorum
         exp_alerts:
-          - exp_labels: { severity: warning, job: civ1, instance: v1 }
+          - exp_labels: { severity: warning }
             exp_annotations:
-              summary: "blocks are finalising with 75% of the voting power"
-              description: "More than 2/3 is needed. Find the validators that are not signing before another one stops."
+              summary: "one more validator down and the chain stops"
+              description: "Only just more than 2/3 of the validators are signing. Bring back the ones named by Civ1ValidatorNotSigning before another one stops."
       - eval_time: 10m
         alertname: Civ1RoundsFailing
         exp_alerts:

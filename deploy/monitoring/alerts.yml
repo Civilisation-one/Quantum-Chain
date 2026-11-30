@@ -28,27 +28,31 @@ groups:
           summary: "{{ $labels.instance }} does not answer"
           description: "The process is down, the machine is, or the network between it and Prometheus is. Runbook: deploy/monitoring/README.md#a-node-is-down"
 
-      # A validator whose signature has been missing from every certificate for five minutes.
-      # One missing validator costs nothing yet; the next one may cost finality.
+      # A validator that has signed none of the last 100 blocks, as seen from any node. Missing
+      # from one certificate is normal (a block is final before the slowest signatures arrive);
+      # missing from a hundred is a validator that has stopped. One costs nothing yet; the next
+      # may cost finality.
       - alert: Civ1ValidatorNotSigning
-        expr: max by (validator, address) (civ1_validator_signed_last_block) == 0
+        expr: scalar(max(civ1_height)) - max by (validator, address) (civ1_validator_last_signed_height) > 100
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "validator {{ $labels.validator }} has not signed a block for 5 minutes"
+          summary: "validator {{ $labels.validator }} has signed none of the last {{ $value }} blocks"
           description: "Address {{ $labels.address }}. Its node is down, cut off, or halted for an upgrade it does not implement. Runbook: deploy/monitoring/README.md#a-validator-has-stopped-signing"
 
-      # The last certificate was signed by less than 5/6 of the power: one more loss of that
-      # size and nothing finalises. (Finality needs more than 2/3.)
+      # So few validators are signing that losing one more stops the chain. With k of n signing
+      # (equal power), finality needs k > 2n/3; this fires when k - 1 would no longer be enough.
       - alert: Civ1ThinQuorum
-        expr: civ1_last_commit_power / civ1_validator_power < 5 / 6
+        expr: >-
+          count(scalar(max(civ1_height)) - max by (validator, address) (civ1_validator_last_signed_height) <= 100) * 3
+          <= scalar(max(civ1_validators)) * 2 + 3
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: "blocks are finalising with {{ $value | humanizePercentage }} of the voting power"
-          description: "More than 2/3 is needed. Find the validators that are not signing before another one stops."
+          summary: "one more validator down and the chain stops"
+          description: "Only just more than 2/3 of the validators are signing. Bring back the ones named by Civ1ValidatorNotSigning before another one stops."
 
       # Blocks keep needing several rounds: proposers are failing or the network is slow.
       - alert: Civ1RoundsFailing

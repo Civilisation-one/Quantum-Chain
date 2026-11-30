@@ -225,7 +225,11 @@ fn four_process_testnet_end_to_end() {
     assert!(sample(&m, "civ1_height") >= 3.0 && sample(&m, "civ1_validators") == 4.0 && sample(&m, "civ1_is_validator") == 1.0);
     assert!(sample(&m, "civ1_peers") >= 3.0, "connected to the other three validators");
     assert!(sample(&m, "civ1_last_commit_power") >= 30.0 && sample(&m, "civ1_validator_power") == 40.0, "more than 2/3 of the power signed the last block");
-    assert_eq!(m.lines().filter(|l| l.starts_with("civ1_validator_signed_last_block{")).count(), 4, "one sample per validator");
+    // A block is final at three signatures of four, so no single certificate need hold all
+    // four: what shows a validator is alive is that it signed some recent block.
+    let signing = |m: &str| m.lines().filter(|l| l.starts_with("civ1_validator_last_signed_height{") && !l.ends_with(" 0")).count();
+    assert_eq!(m.lines().filter(|l| l.starts_with("civ1_validator_last_signed_height{")).count(), 4, "one sample per validator");
+    net.wait("every validator has signed a recent block", 30, || signing(&metrics(0)) == 4);
     assert!(sample(&m, "civ1_protocol_version") == 1.0 && sample(&m, "civ1_scheduled_upgrade_version") == 0.0);
     assert!(m.contains(r#"civ1_depin_nodes{status="active"} 0"#) && m.contains(r#"civ1_build_info{version=""#));
     let age_s = now_s() - sample(&m, "civ1_last_block_time_seconds");

@@ -83,7 +83,7 @@ signatures are lowercase hex strings.
 | Method and path | Returns |
 |---|---|
 | `GET /status` | Chain ID, genesis hash, height, last block hash and time, state root, peers, mempool size, total supply, burned, supply floor, rewards-pool and insurance-fund balances, node and contribution counts, consensus round state, `protocol_version`, `supported_protocol_version` (this binary), `scheduled_upgrade`, `upgrade_signals`, `propagation` (compact-proposal counters) |
-| `GET /metrics` | The node's health in the Prometheus text format: height, time of the last block, consensus round, peers, who signed the last block, protocol and upgrade versions, DePIN node and contribution counts. For monitoring, not for clients ([deploy/monitoring](../../../deploy/monitoring/README.md)) |
+| `GET /metrics` | The node's health in the Prometheus text format: height, time of the last block, consensus round, peers, when each validator last signed, protocol and upgrade versions, DePIN node and contribution counts. For monitoring, not for clients ([deploy/monitoring](../../../deploy/monitoring/README.md)) |
 | `GET /block/{height}` | The finalised block and its commit certificate |
 | `GET /account/{address}` | `{balance, nonce}`. An unknown address returns zeros, not an error. |
 | `GET /node/{id}` | The node's public audit view: class, simulated flag, resource, capability, `status` (evaluated at the last finalised block, `status_as_of_height` / `status_as_of_ms`), lease, heartbeat sequence and receipt. No operator account or public key. |
