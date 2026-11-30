@@ -45,14 +45,14 @@ impl EthKey {
     }
 
     pub fn address(&self) -> EthAddress {
-        let point = self.0.verifying_key().to_encoded_point(false);
+        let point = self.0.verifying_key().to_sec1_point(false);
         EthAddress(keccak(&point.as_bytes()[1..])[12..].try_into().unwrap())
     }
 
     /// `(y_parity, r, s)` over a 32-byte digest; k256 signs deterministically (RFC 6979) with a
     /// low `s`, as Ethereum requires.
     fn sign_digest(&self, digest: &[u8; 32]) -> (u8, [u8; 32], [u8; 32]) {
-        let (sig, rec) = self.0.sign_prehash_recoverable(digest).expect("signing a 32-byte digest");
+        let (sig, rec) = self.0.sign_prehash_recoverable(digest);
         let (r, s) = sig.split_bytes();
         (rec.to_byte(), r.into(), s.into())
     }
@@ -466,6 +466,25 @@ mod tests {
     #[test]
     fn address_from_secret() {
         assert_eq!(dev_key().address().to_string(), "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266");
+    }
+
+    /// Ethereum rejects a signature whose `s` is in the upper half of the curve order, and takes
+    /// the sender from the signature alone. Both come from the signing library, and a new version
+    /// of it could change either, so they are checked here over many digests.
+    #[test]
+    fn signatures_are_low_s_and_recover_the_signer() {
+        use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
+        // Half the order of secp256k1, big-endian.
+        let half_order: [u8; 32] = hex::decode("7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0").unwrap().try_into().unwrap();
+        let key = dev_key();
+        for i in 0u32..200 {
+            let digest = keccak(&i.to_le_bytes());
+            let (v, r, s) = key.sign_digest(&digest);
+            assert!(s <= half_order, "high s for digest {i}");
+            let signature = Signature::from_scalars(r, s).unwrap();
+            let recovered = VerifyingKey::recover_from_prehash(&digest, &signature, RecoveryId::from_byte(v).unwrap()).unwrap();
+            assert_eq!(&recovered, key.0.verifying_key(), "digest {i} recovers another key");
+        }
     }
 
     #[test]
