@@ -73,7 +73,7 @@ up before it runs out (the agent logs a warning when it can't pay).
 ## 4. Configure and start the agent (device)
 
 ```sh
-sudo -u civ1-agent cp deploy/agent/agent.example.json /etc/civ1-agent/agent.json
+sudo install -o civ1-agent -g civ1-agent -m 0600 deploy/agent/agent.example.json /etc/civ1-agent/agent.json
 sudo -u civ1-agent nano /etc/civ1-agent/agent.json   # rpc endpoints, genesis_hash
 sudo systemctl enable --now civ1-agent
 journalctl -u civ1-agent -f                             # "lease renewed" every renew_every_ms
