@@ -1,5 +1,10 @@
 # Owner's guide: from the fee market to a live exchange on Testnet-0
 
+> **Record of Testnet-0.** This is how the bridge and exchange were rolled out on Testnet-0, the
+> network that ran before the rename to CIV1. The procedure for a new network, in order and with
+> the check after each step, is [deploy/LAUNCH.md](../../deploy/LAUNCH.md). The release loop and
+> the reasoning below still apply; the addresses, host names and step 0 belong to that network.
+
 What **you** do at each step, in order. Claude builds the code for each step; you roll it out,
 supply keys and money, and make the calls only you can make. The design is
 [native-exchange.md](../design/native-exchange.md).

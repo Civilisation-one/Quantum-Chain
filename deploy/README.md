@@ -1,21 +1,29 @@
-# Testnet-0 runbook
+# Testnet runbook
 
-How to bring up CIV1's first multi-machine network: 4 validators on 4 Linux servers, connected
-by a private WireGuard mesh. Allow a morning for the first run. Later runs take minutes.
+How to bring up a multi-machine CIV1 network: 4 validators on 4 Linux servers, connected by a
+private WireGuard mesh. Allow a morning for the first run. Later runs take minutes.
+
+This page is the servers, keys, genesis and start. [LAUNCH.md](LAUNCH.md) is the whole launch in
+order, with the check after each step: upgrades, the bridge, the first pool, contracts and public
+services come after this page. Run `deploy/rehearsal.sh` first: it does all of it on one machine
+in five minutes, and if it fails there, it will fail here.
 
 **Roles.** Each server has an **operator**, who holds that validator's key. One person is the
-**coordinator**, who assembles the genesis. On Testnet-0 you may be all of them, but keep the
+**coordinator**, who assembles the genesis. On a testnet you may be all of them, but keep the
 steps separate: they're the rehearsal for Mainnet Beta, where operators are different organisations.
 
 | File | Purpose |
 |---|---|
+| [`LAUNCH.md`](LAUNCH.md) | The whole launch, in order, with the check after each step |
+| `rehearsal.sh` | The whole launch on one machine, start to finish, as a test |
 | `install.sh` | Installs or upgrades the binary and the systemd unit; creates the `civ1` user and locked-down directories |
 | `civ1.service` | Hardened systemd unit; won't restart after an upgrade halt (exit status 3) |
 | `config.example.json` | Node config template |
 | `wg0.conf.example` | WireGuard mesh template |
-| [`digitalocean.md`](digitalocean.md) | Running Testnet-0 on DigitalOcean droplets from Windows PowerShell: droplets, firewall, build, costs |
+| [`digitalocean.md`](digitalocean.md) | The same network on DigitalOcean droplets from Windows PowerShell: droplets, firewall, build, costs |
 | [`agent/`](agent/README.md) | DePIN device bring-up: node key on the device, two-step enrolment, `civ1-agent` as a systemd service |
-| [`gcp.md`](gcp.md) | Running Testnet-0 on the Google Cloud free trial: VM creation, build, costs |
+| [`gcp.md`](gcp.md) | The same network on the Google Cloud free trial: VM creation, build, costs |
+| [`monitoring/`](monitoring/README.md) | Prometheus alert rules for `GET /metrics`, and what to do when each alert fires |
 
 ## 0. Servers
 
@@ -75,7 +83,7 @@ After copying all four `validator-N.pub.json` files into the working directory:
 ```sh
 cd ~/civ1
 civ1 keygen --out faucet.json               # testnet faucet; keep this key yourself
-civ1 genesis --chain-id civ1-testnet-0 \
+civ1 genesis --chain-id civ1-testnet-1 \
   --validator validator-1=validator-1.pub.json \
   --validator validator-2=validator-2.pub.json \
   --validator validator-3=validator-3.pub.json \
@@ -136,8 +144,10 @@ one node (`--rpc http://127.0.0.1:8650` on that server), using the faucet key.
 Run a fifth, non-validator node for the public. Give it its own key (step 3), add its address to
 every validator's `trusted_peers`, and restart the validators one at a time. Keep its
 `rpc_listen` on `127.0.0.1:8650` and put a TLS reverse proxy (Caddy) on the same server in front
-of it. The RPC rate-limits per client IP, but behind a local proxy every client shares the
-proxy's address, so the limit applies to all public traffic together.
+of it. The RPC rate-limits per client IP. Behind the proxy, set `"trust_forwarded_for": true` in
+this node's `config.json`, or every client shares the proxy's address and one limit; and answer
+`/metrics` with 404 in Caddy. Both are in [monitoring/README.md](monitoring/README.md). Never set
+`trust_forwarded_for` on a node that clients can reach directly.
 
 To hand out testnet CIV1 from the same server, run the faucet: see [`faucet/README.md`](faucet/README.md).
 

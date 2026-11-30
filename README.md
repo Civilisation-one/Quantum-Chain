@@ -54,7 +54,7 @@ RPC endpoints: `GET /status /block/{h} /account/{addr} /node/{id} /contribution/
 ## Validation
 
 ```sh
-cargo test --workspace          # 153 tests
+cargo test --workspace          # 166 tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
@@ -85,5 +85,5 @@ crates/civ1-node   `civ1` binary: p2p, RPC, block log, CLI
 contracts/        Solidity (Foundry): D10 registry, wCIV1, QuantumJobStake
 docs/             architecture, roadmap, tokenomics, contracts
 docs/guides/      beginner → expert guides for users, operators and developers
-deploy/           Testnet-0 runbook, install script, hardened systemd unit, WireGuard template
+deploy/           launch procedure and rehearsal, runbook, install scripts, systemd units, monitoring
 ```

@@ -1,0 +1,23 @@
+name: Dependency advisories
+# Checks Cargo.lock against the RustSec advisory database: every week, because advisories are
+# published against versions that were fine when they were locked, and whenever the lockfile
+# changes. A failure here means a dependency needs updating, not that the last change is wrong.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  push:
+    branches: [main, "claude/**"]
+    paths: [Cargo.lock, .github/workflows/audit.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain (the version pinned in rust-toolchain.toml)
+        run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit

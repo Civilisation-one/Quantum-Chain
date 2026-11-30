@@ -62,6 +62,21 @@ validator's work for a block of 500 transfers falls from 229–404 ms to 47–15
 state size ([measurements](docs/ROADMAP-LAUNCH.md#measured-feasibility-release-build-this-machine-2026-09-25)).
 No rule, encoding, hash or state root changes: it is not a protocol change.
 
+**Launch kit (2026-11-30).** [deploy/LAUNCH.md](deploy/LAUNCH.md) is a whole launch in order, with
+the check after each step: servers, keys, genesis, the protocol upgrades, the bridge committee
+and vault, the first pool, the contracts, the public services. `deploy/rehearsal.sh` runs all of
+it on one machine in about five minutes, and CI runs it on every change. The rehearsal found
+that the "validator not signing" alert would have fired on a healthy network (a block is final
+at three signatures of four, so one certificate rarely holds all four): the metric is now
+`civ1_validator_last_signed_height` and the alert fires on a validator absent from a hundred
+blocks.
+
+**Dependencies (2026-11-30).** Twelve dependencies with published advisories are updated, and CI
+checks the lockfile against the advisory database every week. A new test pins what a key, a
+signature, a transaction hash and a genesis come out as, so that a dependency which changed
+any of them (and so started a new chain) cannot be merged unnoticed; it gives the same values
+before and after this update.
+
 ### 0.1.0 (2026-09-24)
 
 The QMC baseline, imported as-is: post-quantum Tendermint-style BFT with a fixed validator set,
