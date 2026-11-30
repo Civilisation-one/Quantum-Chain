@@ -1,4 +1,4 @@
-# Civ1 TOKEN DePIN infrastructure 
+# Civ1 TOKEN DePIN infrastructure (Annalea)
 
 A standalone Layer-1 blockchain. Its native transactions carry out the
 [Civilisation.One DePIN](https://github.com/Civilisation-one/DePIN) contribution lifecycle, and it
