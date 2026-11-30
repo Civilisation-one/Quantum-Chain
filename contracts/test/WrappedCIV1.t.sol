@@ -3,16 +3,16 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
-import {WrappedTSRQ} from "../src/WrappedTSRQ.sol";
+import {WrappedCIV1} from "../src/WrappedCIV1.sol";
 
-contract WrappedTSRQTest is Test {
-    WrappedTSRQ w;
+contract WrappedCIV1Test is Test {
+    WrappedCIV1 w;
     address admin = makeAddr("admin");
     address bridge = makeAddr("bridge");
     address alice = makeAddr("alice");
 
     function setUp() public {
-        w = new WrappedTSRQ(admin, 3 days, 1_000_000_000e9);
+        w = new WrappedCIV1(admin, 3 days, 1_000_000_000e9);
         bytes32 role = w.BRIDGE_ROLE();
         bytes32 pauser = w.PAUSER_ROLE();
         vm.startPrank(admin);
@@ -27,7 +27,7 @@ contract WrappedTSRQTest is Test {
         w.setMintLimit(10e9);
         vm.startPrank(bridge);
         w.bridgeMint(keccak256("a"), alice, 6e9);
-        vm.expectRevert(WrappedTSRQ.MintRateLimited.selector);
+        vm.expectRevert(WrappedCIV1.MintRateLimited.selector);
         w.bridgeMint(keccak256("b"), alice, 5e9);
         w.bridgeMint(keccak256("b"), alice, 4e9);
         vm.warp(block.timestamp + 1 days);
@@ -52,7 +52,7 @@ contract WrappedTSRQTest is Test {
         vm.expectRevert();
         w.bridgeMint(keccak256("b"), alice, 1);
         vm.prank(alice);
-        w.bridgeBurn(5e9, keccak256("tessarq"));
+        w.bridgeBurn(5e9, keccak256("civ1"));
         vm.prank(bridge);
         vm.expectRevert(); // only the admin may unpause
         w.unpause();
@@ -64,26 +64,26 @@ contract WrappedTSRQTest is Test {
 
     function test_zeroChecks() public {
         vm.startPrank(bridge);
-        vm.expectRevert(WrappedTSRQ.ZeroAmount.selector);
+        vm.expectRevert(WrappedCIV1.ZeroAmount.selector);
         w.bridgeMint(keccak256("a"), alice, 0);
-        vm.expectRevert(WrappedTSRQ.ZeroRecipient.selector);
+        vm.expectRevert(WrappedCIV1.ZeroRecipient.selector);
         w.bridgeMint(keccak256("a"), address(0), 1);
         vm.stopPrank();
         vm.prank(alice);
-        vm.expectRevert(WrappedTSRQ.ZeroAmount.selector);
-        w.bridgeBurn(0, keccak256("tessarq"));
+        vm.expectRevert(WrappedCIV1.ZeroAmount.selector);
+        w.bridgeBurn(0, keccak256("civ1"));
     }
 
     function test_metadata() public view {
         assertEq(w.decimals(), 9);
-        assertEq(w.symbol(), "wTSRQ");
+        assertEq(w.symbol(), "wCIV1");
         assertEq(w.MAX_SUPPLY(), 1_000_000_000e9);
     }
 
     function test_mintOncePerLock() public {
         vm.startPrank(bridge);
         w.bridgeMint(keccak256("lock-1"), alice, 5e9);
-        vm.expectRevert(abi.encodeWithSelector(WrappedTSRQ.LockAlreadyProcessed.selector, keccak256("lock-1")));
+        vm.expectRevert(abi.encodeWithSelector(WrappedCIV1.LockAlreadyProcessed.selector, keccak256("lock-1")));
         w.bridgeMint(keccak256("lock-1"), alice, 5e9);
         vm.stopPrank();
         assertEq(w.balanceOf(alice), 5e9);
@@ -99,7 +99,7 @@ contract WrappedTSRQTest is Test {
     function test_capCannotBeExceeded() public {
         vm.startPrank(bridge);
         w.bridgeMint(keccak256("a"), alice, w.MAX_SUPPLY());
-        vm.expectRevert(WrappedTSRQ.CapExceeded.selector);
+        vm.expectRevert(WrappedCIV1.CapExceeded.selector);
         w.bridgeMint(keccak256("b"), alice, 1);
         vm.stopPrank();
     }
@@ -107,15 +107,15 @@ contract WrappedTSRQTest is Test {
     function test_burnToRedeem() public {
         vm.prank(bridge);
         w.bridgeMint(keccak256("a"), alice, 10e9);
-        bytes32 nativeAddr = keccak256("tessarq-address");
+        bytes32 nativeAddr = keccak256("civ1-address");
         vm.expectEmit(true, true, false, true);
-        emit WrappedTSRQ.BridgedOut(alice, nativeAddr, 4e9);
+        emit WrappedCIV1.BridgedOut(alice, nativeAddr, 4e9);
         vm.prank(alice);
         w.bridgeBurn(4e9, nativeAddr);
         assertEq(w.balanceOf(alice), 6e9);
         assertEq(w.totalSupply(), 6e9);
         vm.prank(alice);
-        vm.expectRevert(WrappedTSRQ.ZeroRecipient.selector);
+        vm.expectRevert(WrappedCIV1.ZeroRecipient.selector);
         w.bridgeBurn(1, bytes32(0));
     }
 
@@ -124,7 +124,7 @@ contract WrappedTSRQTest is Test {
         b = bound(b, 1, type(uint128).max);
         vm.startPrank(bridge);
         w.bridgeMint(keccak256("a"), alice, a);
-        if (a + b > w.MAX_SUPPLY()) vm.expectRevert(WrappedTSRQ.CapExceeded.selector);
+        if (a + b > w.MAX_SUPPLY()) vm.expectRevert(WrappedCIV1.CapExceeded.selector);
         w.bridgeMint(keccak256("b"), alice, b);
         vm.stopPrank();
         assertLe(w.totalSupply(), w.MAX_SUPPLY());

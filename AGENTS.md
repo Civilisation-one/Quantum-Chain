@@ -120,7 +120,7 @@ Defined in [`.claude/agents/`](.claude/agents/). Use them when a task is large e
 
 ## Why this rule exists
 
-On 2026-11-29 the Tessarq → CIV1 rename was made as about 160 single-file edits in the GitHub web
+On 2026-11-29 the project was renamed to CIV1 in about 160 single-file edits in the GitHub web
 editor. Nothing was compiled in between. `main` stopped building, the tests still imported the
 old crate names, and the release workflow packaged binaries that no longer existed. CI was red
 on every one of those commits and nothing prevented the merges.

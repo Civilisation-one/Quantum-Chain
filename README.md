@@ -80,7 +80,7 @@ cd contracts && forge test     # 53 tests incl. fuzz + invariant; security revie
 ```
 crates/civ1-core   crypto, merkle, sparse Merkle state tree, types, state machine, consensus engine, chain, recogniser, thinline
 crates/civ1-node   `civ1` binary: p2p, RPC, block log, CLI
-contracts/        Solidity (Foundry): D10 registry, wTSRQ, QuantumJobStake
+contracts/        Solidity (Foundry): D10 registry, wCIV1, QuantumJobStake
 docs/             architecture, roadmap, tokenomics, contracts
 docs/guides/      beginner → expert guides for users, operators and developers
 deploy/           Testnet-0 runbook, install script, hardened systemd unit, WireGuard template

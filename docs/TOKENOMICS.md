@@ -20,7 +20,7 @@ v0.1's mint-on-acceptance DePIN reward is removed. All rewards are paid from a *
 | Ecosystem and community treasury | 15% | 150,000,000 | Spent only by governance proposal |
 | Developers, 13 × 10,000,000 | 13% | 130,000,000 | 4-year linear vesting, 1-year cliff (matches the 1%-each fee share) |
 | Platform maintenance reserve | 10% | 100,000,000 | 25% at genesis, the rest linear over 3 years |
-| Liquidity and bridge (wTSRQ markets, bridge float) | 10% | 100,000,000 | Released as liquidity is deployed; governance-controlled |
+| Liquidity and bridge (wCIV1 markets, bridge float) | 10% | 100,000,000 | Released as liquidity is deployed; governance-controlled |
 | Validator bootstrap delegations | 5% | 50,000,000 | Delegated to early independent validators, withdrawn as organic stake grows; never transferable |
 | Early DePIN and testnet operators (including the quantum tier) | 5% | 50,000,000 | Earned during testnets; 1-year linear vesting |
 | Delegator insurance fund (seed) | 2% | 20,000,000 | Pays only on validated shortfall claims |

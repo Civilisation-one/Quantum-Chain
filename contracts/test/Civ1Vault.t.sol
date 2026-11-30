@@ -47,7 +47,7 @@ contract Civ1VaultTest is Test {
     Civ1Vault vault;
     address[] signers;
     address alice = makeAddr("alice");
-    bytes32 constant TSRQ_ALICE = bytes32(uint256(0xa11ce));
+    bytes32 constant CIV1_ALICE = bytes32(uint256(0xa11ce));
 
     function setUp() public {
         vm.warp(10 days);
@@ -63,7 +63,7 @@ contract Civ1VaultTest is Test {
 
     function _deposit(uint256 amount) internal returns (uint64) {
         vm.prank(alice);
-        return vault.deposit(amount, TSRQ_ALICE);
+        return vault.deposit(amount, CIV1_ALICE);
     }
 
     function _approve(uint256 signer, uint64 id, address to, uint256 amount) internal {
@@ -75,7 +75,7 @@ contract Civ1VaultTest is Test {
 
     function test_depositsGetSequentialIdsAndEvents() public {
         vm.expectEmit(address(vault));
-        emit Civ1Vault.Deposit(0, alice, TSRQ_ALICE, 100 * USDC);
+        emit Civ1Vault.Deposit(0, alice, CIV1_ALICE, 100 * USDC);
         assertEq(_deposit(100 * USDC), 0);
         assertEq(_deposit(5 * USDC), 1);
         assertEq(usdc.balanceOf(address(vault)), 105 * USDC);
@@ -85,11 +85,11 @@ contract Civ1VaultTest is Test {
     function test_depositChecks() public {
         vm.startPrank(alice);
         vm.expectRevert(Civ1Vault.ZeroAmount.selector);
-        vault.deposit(0, TSRQ_ALICE);
+        vault.deposit(0, CIV1_ALICE);
         vm.expectRevert(Civ1Vault.ZeroRecipient.selector);
         vault.deposit(1, bytes32(0));
         vm.expectRevert(Civ1Vault.VaultCapExceeded.selector);
-        vault.deposit(250_001 * USDC, TSRQ_ALICE);
+        vault.deposit(250_001 * USDC, CIV1_ALICE);
         vm.stopPrank();
     }
 
@@ -100,7 +100,7 @@ contract Civ1VaultTest is Test {
         vm.startPrank(alice);
         fee.approve(address(v), 1_000);
         vm.expectRevert(Civ1Vault.FeeOnTransferToken.selector);
-        v.deposit(1_000, TSRQ_ALICE);
+        v.deposit(1_000, CIV1_ALICE);
         vm.stopPrank();
     }
 
@@ -187,7 +187,7 @@ contract Civ1VaultTest is Test {
 
         vm.prank(alice);
         vm.expectRevert(Civ1Vault.IsPaused.selector);
-        vault.deposit(1, TSRQ_ALICE);
+        vault.deposit(1, CIV1_ALICE);
         vm.prank(signers[0]);
         vm.expectRevert(Civ1Vault.IsPaused.selector);
         vault.approveWithdrawal(0, alice, 1);

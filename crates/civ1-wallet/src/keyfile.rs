@@ -194,7 +194,7 @@ mod tests {
 
             // What an earlier build would have written: the same key under another domain.
             let mut stale = fresh.clone();
-            stale.address = civ1_core::crypto::hash(b"tessarq/address/v1", &k.public().0).to_hex();
+            stale.address = civ1_core::crypto::hash(b"earlier-name/address/v1", &k.public().0).to_hex();
             assert_ne!(stale.address, fresh.address);
             let stale_json = serde_json::to_string(&stale).unwrap();
             let refused = KeyFile::parse(&stale_json).unwrap_err();

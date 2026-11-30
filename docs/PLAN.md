@@ -9,7 +9,7 @@ here. Nothing in the plan below Phase 0 has started.
 
 1. **This repository was empty; the chain's code was in `Quantum-Chain`.** The chain is now here
    as well, with its full history, because this session may push here and may not push there.
-2. **`main` did not build.** The rename from Tessarq to CIV1 on 2026-11-29 was made in the web
+2. **`main` did not build.** The rename to CIV1 on 2026-11-29 was made in the web
    editor, one file at a time, and was never compiled. CI has failed on every commit since.
 3. **I repaired it.** The chain builds, all 153 Rust tests and 53 contract tests pass, and a
    four-validator network runs the full DePIN lifecycle from the downloadable binary.
@@ -32,22 +32,21 @@ Each line is something I measured, with how.
 |---|---|
 | This repository had no commits | `git log` on a fresh clone |
 | `Quantum-Chain` `main` (`72dbaef`) failed to compile | `cargo build --release`: 34 errors in `crates/civ1-core/src/state/pools.rs` |
-| No test compiled either | Every test file still imported `tessarq_core` / `tessarq_node` |
+| No test compiled either | Every test file still imported the crates under their old names |
 | CI failed on all 30 runs since 2026-11-29; the last green run was 2026-09-29 (`2f41fc7`) | GitHub Actions run list |
 | CI did not block the merges | Pull requests 4 to 7 were merged; all 16 of their check runs had failed |
-| A release tag would have failed | `release.yml` copied `target/release/tessarq*`; the binaries are now `civ1*` |
+| A release tag would have failed | `release.yml` copied binaries under the old name; they are now `civ1*` |
 | No release or tag has ever been published | GitHub releases and tags lists are empty |
 | Contracts did not build | `forge build`: `src/Civ1Vault.sol` not found (the file was `CIV1Vault.sol`) |
-| The rename changed all 40 signing contexts and hash domains (`tessarq/tx/v1` → `civ1/tx/v1`, and so on) | `git grep` before (`99a9c7a`) and after |
+| The rename changed all 40 signing contexts and hash domains (they now begin with `civ1/`: `civ1/tx/v1`, and so on) | `git grep` before (`99a9c7a`) and after |
 | Apart from the rename, the Rust code is what it was on 2026-10-01 | Applied the same renaming to `99a9c7a`, formatted, compared: only comments and display strings differ |
 | The README quick start fails at its fourth command | `civ1 enroll` requires `--class`; the README omitted it |
 | One consensus test depended on old hash values | See [the three test changes](#the-three-test-changes) |
 | The bridge end-to-end test is silently skipped without Foundry, and has a timing race with it | Ran it with `anvil`, `forge`, `cast` installed: passed 3 of 3 alone, failed once in a parallel run |
 | The `DePIN` repository disagrees with the chain | It pins `CIV1/depin/event/v1` and chain id `CIV1-testnet-0` in upper case; the chain uses `civ1/…` and `civ1-testnet-0`. Its conformance vectors cannot match |
-| `genesis/economics.placeholder.json` holds addresses no key controls any more | Addresses are `SHA3("civ1/address/v1" ‖ public key)`; the file's were derived under `tessarq/address/v1` |
+| `genesis/economics.placeholder.json` holds addresses no key controls any more | Addresses are `SHA3("civ1/address/v1" ‖ public key)`; the file's were derived under the old domain |
 | An old key file reports its old address | `civ1 export-pubkey` prints the file's stored `address` field without recomputing it |
 | Not built: metrics endpoint, checkpoint anchoring relayer, validator emissions, job model, state sync, staking | No matching code in `crates/*/src` |
-| The Sepolia token is still `WrappedTSRQ` / `wTSRQ` | `contracts/src/WrappedTSRQ.sol`, `docs/DEPLOYMENTS.md` |
 
 Two things I could not check:
 
@@ -65,8 +64,7 @@ One commit, `1e23cec`, on top of `Quantum-Chain` `main` at `72dbaef`.
 - Tests import the `civ1_*` crates and run the `civ1*` binaries.
 - `ci.yml` and `release.yml` upload and package `civ1`, `civ1-agent`, `civ1-faucet`, `civ1-bridge`.
 - `Civ1Vault.sol` is named after its contract; the deploy script imports the right symbol.
-- Docs use CIV1 for the native token. `wTSRQ` and `WrappedTSRQ` are left alone, because that is
-  what is deployed on Sepolia.
+- Docs use CIV1 for the native token, and the wrapped token is `WrappedCIV1` / `wCIV1`.
 - The README quick start passes `--class`; test counts are current; the CHANGELOG records that
   the rename starts a new chain.
 
@@ -95,7 +93,7 @@ I changed three assertions. None is weaker. A verifier should check that claim.
 |---|---|---|---|
 | `consensus_sim::byzantine_equivocator_cannot_fork_and_is_detected` | Evidence of equivocation within the first 10 heights | Evidence within 40 heights | The proposer schedule is a hash under a domain string. The rename moved the equivocator's first proposer slot to height 12. I probed 40 seeds: no fork and steady finality in all 40, and every seed that showed no evidence by height 10 showed it by height 20 |
 | `e2e_testnet::bridge_relayers_…_forged_release` | Relayer 0 has logged the alarm | One of the three relayers has | Any relayer can see the forged release first. In the failing run relayers 1 and 2 raised it and paused both sides before relayer 0 polled |
-| `e2e_testnet` explorer and faucet checks | Page contains "Tessarq" | Page contains "CIV1 Explorer" / "CIV1 Faucet" | The titles were renamed |
+| `e2e_testnet` explorer and faucet checks | Page contains the old name | Page contains "CIV1 Explorer" / "CIV1 Faucet" | The titles were renamed |
 
 ### How to get the download
 
@@ -133,7 +131,7 @@ In order of how much they hold up. My recommendation is first in each.
 | D3 | **Confirm the rename is a new chain** and Testnet-0 is retired, or ask me to restore the old domain strings so Testnet-0 keeps running | Keep the rename. The launch roadmap already said a rename must land before genesis. Restart as a fresh testnet | Phase 1 |
 | D4 | **Lower or upper case in protocol strings.** The chain uses `civ1/tx/v1`; the `DePIN` repository says `CIV1/tx/v1` | Lower case, as implemented and tested. I update the `DePIN` repository to match | P1.5 |
 | D5 | **Was the external audit booked?** Did legal review start? Have any validator operators agreed? | Tell me the status. The roadmap's mainnet date of 2026-12-21 assumed all three began the week of 2026-09-28 | The date |
-| D6 | **The Sepolia token name.** The contract is `WrappedTSRQ`, symbol `wTSRQ` | Leave it on Sepolia; deploy the mainnet one as `wCIV1` when the bridge track comes up | Nothing now |
+| D6 | **The wrapped token's name** | Decided 2026-11-30: `WrappedCIV1`, symbol `wCIV1`. Nothing deployed needs the old name | Nothing |
 | D7 | **Node classes** (centre, country, member, observer) and **the public field list** for a node | Confirm or rename both before the next genesis. They are signed into every enrolment | P2.2, P2.3 |
 | D8 | **Where the work is tracked** | GitHub issues in this repository for now | Nothing |
 

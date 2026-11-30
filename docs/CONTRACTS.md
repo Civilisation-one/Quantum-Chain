@@ -4,15 +4,15 @@ The native Civ1 (Rust) is where DePIN evidence is verified, by validator consens
 
 ```
 Physical event → signed receipt (ML-DSA) → verification on Civ1 → C1-DePIN-D10 commitment (EVM) → reward/audit
-                                                                  wTSRQ ⇄ native CIV1 (bridge)
-                                                                  QuantumJobStake (wTSRQ bond for the quantum tier)
+                                                                  wCIV1 ⇄ native CIV1 (bridge)
+                                                                  QuantumJobStake (wCIV1 bond for the quantum tier)
 ```
 
 | Contract | File | Role |
 |---|---|---|
 | **C1-DePIN-D10 Message Commitment Registry** | `contracts/src/CivilisationOneD10.sol` | Stores only commitments `C_i = keccak256(chainid, registry, nodeId, type, H(payload), C_{i-1}, τ, nonce)` as a per-node hash chain. It proves a record **existed** at a time with a provenance link. It does not prove the record was **true**. |
-| **wTSRQ** | `contracts/src/WrappedTSRQ.sol` | ERC-20 (9 decimals, permit). Minted 1:1 only against finalised Civ1 lock transactions (each lock used once), burned to redeem. Hard cap of 1B, the native supply. |
-| **QuantumJobStake** | `contracts/src/QuantumJobStake.sol` | wTSRQ bond that gates the quantum tier: **≥ 0.0009 wTSRQ**. Slashing up to **7%**, dripped over **23 one-hour epochs**; the account is jailed and its stake frozen during the drip; every slash must cite a unique D10 `DISPUTE` commitment; slashed wTSRQ goes to the rewards pool. |
+| **wCIV1** | `contracts/src/WrappedCIV1.sol` | ERC-20 (9 decimals, permit). Minted 1:1 only against finalised Civ1 lock transactions (each lock used once), burned to redeem. Hard cap of 1B, the native supply. |
+| **QuantumJobStake** | `contracts/src/QuantumJobStake.sol` | wCIV1 bond that gates the quantum tier: **≥ 0.0009 wCIV1**. Slashing up to **7%**, dripped over **23 one-hour epochs**; the account is jailed and its stake frozen during the drip; every slash must cite a unique D10 `DISPUTE` commitment; slashed wCIV1 goes to the rewards pool. |
 
 ## D10: follows the provided design, with these hardening changes
 
@@ -26,11 +26,11 @@ The interface, message types, commitment formula, `verifyPayload`, and "commitme
 
 ## Trust model and known limits
 
-- **Bridge (wTSRQ).** Civ1 validators sign with ML-DSA, which the EVM can't verify economically, so `BRIDGE_ROLE` must be a **threshold committee attested by the Civ1 validator set**. The EVM side of the bridge is only as strong as that committee and its classical ECDSA keys, and is **not post-quantum**. A zero-knowledge proof of ML-DSA commit certificates is the path to closing this gap.
+- **Bridge (wCIV1).** Civ1 validators sign with ML-DSA, which the EVM can't verify economically, so `BRIDGE_ROLE` must be a **threshold committee attested by the Civ1 validator set**. The EVM side of the bridge is only as strong as that committee and its classical ECDSA keys, and is **not post-quantum**. A zero-knowledge proof of ML-DSA commit certificates is the path to closing this gap.
 - **Anchoring authority.** Only authorised submitters (the Civ1 anchor relayer) can register in D10. An anchor is only as trustworthy as the Civ1 finality behind it.
-- **The quantum-tier bond is small.** The maximum 7% slash of the 0.0009 wTSRQ minimum is 0.000063 wTSRQ. The bond works as an access gate and a Sybil speed bump, not as a strong economic deterrent. Deterrence mainly comes from forfeited rewards and permanent penalty history. `minStake` can be raised by the admin (via governance) if abuse appears.
+- **The quantum-tier bond is small.** The maximum 7% slash of the 0.0009 wCIV1 minimum is 0.000063 wCIV1. The bond works as an access gate and a Sybil speed bump, not as a strong economic deterrent. Deterrence mainly comes from forfeited rewards and permanent penalty history. `minStake` can be raised by the admin (via governance) if abuse appears.
 - **Internally reviewed; not externally audited.** See [audits/2026-09-24-c1-contracts.md](audits/2026-09-24-c1-contracts.md): 2 high, 3 medium and 3 low findings. All but one are fixed; the remaining high finding (the bridge's ECDSA committee is not post-quantum) is architectural and has mitigations (daily mint limit, mint pause). Deploy to testnets only until an independent audit is done.
-- **Circuit breakers.** wTSRQ minting is limited to `mintLimitPerWindow` per day (default 10M) and can be paused by `PAUSER_ROLE`; redemptions are never paused. A QuantumJobStake account can be slashed only once per 23-hour drip, and each D10 `DISPUTE` commitment can be used once.
+- **Circuit breakers.** wCIV1 minting is limited to `mintLimitPerWindow` per day (default 10M) and can be paused by `PAUSER_ROLE`; redemptions are never paused. A QuantumJobStake account can be slashed only once per 23-hour drip, and each D10 `DISPUTE` commitment can be used once.
 
 ## Build and test
 

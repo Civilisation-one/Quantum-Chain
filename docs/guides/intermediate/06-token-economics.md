@@ -30,7 +30,7 @@ Where the 1B goes:
 | Ecosystem treasury | 15% | Spent only by governance proposal |
 | Developers (13 × 1%) | 13% | 4-year vesting with a 1-year cliff |
 | Platform reserve | 10% | 25% at genesis, the rest over 3 years |
-| Liquidity and bridge | 10% | wTSRQ markets and bridge float |
+| Liquidity and bridge | 10% | wCIV1 markets and bridge float |
 | Validator bootstrap | 5% | Delegated to early independent validators so the network starts decentralised |
 | Early operators | 5% | Earned during testnets |
 | Insurance fund | 2% | Covers delegators if a slashing shortfall is ever validated |
@@ -84,7 +84,7 @@ Supply falls only when real infrastructure is used, and rewards go only to prove
 
 There's no hash-puzzle proof of work. "Mining" means **earning pool releases by doing verified
 physical work**. The **quantum** resource class is a premium tier: an operator must bond at least
-**0.0009 wTSRQ** in the `QuantumJobStake` contract (see [guide 7](07-evm-contracts-on-sepolia.md)).
+**0.0009 wCIV1** in the `QuantumJobStake` contract (see [guide 7](07-evm-contracts-on-sepolia.md)).
 
 ## Slashing and protecting delegators (planned)
 

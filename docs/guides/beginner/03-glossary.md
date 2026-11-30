@@ -42,4 +42,4 @@
 | **Slashing** | Taking part of a misbehaving validator's stake as a penalty. *Planned for v0.2; not in the chain yet.* |
 | **State root** | One hash that commits to every account, node, contribution and experiment. It's stored in each block header. |
 | **Validator** | A node with voting power that proposes and votes on blocks. |
-| **wTSRQ** | Wrapped CIV1: an ERC-20 token on Ethereum Sepolia, meant to be minted 1:1 against CIV1 locked on the native chain. |
+| **wCIV1** | Wrapped CIV1: an ERC-20 token on Ethereum Sepolia, meant to be minted 1:1 against CIV1 locked on the native chain. |

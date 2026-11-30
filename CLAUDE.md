@@ -27,7 +27,7 @@ crates/civ1-core     consensus-critical, no I/O: crypto, types, state machine, c
                      sparse Merkle state tree, bridge, exchange pools, FRX router
 crates/civ1-node     the `civ1` binary (node, RPC, CLI) plus civ1-agent, civ1-faucet, civ1-bridge
 crates/civ1-wallet   key files and signing, native and compiled to WebAssembly for the browser
-contracts/           Solidity (Foundry): D10 registry, WrappedTSRQ, QuantumJobStake, Civ1Vault,
+contracts/           Solidity (Foundry): D10 registry, WrappedCIV1, QuantumJobStake, Civ1Vault,
                      IdentityRegistry
 web/dex              static browser wallet and DEX
 deploy/              runbooks, install scripts, systemd units, downloads page
@@ -89,8 +89,8 @@ Tagging is the owner's action (see "Ask the owner first" in `AGENTS.md`).
   round under a domain string. Assert the property, with a bound, not "it happens by height 10".
 - **Display name versus identifier.** The token and chain are written `CIV1` in prose. Rust
   identifiers are `civ1_reserve`, `Civ1ForAsset`; JSON keys and CLI values are `civ1`,
-  `civ1_for_asset`, `civ1-for-asset`. The Sepolia token contract is still `WrappedTSRQ` /
-  `wTSRQ`, because that is what is deployed.
+  `civ1_for_asset`, `civ1-for-asset`. The wrapped token contract is `WrappedCIV1`, symbol
+  `wCIV1`. No earlier name of the project appears anywhere in the tree; keep it that way.
 
 ## What must not be claimed
 

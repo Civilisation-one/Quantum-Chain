@@ -7,9 +7,9 @@ networks. Real-world devices such as sensors, compute servers, storage boxes and
 useful work. Civ1 records that work in a way that nobody can quietly rewrite, and pays for it only
 after independent checks.
 
-The name comes from *tessera*, a single tile in a mosaic: every node is one tile, and the chain
-is the picture they form together. The token is **CIV1**. The project was previously called
-Quantum Mesh Chain (QMC), and you may still see that name in older records.
+The name stands for **Civilisation.One**, the network it serves, and the token has the same
+name: **CIV1**. Older records use earlier working names for the project; they mean the same
+chain.
 
 ## The problem it solves
 
@@ -53,7 +53,7 @@ This matters as much as what it does:
 |---|---|---|
 | **The chain** | The blockchain itself, written in Rust | `crates/civ1-core`, `crates/civ1-node` |
 | **The `civ1` program** | One binary that runs a node *and* acts as the command-line tool | built from `crates/civ1-node` |
-| **The EVM contracts** | Smart contracts on Ethereum's Sepolia testnet: a public commitment registry, a wrapped token (wTSRQ) and a staking contract | `contracts/` |
+| **The EVM contracts** | Smart contracts on Ethereum's Sepolia testnet: a public commitment registry, a wrapped token (wCIV1) and a staking contract | `contracts/` |
 | **The token (CIV1)** | Pays fees and rewards. The v0.2 plan fixes supply at 1 billion. | [TOKENOMICS.md](../../TOKENOMICS.md) |
 
 ## Next

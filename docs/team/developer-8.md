@@ -59,7 +59,7 @@ lines in code, docs and public material.
 
 | Term | What it means on CIV1 | What it does **not** mean |
 |---|---|---|
-| **L1** | Own validators, own BFT consensus with instant finality (>2/3 power), own state and token. Ethereum (D10, wTSRQ) is used for anchoring and liquidity only. | Borrowed security from another chain |
+| **L1** | Own validators, own BFT consensus with instant finality (>2/3 power), own state and token. Ethereum (D10, wCIV1) is used for anchoring and liquidity only. | Borrowed security from another chain |
 | **Quantum-native** | (1) Post-quantum security end to end: ML-DSA-65 (FIPS 204) signs every transaction, vote and node message, each under its own context string; SHA3-256 everywhere. (2) Quantum computers as a **DePIN resource class** (the Q track: IBM Quantum + Q-CTRL), with results verified by deterministic on-chain verifiers where the circuit class allows. | That the chain runs on quantum hardware, or that "ran on a QPU" is trustlessly proven (it's labelled `preliminary` until proof-of-quantumness matures) |
 | **AI-based** | Deterministic, auditable assessment in consensus: the fixed-point `MultiLayerRecogniser` rule layer scores sensor observations identically on every validator. AI and ML workloads are contributed as **verifiable compute**, with ThinLine evidence labels. | Non-deterministic model inference inside consensus, or AI output treated as proof. The recogniser is advisory; validators decide. |
 

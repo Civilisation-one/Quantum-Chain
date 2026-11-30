@@ -38,7 +38,7 @@ About **4,600 lines** in total (counted 2026-09-25). Tests (about 1,800 lines) a
 | Contract | Lines | Notes |
 |---|---|---|
 | `CivilisationOneD10.sol` | 145 | Hash-chained commitment registry; deployed and holding an anchored audit commitment |
-| `WrappedTSRQ.sol` | 80 | Bridged ERC-20, mint cap and rate limit, pause |
+| `WrappedCIV1.sol` | 80 | Bridged ERC-20, mint cap and rate limit, pause |
 | `QuantumJobStake.sol` | 168 | Stake with 7% maximum slash dripped over 23 epochs |
 
 Prior internal review: `docs/audits/2026-09-24-c1-contracts.md`.

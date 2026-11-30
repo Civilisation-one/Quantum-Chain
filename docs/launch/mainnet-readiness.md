@@ -17,7 +17,7 @@ and each maps to concrete work:
 |---|---|---|
 | **Security** | Will the chain still exist and hold my balance next year? | External audit, independent validators, tested upgrades, published incident process |
 | **Demand** | Why would anyone need CIV1? | DePIN customers must pay in CIV1 (burn-and-release), and fees must be real money, not dust |
-| **Access** | Can I buy or sell it? | A liquid market at launch: wTSRQ on Ethereum mainnet with a DEX pool, then exchanges |
+| **Access** | Can I buy or sell it? | A liquid market at launch: wCIV1 on Ethereum mainnet with a DEX pool, then exchanges |
 | **Fair supply** | Who holds it, and when can they sell? | Public allocation, enforced vesting, no insider unlocks at launch, published addresses |
 | **Legitimacy** | Is this legal, and who is accountable? | A legal entity, counsel's opinion on the token, clear terms, a trademarked name |
 
@@ -59,8 +59,8 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 | # | Item | Status | Who | Notes |
 |---|---|---|---|---|
 | C1 | **A spending path for the liquidity bucket** | ✗ | O (decide), C (build) | The 100M liquidity-and-bridge bucket is at a keyless address with **no way to move it** until governance (cut from the Beta) exists. Options: a multisig-controlled liquidity account at genesis, or a narrow `LiquidityRelease` transaction signed by a genesis-named committee |
-| C2 | **wTSRQ on Ethereum mainnet** | ✗ | C (contracts, relayer), O (audit, committee) | Planned only after the Beta, which means **no market at launch**. To have one, bring it forward: bridge committee, audit of the bridge path, mainnet deploy |
-| C3 | DEX pool (e.g. wTSRQ/ETH or wTSRQ/USDC) seeded from the liquidity bucket | ✗ | O | Size and price-discovery method are owner decisions |
+| C2 | **wCIV1 on Ethereum mainnet** | ✗ | C (contracts, relayer), O (audit, committee) | Planned only after the Beta, which means **no market at launch**. To have one, bring it forward: bridge committee, audit of the bridge path, mainnet deploy |
+| C3 | DEX pool (e.g. wCIV1/ETH or wCIV1/USDC) seeded from the liquidity bucket | ✗ | O | Size and price-discovery method are owner decisions |
 | C4 | Wallet | ◐ | C | CLI only. A minimal wallet (desktop or browser extension) with ML-DSA keys |
 | C5 | Exchange listings, market maker | ✗ | O | After a liquid DEX market and legal sign-off |
 

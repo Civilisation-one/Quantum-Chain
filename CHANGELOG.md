@@ -28,8 +28,8 @@ and `Civ1Vault` on Base; the browser wallet and DEX (`web/dex`, with `crates/civ
 compiled to WebAssembly, sharing the CLI's key-file format), cross-origin access to the RPC, and
 the protocol accounts in `GET /status`. Details are in the git history.
 
-**Breaking: the rename from Tessarq to CIV1 (2026-11-29) starts a new chain.** Every signing
-context and hash domain moved from `tessarq/…` to `civ1/…`, so the same key now has a different
+**Breaking: the rename to CIV1 (2026-11-29) starts a new chain.** Every signing context and hash
+domain now begins with `civ1/`, so the same key has a different
 address, and no signature, block hash, genesis hash or state root carries over. A build from this
 point cannot join a network started by an earlier build (Testnet-0 included) or read its block
 log or snapshot. Addresses written down before the rename, including the placeholder recipients
@@ -42,6 +42,11 @@ public key and derives their addresses, and refuses bare addresses unless told
 is CIV1 in the CLI and RPC (`civ1`, `civ1_for_asset`, `civ1_reserve`), and the snapshot magic is
 `CIV1SNAP`. The protocol, P2P and snapshot version numbers are unchanged, because there is no
 earlier `civ1` network to tell apart.
+
+**One name everywhere (2026-11-30).** The wrapped token contract is `WrappedCIV1`, symbol
+`wCIV1`, and no earlier name of the project is left in the code, tests or docs. No contract is
+deployed for CIV1 yet: the Sepolia test deployments made under earlier names are retired
+([DEPLOYMENTS.md](docs/DEPLOYMENTS.md)), except the name-neutral D10 registry.
 
 **Faster, with the same results (2026-11-30).** A node used to verify each transaction's signature
 four or five times, and to execute each block twice. Signatures that verified are now remembered,

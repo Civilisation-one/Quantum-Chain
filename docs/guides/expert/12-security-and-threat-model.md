@@ -32,7 +32,7 @@ Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope
 ```
 
 - **Everything on the left is adversarial.** Every signature, sequence, freshness window and payload bound is checked on-chain, and nothing is taken on trust from a submitter.
-- **The EVM side has weaker cryptographic assumptions.** It uses classical ECDSA, isn't post-quantum, and has centralised admin keys for now. A quantum attacker or a compromised committee affects wTSRQ and D10 anchors, but **not** native CIV1 state.
+- **The EVM side has weaker cryptographic assumptions.** It uses classical ECDSA, isn't post-quantum, and has centralised admin keys for now. A quantum attacker or a compromised committee affects wCIV1 and D10 anchors, but **not** native CIV1 state.
 
 ## Known gaps (as of `0.2.0-dev`)
 
@@ -48,7 +48,7 @@ Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope
 | Upgrades | Versioned, height-scheduled upgrades by validator quorum exist, with a clean halt for old binaries. There's no on-chain governance for *parameter* changes yet, and state-layout changes still need a new genesis or a hand-written migration. | Parameter changes need a release and an upgrade | Upgrade drill tested across 4 processes | F2 governance; state migrations |
 | Heartbeat receipts | Stored on-chain, but there's no light-client proof endpoint for them | They can't be verified independently the way contribution receipts can | Query several nodes | A proof endpoint, plus independent verification by Dev 12 |
 | Liveness | Fixed 2026-09-25: two consensus bugs (proposer schedule; valid-block re-proposal check) caused stalls under a crashed or Byzantine proposer. Proposer selection is now predictable per (height, round), so an attacker can target the upcoming proposer | Targeted DoS of the next proposer costs one round each | Private validator network | Consider an unpredictable proposer draw (e.g. seeded by the previous block hash) once P2P is hardened |
-| EVM bridge | The committee uses ECDSA; the deployer holds admin roles | Custody risk for wTSRQ | Daily mint cap, pause, one-time lock IDs; testnet only | Multisig; a ZK proof of ML-DSA certificates |
+| EVM bridge | The committee uses ECDSA; the deployer holds admin roles | Custody risk for wCIV1 | Daily mint cap, pause, one-time lock IDs; testnet only | Multisig; a ZK proof of ML-DSA certificates |
 
 ## Attack walkthroughs
 
