@@ -1,4 +1,4 @@
-name: Tessarq chain validation
+name: Civ1 chain validation
 on:
   pull_request:
   push:
@@ -32,12 +32,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'ubuntu-latest'
         with:
-          name: tessarq-linux-x86_64
+          name: civ1-linux-x86_64
           path: |
-            target/release/tessarq
-            target/release/tessarq-agent
-            target/release/tessarq-faucet
-            target/release/tessarq-bridge
+            target/release/civ1
+            target/release/civ1-agent
+            target/release/civ1-faucet
+            target/release/civ1-bridge
           if-no-files-found: error
   contracts:
     runs-on: ubuntu-latest

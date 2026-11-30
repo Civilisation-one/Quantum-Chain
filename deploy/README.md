@@ -89,7 +89,7 @@ civ1 genesis --chain-id civ1-testnet-0 \
 
 It prints the **genesis hash**. Send `genesis.json` to every operator, and send the hash **over a
 different channel**. Each operator checks it after step 5 (`civ1 get status` → `genesis_hash`).
-The genesis includes 1,000 TSRQ per validator for fees, and the faucet gets the rest of the
+The genesis includes 1,000 CIV1 per validator for fees, and the faucet gets the rest of the
 early-operators bucket. The fee recipients are the **placeholders**; a mainnet genesis must use
 real ones.
 
@@ -127,7 +127,7 @@ every validator's `trusted_peers`, and restart the validators one at a time. Kee
 of it. The RPC rate-limits per client IP, but behind a local proxy every client shares the
 proxy's address, so the limit applies to all public traffic together.
 
-To hand out testnet TSRQ from the same server, run the faucet: see [`faucet/README.md`](faucet/README.md).
+To hand out testnet CIV1 from the same server, run the faucet: see [`faucet/README.md`](faucet/README.md).
 
 ## Operating
 

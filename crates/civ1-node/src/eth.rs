@@ -1,17 +1,17 @@
 //! A minimal Ethereum (EVM) client for the bridge relayer (`civ1-bridge`): secp256k1 signer
 //! keys, signed EIP-1559 transactions, 32-byte ABI words and JSON-RPC. It covers what the relayer
-//! needs to talk to `CIV1Vault` on Base and nothing more; there is no general ABI support.
+//! needs to talk to `Civ1Vault` on Base and nothing more; there is no general ABI support.
 
 use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
+use civ1_core::bridge::EthAddress;
+use civ1_core::crypto::random_bytes;
 use k256::ecdsa::SigningKey;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha3::{Digest, Keccak256};
-use civ1_core::bridge::EthAddress;
-use civ1_core::crypto::random_bytes;
 
 use crate::config::{decrypt_secret, encrypt_secret, write_secret_file, EncryptedSeed};
 
@@ -183,7 +183,7 @@ pub fn word_to_address(w: &[u8]) -> Option<EthAddress> {
     (w.len() == 32 && w[..12].iter().all(|b| *b == 0)).then(|| EthAddress(w[12..].try_into().unwrap()))
 }
 
-/// Custom errors of `CIV1Vault` and the OpenZeppelin code it uses, for readable reverts.
+/// Custom errors of `Civ1Vault` and the OpenZeppelin code it uses, for readable reverts.
 const KNOWN_ERRORS: &[&str] = &[
     "NotSigner()",
     "BadSignerSet()",

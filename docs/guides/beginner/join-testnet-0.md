@@ -1,11 +1,11 @@
-# Join Testnet-0: get TSRQ from the faucet and use it
+# Join Testnet-0: get CIV1 from the faucet and use it
 
 **Level:** beginner. **Time:** 15 minutes (plus about 10 to build the CLI the first time).
 
-Testnet-0 is CIV1's public test network. The faucet gives out free test TSRQ so you can try
+Testnet-0 is CIV1's public test network. The faucet gives out free test CIV1 so you can try
 transfers, fees and DePIN nodes without spending anything.
 
-> **Testnet TSRQ has no value.** It can't be sold, and Testnet-0 may be reset at any time, which
+> **Testnet CIV1 has no value.** It can't be sold, and Testnet-0 may be reset at any time, which
 > wipes every balance. Never send real money to anyone offering to "buy" or "sell" testnet tokens.
 
 | | |
@@ -18,7 +18,7 @@ transfers, fees and DePIN nodes without spending anything.
 
 ## 1. Get the `civ1` CLI
 
-You need the CLI to make an address and to send TSRQ. Download it from
+You need the CLI to make an address and to send CIV1. Download it from
 **https://rpc.34-27-178-146.sslip.io/downloads/**.
 
 ### Linux
@@ -83,7 +83,7 @@ $Q keygen --out me.json
 It prints your **address**: 64 hexadecimal characters, like
 `3f1c9a0e5b7d24c8a6e0f93b1d5c7a2e8b4f60d19c3e7a5b2d8f0c6e4a1b9d73`.
 
-- **The address is public.** Share it with anyone who sends you TSRQ.
+- **The address is public.** Share it with anyone who sends you CIV1.
 - **`me.json` is your private key.** Anyone with it controls your balance. Never paste it
   anywhere, including the faucet. The faucet only ever needs the address.
 
@@ -102,8 +102,8 @@ Lost your address? `$Q export-pubkey --key me.json --out me.pub.json` prints it 
 
 ## 4. Claim from the faucet
 
-Open https://faucet.34-27-178-146.sslip.io, paste your address and press **Send me TSRQ**. You
-get **100 TSRQ**, and the page shows the transaction hash. It's final within a few seconds.
+Open https://faucet.34-27-178-146.sslip.io, paste your address and press **Send me CIV1**. You
+get **100 CIV1**, and the page shows the transaction hash. It's final within a few seconds.
 
 Or from the command line:
 
@@ -124,7 +124,7 @@ curl -s https://faucet.34-27-178-146.sslip.io/claim \
 
 | Message | What to do |
 |---|---|
-| `Sent 100 TSRQ. Transaction …` | Done. Check your balance (step 5) |
+| `Sent 100 CIV1. Transaction …` | Done. Check your balance (step 5) |
 | `already claimed; try again in 13h 20m` | This address or your connection already claimed. Wait the time shown |
 | `the faucet is busy; try again in an hour` | The hourly cap is reached. Try later |
 | `address must be 64 hex characters` | You pasted something other than an address: copy the line `keygen` printed, nothing else |
@@ -139,7 +139,7 @@ curl -s https://faucet.34-27-178-146.sslip.io/claim \
 $Q get account/<your address> --rpc https://rpc.34-27-178-146.sslip.io
 ```
 
-Balances are in **base units**: 1 TSRQ = 1,000,000,000 (10⁹) base units, so 100 TSRQ shows as
+Balances are in **base units**: 1 CIV1 = 1,000,000,000 (10⁹) base units, so 100 CIV1 shows as
 `"balance": 100000000000`. `nonce` counts the transactions you've sent.
 
 You can also search for your address in the [explorer](https://rpc.34-27-178-146.sslip.io/explorer).
@@ -148,11 +148,11 @@ You can also search for your address in the [explorer](https://rpc.34-27-178-146
 
 ```sh
 $Q transfer --rpc https://rpc.34-27-178-146.sslip.io --key me.json \
-  --to <recipient address> --amount 1000000000        # 1 TSRQ, in base units
+  --to <recipient address> --amount 1000000000        # 1 CIV1, in base units
 ```
 
-- **Amounts are in base units.** `--amount 1000000000` is 1 TSRQ. Double-check the zeros.
-- **The fee is added automatically.** Fees are priced by transaction size, about **0.005 TSRQ**
+- **Amounts are in base units.** `--amount 1000000000` is 1 CIV1. Double-check the zeros.
+- **The fee is added automatically.** Fees are priced by transaction size, about **0.005 CIV1**
   per transfer (post-quantum signatures make every transaction about 5 KB). You pay the amount
   plus the fee.
 - The command prints the transaction hash. Check the recipient's balance with step 5.

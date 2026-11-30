@@ -77,7 +77,7 @@ curl -s https://dex.34-27-178-146.sslip.io/pkg/civ1_wallet_bg.wasm | sha256sum
 
 ```sh
 cargo build -p civ1-node && web/build.sh
-web/dev-chain.sh                                   # a local chain on protocol 5 with a TSRQ/USDC pool
+web/dev-chain.sh                                   # a local chain on protocol 5 with a CIV1/USDC pool
 python -m http.server -d web/dex 8000 --bind 127.0.0.1
 # open http://127.0.0.1:8000/?rpc=http://127.0.0.1:8650 and import devchain/user.json
 node web/test/wallet-e2e.mjs http://127.0.0.1:8650 devchain target/debug/civ1   # WASM vs node and CLI
@@ -87,7 +87,7 @@ node web/test/ui-e2e.mjs http://127.0.0.1:8000 http://127.0.0.1:8650 devchain/us
 ## What it does and doesn't do
 
 - **Wallet:** create (the encrypted key file downloads as a backup), import a CLI key file, lock
-  (also after 15 idle minutes), send TSRQ and bridged assets. The seed is held only in memory while
+  (also after 15 idle minutes), send CIV1 and bridged assets. The seed is held only in memory while
   unlocked; the browser stores only the encrypted key file.
 - **Swap:** the FRX router (protocol 5) with a quote and a slippage minimum; on protocol 4,
   single-pool swaps.

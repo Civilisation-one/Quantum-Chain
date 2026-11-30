@@ -3,9 +3,9 @@ pragma solidity ^0.8.20;
 
 import {Script, console2} from "forge-std/Script.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {CIV1Vault} from "../src/CIV1Vault.sol";
+import {Civ1Vault} from "../src/Civ1Vault.sol";
 
-/// Deploys CIV1Vault on Base: Base Sepolia (chain id 84532) first, then Base mainnet (8453)
+/// Deploys Civ1Vault on Base: Base Sepolia (chain id 84532) first, then Base mainnet (8453)
 /// after the audit. USDC is Circle's native USDC on that chain.
 ///
 /// Env: SIGNERS (comma-separated addresses of the bridge committee's Ethereum signers, in the same
@@ -30,11 +30,11 @@ contract DeployVault is Script {
         uint256 daily = vm.envOr("DAILY_LIMIT", uint256(50_000e6));
 
         vm.startBroadcast();
-        CIV1Vault vault = new CIV1Vault(IERC20(usdc), signers, threshold, cap, daily);
+        Civ1Vault vault = new Civ1Vault(IERC20(usdc), signers, threshold, cap, daily);
         vm.stopBroadcast();
 
         console2.log("chain id", block.chainid);
         console2.log("USDC", usdc);
-        console2.log("CIV1Vault", address(vault));
+        console2.log("Civ1Vault", address(vault));
     }
 }

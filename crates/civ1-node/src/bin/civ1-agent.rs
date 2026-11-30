@@ -12,14 +12,14 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use clap::Parser;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use civ1_core::crypto::{Hash32, Keypair};
 use civ1_core::state::{Account, NodeStatus, NodeView};
 use civ1_core::types::{HeartbeatPayload, NodeHealth, Transaction, TxPayload};
 use civ1_node::config::{password_from_env, read_password_file, KeyFile};
 use civ1_node::node::now_ms;
+use clap::Parser;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tracing::{error, info, warn};
 
 /// Exit status when the node is revoked.

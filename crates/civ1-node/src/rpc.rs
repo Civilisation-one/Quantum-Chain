@@ -12,9 +12,9 @@ use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde_json::{json, Value};
 use civ1_core::crypto::Hash32;
 use civ1_core::types::SignedTx;
+use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
 use crate::node::{Event, Shared};
@@ -252,8 +252,8 @@ async fn frx_twap(State(s): S, Path(asset): Path<String>, Query(q): Query<TwapQu
         Some((a, t, used)) => {
             let f = |v: u128| v as f64 / (1u128 << 64) as f64;
             Json(json!({
-                "asset_per_tsrq": f(a), "tsrq_per_asset": f(t),
-                "asset_per_tsrq_q64": a.to_string(), "tsrq_per_asset_q64": t.to_string(),
+                "asset_per_civ1": f(a), "civ1_per_asset": f(t),
+                "asset_per_civ1_q64": a.to_string(), "civ1_per_asset_q64": t.to_string(),
                 "window_ms": used, "as_of_ms": c.state.last_time_ms,
             }))
             .into_response()
@@ -269,7 +269,7 @@ struct RouteQuery {
     amount_in: u64,
 }
 
-/// What a `RouteSwap` would get at the current reserves, leg by leg (`tsrq` or an asset id).
+/// What a `RouteSwap` would get at the current reserves, leg by leg (`civ1` or an asset id).
 async fn frx_quote(State(s): S, Query(q): Query<RouteQuery>) -> Response {
     let (input, output) = match (q.input.parse(), q.output.parse()) {
         (Ok(i), Ok(o)) => (i, o),

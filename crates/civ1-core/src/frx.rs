@@ -6,10 +6,10 @@
 //!   oracle. Pools still come into existence only by seeding from the liquidity bucket (a validator
 //!   decision, protocol v4); the factory registers them, and v5's activation registers the pools
 //!   that already exist.
-//! - **Router.** `RouteSwap` trades any token for any other. TSRQ to an asset or back is one pool;
-//!   asset to asset goes through TSRQ, one leg per block (every pool keeps one price per block, so
+//! - **Router.** `RouteSwap` trades any token for any other. CIV1 to an asset or back is one pool;
+//!   asset to asset goes through CIV1, one leg per block (every pool keeps one price per block, so
 //!   the second leg can't share the first leg's clearing). If the second leg can't fill, the
-//!   trader gets the TSRQ from the first.
+//!   trader gets the CIV1 from the first.
 //! - **Oracle.** Each pool accumulates its price over time (as Uniswap v2 does) and keeps hourly
 //!   observations, so readers can take a time-weighted average price over up to a day. The spot
 //!   price is never an oracle.
@@ -59,25 +59,25 @@ pub fn factory() -> Address {
     protocol_address("frx-factory")
 }
 
-/// Id of the TSRQ/`asset` pool (the DEX standard's `pool_address`). Pools are stored by asset.
+/// Id of the CIV1/`asset` pool (the DEX standard's `pool_address`). Pools are stored by asset.
 pub fn pool_id(asset: &AssetId) -> Hash32 {
     hash_parts(b"civ1/frx-pool/v1", &[&asset.0])
 }
 
-/// What can be routed: native TSRQ or a listed asset.
+/// What can be routed: native CIV1 or a listed asset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Token {
-    Tsrq,
+    Civ1,
     Asset(AssetId),
 }
 
 impl std::str::FromStr for Token {
     type Err = String;
-    /// `tsrq`, or an asset id in hex.
+    /// `civ1`, or an asset id in hex.
     fn from_str(s: &str) -> Result<Self, String> {
         match s {
-            "tsrq" | "TSRQ" => Ok(Token::Tsrq),
+            "civ1" | "CIV1" => Ok(Token::Civ1),
             _ => Ok(Token::Asset(Hash32::from_hex(s)?)),
         }
     }
@@ -145,12 +145,12 @@ mod u128_string {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct Observation {
     pub time_ms: u64,
-    /// Σ (asset units per TSRQ unit, as Q64.64) · elapsed ms, wrapping at 2¹²⁸.
+    /// Σ (asset units per CIV1 unit, as Q64.64) · elapsed ms, wrapping at 2¹²⁸.
     #[serde(with = "u128_string")]
-    pub asset_per_tsrq_cumulative: u128,
-    /// Σ (TSRQ units per asset unit, as Q64.64) · elapsed ms, wrapping at 2¹²⁸.
+    pub asset_per_civ1_cumulative: u128,
+    /// Σ (CIV1 units per asset unit, as Q64.64) · elapsed ms, wrapping at 2¹²⁸.
     #[serde(with = "u128_string")]
-    pub tsrq_per_asset_cumulative: u128,
+    pub civ1_per_asset_cumulative: u128,
 }
 
 /// `numerator / denominator` as Q64.64 (0 for an empty side). Both are u64, so it fits in u128.
@@ -197,8 +197,8 @@ impl FrxPool {
         let dt = now_ms.saturating_sub(self.oracle.time_ms) as u128;
         Observation {
             time_ms: now_ms.max(self.oracle.time_ms),
-            asset_per_tsrq_cumulative: self.oracle.asset_per_tsrq_cumulative.wrapping_add(q64(reserves.asset, reserves.tsrq).wrapping_mul(dt)),
-            tsrq_per_asset_cumulative: self.oracle.tsrq_per_asset_cumulative.wrapping_add(q64(reserves.tsrq, reserves.asset).wrapping_mul(dt)),
+            asset_per_civ1_cumulative: self.oracle.asset_per_civ1_cumulative.wrapping_add(q64(reserves.asset, reserves.civ1).wrapping_mul(dt)),
+            civ1_per_asset_cumulative: self.oracle.civ1_per_asset_cumulative.wrapping_add(q64(reserves.civ1, reserves.asset).wrapping_mul(dt)),
         }
     }
 
@@ -218,25 +218,25 @@ impl FrxPool {
     }
 
     /// Time-weighted average prices since the oldest observation at least `window_ms` old (or the
-    /// oldest kept), as Q64.64 `(asset per TSRQ, TSRQ per asset)` with the window actually used.
+    /// oldest kept), as Q64.64 `(asset per CIV1, CIV1 per asset)` with the window actually used.
     /// `None` when no time has passed.
     pub fn twap(&self, reserves: PoolReserves, now_ms: u64, window_ms: u64) -> Option<(u128, u128, u64)> {
         let now = self.observe(reserves, now_ms);
         let from = self.observations.iter().rev().find(|o| now.time_ms.saturating_sub(o.time_ms) >= window_ms).or(self.observations.first())?;
         let dt = now.time_ms.checked_sub(from.time_ms).filter(|d| *d > 0)?;
         let avg = |a: u128, b: u128| a.wrapping_sub(b) / dt as u128;
-        Some((avg(now.asset_per_tsrq_cumulative, from.asset_per_tsrq_cumulative), avg(now.tsrq_per_asset_cumulative, from.tsrq_per_asset_cumulative), dt))
+        Some((avg(now.asset_per_civ1_cumulative, from.asset_per_civ1_cumulative), avg(now.civ1_per_asset_cumulative, from.civ1_per_asset_cumulative), dt))
     }
 }
 
-/// The second leg of an asset-to-asset route, waiting for the next block. Its TSRQ is held by the
+/// The second leg of an asset-to-asset route, waiting for the next block. Its CIV1 is held by the
 /// exchange vault.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct RouteLeg {
     pub owner: Address,
     /// The pool the leg buys from.
     pub asset: AssetId,
-    pub tsrq_in: u64,
+    pub civ1_in: u64,
     pub min_out: u64,
     pub created_height: u64,
 }
@@ -327,12 +327,12 @@ pub enum FrxAction {
         country: u16,
         qid: Option<Address>,
     },
-    /// Move TSRQ and the asset from the country's treasury into the pool, at the pool's ratio. The
+    /// Move CIV1 and the asset from the country's treasury into the pool, at the pool's ratio. The
     /// LP shares go to the country's liquidity account.
     TreasuryProvide {
         country: u16,
         asset: AssetId,
-        tsrq: u64,
+        civ1: u64,
         asset_amount: u64,
     },
     /// Burn LP shares of the country's liquidity account; both sides go to its treasury. Allowed
@@ -446,14 +446,14 @@ mod tests {
     #[test]
     fn the_oracle_averages_the_price_over_time() {
         let mut p = FrxPool::new(Hash32::ZERO, 1, 0);
-        let one_to_two = PoolReserves { tsrq: 1_000, asset: 2_000 };
-        p.accumulate(one_to_two, HOUR_MS); // 2 asset per TSRQ for the first hour
-        let one_to_four = PoolReserves { tsrq: 1_000, asset: 4_000 };
+        let one_to_two = PoolReserves { civ1: 1_000, asset: 2_000 };
+        p.accumulate(one_to_two, HOUR_MS); // 2 asset per CIV1 for the first hour
+        let one_to_four = PoolReserves { civ1: 1_000, asset: 4_000 };
         p.accumulate(one_to_four, 2 * HOUR_MS); // then 4 for the second
         assert_eq!(p.observations.len(), 3);
-        let (asset_per_tsrq, _, window) = p.twap(one_to_four, 2 * HOUR_MS, 2 * HOUR_MS).unwrap();
+        let (asset_per_civ1, _, window) = p.twap(one_to_four, 2 * HOUR_MS, 2 * HOUR_MS).unwrap();
         assert_eq!(window, 2 * HOUR_MS);
-        assert_eq!(asset_per_tsrq, 3u128 << 64, "the average of 2 and 4");
+        assert_eq!(asset_per_civ1, 3u128 << 64, "the average of 2 and 4");
         let (last_hour, _, _) = p.twap(one_to_four, 2 * HOUR_MS, HOUR_MS).unwrap();
         assert_eq!(last_hour, 4u128 << 64);
     }
@@ -461,9 +461,9 @@ mod tests {
     #[test]
     fn a_one_block_price_spike_barely_moves_the_hourly_average() {
         let mut p = FrxPool::new(Hash32::ZERO, 1, 0);
-        let fair = PoolReserves { tsrq: 1_000_000, asset: 1_000_000 };
+        let fair = PoolReserves { civ1: 1_000_000, asset: 1_000_000 };
         p.accumulate(fair, HOUR_MS - 1_000);
-        let spiked = PoolReserves { tsrq: 500_000, asset: 2_000_000 }; // 4x for one second
+        let spiked = PoolReserves { civ1: 500_000, asset: 2_000_000 }; // 4x for one second
         p.accumulate(spiked, HOUR_MS);
         let (avg, _, _) = p.twap(fair, HOUR_MS, HOUR_MS).unwrap();
         let avg = avg as f64 / (1u128 << 64) as f64;
@@ -474,7 +474,7 @@ mod tests {
     fn observations_are_kept_for_a_day() {
         let mut p = FrxPool::new(Hash32::ZERO, 1, 0);
         for h in 1..=40 {
-            p.accumulate(PoolReserves { tsrq: 1, asset: 1 }, h * HOUR_MS);
+            p.accumulate(PoolReserves { civ1: 1, asset: 1 }, h * HOUR_MS);
         }
         assert_eq!(p.observations.len(), MAX_OBSERVATIONS);
         assert_eq!(p.observations[0].time_ms, 17 * HOUR_MS);
@@ -486,14 +486,14 @@ mod tests {
         assert_eq!(FrxAction::SetPoolStatus { asset: a, status: Status::Paused }.delay(), 0);
         assert_eq!(FrxAction::SetPoolStatus { asset: a, status: Status::Deprecated }.delay(), 0);
         assert_eq!(FrxAction::SetPoolStatus { asset: a, status: Status::Active }.delay(), TIMELOCK_BLOCKS);
-        assert_eq!(FrxAction::TreasuryProvide { country: 1, asset: a, tsrq: 1, asset_amount: 1 }.delay(), TIMELOCK_BLOCKS);
+        assert_eq!(FrxAction::TreasuryProvide { country: 1, asset: a, civ1: 1, asset_amount: 1 }.delay(), TIMELOCK_BLOCKS);
         assert_eq!(FrxAction::TreasuryWithdraw { country: 1, asset: a, shares: 1 }.delay(), TIMELOCK_BLOCKS);
         assert_eq!(FrxAction::Cancel { proposal: a }.delay(), 0);
     }
 
     #[test]
     fn tokens_and_statuses_parse() {
-        assert_eq!("tsrq".parse::<Token>().unwrap(), Token::Tsrq);
+        assert_eq!("civ1".parse::<Token>().unwrap(), Token::Civ1);
         assert_eq!(Hash32::ZERO.to_hex().parse::<Token>().unwrap(), Token::Asset(Hash32::ZERO));
         assert_eq!("paused".parse::<Status>().unwrap(), Status::Paused);
         assert_eq!(serde_json::to_string(&Status::Testnet).unwrap(), "\"TESTNET\"");

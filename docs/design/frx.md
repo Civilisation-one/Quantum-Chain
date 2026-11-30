@@ -16,12 +16,12 @@ the DEX standard has a native value (§5).
 | Part | What it does |
 |---|---|
 | **Factory** | Registers every pool with an `FrxPool` record: pool id, status (`ACTIVE`, `TESTNET`, `PAUSED`, `DEPRECATED`), fee, audit hash, version and oracle. Activation registers the pools that already exist; a pool created later by `SeedPool` is registered in the same transaction. Creation stays a validator decision that seeds from the liquidity bucket (v4) |
-| **Router** | `RouteSwap { input, output, amount_in, min_out, expires_at_height }` trades any token for any other. TSRQ ↔ asset is one pool. Asset → asset goes through TSRQ, one leg per block |
+| **Router** | `RouteSwap { input, output, amount_in, min_out, expires_at_height }` trades any token for any other. CIV1 ↔ asset is one pool. Asset → asset goes through CIV1, one leg per block |
 | **Oracle** | Each pool accumulates its price over time and keeps 24 hourly observations: a time-weighted average price over up to a day, on-chain. The spot price is never an oracle |
 | **Pause** | `PausePool { asset }`: any **single** validator or bridge committee member stops a pool's swaps and deposits at once. Orders already in the block are refunded; exits stay open |
 | **Governance** | `VoteFrx { proposal }`, decided at >2/3 of validator power. Anything that opens a pool or moves funds waits a **600-block timelock** after the decision and can be cancelled meanwhile. Pausing and deprecating take effect at once |
 | **Countries** | The 137 CIV1 countries, registered at activation, each with its own keyless treasury, liquidity and donation accounts |
-| **Treasuries** | Validators can decide (timelocked) to put a treasury's TSRQ and asset into a pool. The LP shares sit in the country's liquidity account and can only ever return to its treasury |
+| **Treasuries** | Validators can decide (timelocked) to put a treasury's CIV1 and asset into a pool. The LP shares sit in the country's liquidity account and can only ever return to its treasury |
 | **Self-halt** | At the end of every block, if the exchange vault holds less than it owes a pool, that pool pauses itself (amm-security.md L6) |
 
 ## 2. The router
@@ -31,18 +31,18 @@ block must be known before it clears. An asset → asset route needs the first p
 it can trade in the second, and the second pool may have its own orders in the same block. Clearing
 both in one block would give one of them two prices. So:
 
-1. **Block N:** the first leg (asset A → TSRQ) is an ordinary order in pool A. When it fills, its
-   TSRQ stays in the exchange vault as a **route leg** recorded in state.
-2. **Block N+1:** the leg joins pool B's orders (TSRQ → asset B) with the route's `min_out`.
+1. **Block N:** the first leg (asset A → CIV1) is an ordinary order in pool A. When it fills, its
+   CIV1 stays in the exchange vault as a **route leg** recorded in state.
+2. **Block N+1:** the leg joins pool B's orders (CIV1 → asset B) with the route's `min_out`.
 3. If the second leg can't fill (below `min_out`, over a pool bound, or pool B is paused), the
-   trader receives **the TSRQ** from the first leg. They never receive less than a whole leg's
+   trader receives **the CIV1** from the first leg. They never receive less than a whole leg's
    result, and nothing is ever filled below `min_out`.
 
 The first leg has no minimum of its own. It is bounded by pool A's impact and outflow limits, and
 the route's minimum applies to what the trader finally receives. `GET /frx/quote` and
 `civ1 route-swap` quote both legs; the CLI sets `min_out` to the quote less `--slippage-bps`.
 
-Between blocks the vault holds exactly **the pools' reserves plus the TSRQ of waiting route legs**
+Between blocks the vault holds exactly **the pools' reserves plus the CIV1 of waiting route legs**
 (checked after every block in the tests).
 
 ## 3. Governance and the timelock
@@ -55,7 +55,7 @@ Between blocks the vault holds exactly **the pools' reserves plus the TSRQ of wa
 | `set_country_status` to `PAUSED` or `DEPRECATED` | Stops treasury deposits for that country | none |
 | `set_country_status` to `ACTIVE` or `TESTNET` | Reopens | 600 blocks |
 | `set_ai_president` | Records the country's AI-President identity (a CIV1 address) | 600 blocks |
-| `treasury_provide` | Treasury TSRQ and asset into a pool; LP shares to the country's liquidity account | 600 blocks |
+| `treasury_provide` | Treasury CIV1 and asset into a pool; LP shares to the country's liquidity account | 600 blocks |
 | `treasury_withdraw` | LP shares burned; both sides to the country's treasury. Allowed even when paused | 600 blocks |
 | `cancel` | Cancels a decided proposal still in its timelock | none |
 
@@ -68,7 +68,7 @@ A proposal file for `civ1 vote-frx --proposal p.json`:
 
 ```json
 { "action": { "type": "treasury_provide", "country": 1, "asset": "<asset id>",
-              "tsrq": 40000000000, "asset_amount": 40000000 },
+              "civ1": 40000000000, "asset_amount": 40000000 },
   "nonce": 0 }
 ```
 
@@ -85,7 +85,7 @@ so their funds move only through the rules above.
 | `bank_account_address` | The country **treasury**: `civ1/<ISO>/treasury`. An on-chain account, not a bank account. Anyone can fund it; only `treasury_provide` moves funds out, and only into a pool |
 | `pools_address` | The country's **liquidity account**: `civ1/<ISO>/liquidity`. Holds the LP shares from `treasury_provide`, which only `treasury_withdraw` can burn, paying the treasury. Transfers to it are refused (tokens there could never leave) |
 | `ai_president_qid` | `Country.ai_president`: the CIV1 address of the country's AI-President identity, set by validators. **It grants no permission**: it can't vote, pause or move funds |
-| `donation_pool_address` | `civ1/<ISO>/donations`. Anyone can donate TSRQ or assets. **Nothing can spend donations yet**: how they are disbursed is an open decision (§7) |
+| `donation_pool_address` | `civ1/<ISO>/donations`. Anyone can donate CIV1 or assets. **Nothing can spend donations yet**: how they are disbursed is an open decision (§7) |
 
 Every country starts as `TESTNET`. Validators promote each one to `ACTIVE` by decision.
 `GET /civ1/countries` returns the registry in its own CIV1-COUNTRY-REGISTRY-1.0 format, with
@@ -105,7 +105,7 @@ them.
 | `dex_router` | `frx::router()`, a keyless identifier. Routing is a protocol rule; transfers to it are refused |
 | `factory` | `frx::factory()`, likewise |
 | `router_version` | `1` (FRX rules; protocol version 5) |
-| `base_asset` | `TSRQ`: every pool is TSRQ/asset |
+| `base_asset` | `CIV1`: every pool is CIV1/asset |
 | `quote_asset` | The asset id: `SHA3(origin chain, origin token)` of the bridged token |
 | `pool_address` | The pool id, `SHA3("civ1/frx-pool/v1", asset)` |
 | `treasury_address`, `donation_pool` | The country's accounts (§4) |

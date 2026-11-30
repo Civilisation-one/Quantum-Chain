@@ -8,7 +8,7 @@ useful work. Civ1 records that work in a way that nobody can quietly rewrite, an
 after independent checks.
 
 The name comes from *tessera*, a single tile in a mosaic: every node is one tile, and the chain
-is the picture they form together. The token is **TSRQ**. The project was previously called
+is the picture they form together. The token is **CIV1**. The project was previously called
 Quantum Mesh Chain (QMC), and you may still see that name in older records.
 
 ## The problem it solves
@@ -54,7 +54,7 @@ This matters as much as what it does:
 | **The chain** | The blockchain itself, written in Rust | `crates/civ1-core`, `crates/civ1-node` |
 | **The `civ1` program** | One binary that runs a node *and* acts as the command-line tool | built from `crates/civ1-node` |
 | **The EVM contracts** | Smart contracts on Ethereum's Sepolia testnet: a public commitment registry, a wrapped token (wTSRQ) and a staking contract | `contracts/` |
-| **The token (TSRQ)** | Pays fees and rewards. The v0.2 plan fixes supply at 1 billion. | [TOKENOMICS.md](../../TOKENOMICS.md) |
+| **The token (CIV1)** | Pays fees and rewards. The v0.2 plan fixes supply at 1 billion. | [TOKENOMICS.md](../../TOKENOMICS.md) |
 
 ## Next
 

@@ -138,7 +138,7 @@ Week   0    1    2    3    4    5    6    7    8    9   10   11   12  ...  26
 - [x] Root-cause the e2e crash-and-restart liveness stall; add a `Sim` regression seed. **Done 2026-09-25**: two consensus bugs (proposer schedule and valid-block re-proposal check), both fixed with regression tests; the Byzantine sweep passes 64 seeds.
 - [ ] Decide the open tokenomics items: the developer and platform account addresses, key-rotation policy, and a **size-based fee** (every transaction is ≥ 5 KB).
 - [ ] Write the genesis ceremony plan: who generates which keys where, and how the genesis hash is verified independently.
-- [x] **Decide the final name** (see [Naming](#naming)). A rename changes signing contexts and hash domains (`civ1/tx/v1` …), crate and binary names, and the Sepolia wTSRQ token name. It must land **before** any of the protocol work below, and long before genesis. **Done:** CIV1 (TSRQ), commit `9a94a70`; trademark, domain and ticker checks are still open.
+- [x] **Decide the final name** (see [Naming](#naming)). A rename changes signing contexts and hash domains (`civ1/tx/v1` …), crate and binary names, and the Sepolia wTSRQ token name. It must land **before** any of the protocol work below, and long before genesis. **Done:** CIV1, commit `9a94a70`; trademark, domain and ticker checks are still open.
 - [ ] Owner: start recruiting **7–10 Beta validator operators** (independent organisations on separate infrastructure). Claude: validator onboarding kit.
 - [ ] Start legal review of token issuance.
 
@@ -182,7 +182,7 @@ replay, corrupt and mismatched snapshots refused) and in `e2e_testnet` (restart 
 with a valid receipt proof afterwards; a corrupt snapshot falls back to full replay). Deferred:
 state sync from peers' snapshots and block-log pruning. **Memory fix (2026-09-25):** nodes now keep only recent blocks in memory (`blocks_in_memory`, default 1,000) and stream the log from disk at start-up, serving older blocks to RPC and syncing peers from the log. Before this, every block stayed in memory, so an idle node grew by gigabytes a day.
 
-**T2 status (2026-09-25): done, with placeholder recipients.** 1B TSRQ fixed supply (9 decimals)
+**T2 status (2026-09-25): done, with placeholder recipients.** 1B CIV1 fixed supply (9 decimals)
 and genesis allocation enforced; developer and platform vesting; keyless protocol accounts for
 pools and reserves; fees split per block (30/13/57, quadratic burn to the 850M floor, insurance
 3%); DePIN rewards from the pool. Tested by a reproduction of the TOKENOMICS.md table and

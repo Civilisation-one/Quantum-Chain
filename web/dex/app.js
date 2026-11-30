@@ -8,7 +8,7 @@ import { parseJson, stringifyJson } from "./json.js";
 const cfg = window.CIV1_CONFIG ?? {};
 const RPC = (new URLSearchParams(location.search).get("rpc") ?? cfg.rpc ?? location.origin).replace(/\/$/, "");
 const KEY_STORE = "civ1.keyfile";
-const TSRQ_DECIMALS = 9;
+const CIV1_DECIMALS = 9;
 const LOCK_AFTER_MS = 15 * 60 * 1000;
 
 const $ = (id) => document.getElementById(id);
@@ -77,7 +77,7 @@ const S = {
   lockTimer: null,
 };
 
-const tokenInfo = (id) => (id === "tsrq" ? { symbol: "TSRQ", decimals: TSRQ_DECIMALS } : S.assets.find((a) => a.id === id) ?? { symbol: id.slice(0, 8), decimals: 0 });
+const tokenInfo = (id) => (id === "civ1" ? { symbol: "CIV1", decimals: CIV1_DECIMALS } : S.assets.find((a) => a.id === id) ?? { symbol: id.slice(0, 8), decimals: 0 });
 const symbol = (id) => tokenInfo(id).symbol;
 
 function notice(text, kind = "info") {
@@ -198,14 +198,14 @@ async function refreshBalances() {
   if (!S.address) return;
   const tbody = $("balances");
   const acct = await getOr(`account/${S.address}`, { balance: 0 });
-  const rows = [el("tr", {}, el("td", {}, "TSRQ"), el("td", { class: "num" }, fmt(acct.balance, TSRQ_DECIMALS)))];
+  const rows = [el("tr", {}, el("td", {}, "CIV1"), el("td", { class: "num" }, fmt(acct.balance, CIV1_DECIMALS)))];
   for (const a of S.assets) {
     const b = await getOr(`asset/${a.id}/balance/${S.address}`, { amount: 0 });
     rows.push(el("tr", {}, el("td", {}, a.symbol), el("td", { class: "num" }, fmt(b.amount, a.decimals))));
   }
   for (const p of S.pools) {
     const lp = await getOr(`pool/${p.asset}/position/${S.address}`, { shares: 0 });
-    if (BigInt(lp.shares) > 0n) rows.push(el("tr", {}, el("td", {}, `LP TSRQ/${symbol(p.asset)}`), el("td", { class: "num" }, `${lp.shares} shares`)));
+    if (BigInt(lp.shares) > 0n) rows.push(el("tr", {}, el("td", {}, `LP CIV1/${symbol(p.asset)}`), el("td", { class: "num" }, `${lp.shares} shares`)));
   }
   tbody.replaceChildren(...rows);
 }
@@ -268,7 +268,7 @@ function setupWallet() {
     const token = f.get("token");
     const to = f.get("to").trim().toLowerCase();
     const amount = parseAmount(f.get("amount"), tokenInfo(token).decimals);
-    const payload = token === "tsrq" ? { type: "transfer", to, amount } : { type: "transfer_asset", asset: token, to, amount };
+    const payload = token === "civ1" ? { type: "transfer", to, amount } : { type: "transfer_asset", asset: token, to, amount };
     await submit(payload);
     notice(`Sent ${fmt(amount, tokenInfo(token).decimals)} ${symbol(token)}.`, "ok");
     $("send-form").reset();
@@ -281,10 +281,10 @@ function setupWallet() {
 let quoteSeq = 0;
 
 function swapRoute(input, output, amount) {
-  // Protocol 5: the FRX router. Protocol 4: a single pool, TSRQ on one side.
+  // Protocol 5: the FRX router. Protocol 4: a single pool, CIV1 on one side.
   if (S.frx) return { path: `frx/quote?input=${input}&output=${output}&amount_in=${amount}` };
-  if (input === "tsrq" && output !== "tsrq") return { path: `pool/${output}/quote?direction=tsrq_for_asset&amount_in=${amount}`, asset: output, direction: "tsrq_for_asset" };
-  if (output === "tsrq" && input !== "tsrq") return { path: `pool/${input}/quote?direction=asset_for_tsrq&amount_in=${amount}`, asset: input, direction: "asset_for_tsrq" };
+  if (input === "civ1" && output !== "civ1") return { path: `pool/${output}/quote?direction=civ1_for_asset&amount_in=${amount}`, asset: output, direction: "civ1_for_asset" };
+  if (output === "civ1" && input !== "civ1") return { path: `pool/${input}/quote?direction=asset_for_civ1&amount_in=${amount}`, asset: input, direction: "asset_for_civ1" };
   return null;
 }
 
@@ -327,14 +327,14 @@ function setupSwap() {
     const q = await quote();
     if (!q) throw new Error($("quote").textContent);
     const expires = S.status.height + 20;
-    const tok = (id) => (id === "tsrq" ? "tsrq" : { asset: id });
+    const tok = (id) => (id === "civ1" ? "civ1" : { asset: id });
     const payload = S.frx
       ? { type: "route_swap", input: tok(q.input), output: tok(q.output), amount_in: q.amount, min_out: q.minOut, expires_at_height: expires }
       : { type: "swap", asset: q.route.asset, direction: q.route.direction, amount_in: q.amount, min_out: q.minOut, expires_at_height: expires };
     await submit(payload);
-    const twoLegs = q.input !== "tsrq" && q.output !== "tsrq";
+    const twoLegs = q.input !== "civ1" && q.output !== "civ1";
     notice(twoLegs
-      ? "Swap submitted: the first leg filled; the second fills in the next block (if it can't, you receive TSRQ)."
+      ? "Swap submitted: the first leg filled; the second fills in the next block (if it can't, you receive CIV1)."
       : "Swap done (or refunded in full if the price moved past your minimum).", "ok");
     await refreshAll();
   });
@@ -348,10 +348,10 @@ function setupPools() {
     const f = new FormData(add);
     const p = S.pools.find((p) => p.asset === f.get("asset"));
     try {
-      const tsrq = parseAmount(f.get("tsrq"), TSRQ_DECIMALS);
-      const need = (tsrq * BigInt(p.pool.asset_reserve) + BigInt(p.pool.tsrq_reserve) - 1n) / BigInt(p.pool.tsrq_reserve);
+      const civ1 = parseAmount(f.get("civ1"), CIV1_DECIMALS);
+      const need = (civ1 * BigInt(p.pool.asset_reserve) + BigInt(p.pool.civ1_reserve) - 1n) / BigInt(p.pool.civ1_reserve);
       $("add-other").textContent = `and ${fmt(need, tokenInfo(p.asset).decimals)} ${symbol(p.asset)} at the pool's ratio`;
-      return { p, tsrq, need };
+      return { p, civ1, need };
     } catch {
       $("add-other").textContent = "";
       return null;
@@ -360,9 +360,9 @@ function setupPools() {
   add.addEventListener("input", other);
   action(add, async () => {
     const o = other();
-    if (!o) throw new Error("enter an amount of TSRQ");
-    const shares = (o.tsrq * BigInt(o.p.pool.total_shares)) / BigInt(o.p.pool.tsrq_reserve);
-    await submit({ type: "add_liquidity", asset: o.p.asset, tsrq: o.tsrq, asset_amount: o.need, min_shares: lessBps(shares, 100) });
+    if (!o) throw new Error("enter an amount of CIV1");
+    const shares = (o.civ1 * BigInt(o.p.pool.total_shares)) / BigInt(o.p.pool.civ1_reserve);
+    await submit({ type: "add_liquidity", asset: o.p.asset, civ1: o.civ1, asset_amount: o.need, min_shares: lessBps(shares, 100) });
     notice("Liquidity added.", "ok");
     await refreshAll();
   });
@@ -377,16 +377,16 @@ function setupPools() {
     const held = BigInt((await getOr(`pool/${p.asset}/position/${S.address}`, { shares: 0 })).shares);
     const shares = (held * BigInt(Math.round(pct * 100))) / 10000n;
     const total = BigInt(p.pool.total_shares);
-    const t = (BigInt(p.pool.tsrq_reserve) * shares) / total;
+    const t = (BigInt(p.pool.civ1_reserve) * shares) / total;
     const a = (BigInt(p.pool.asset_reserve) * shares) / total;
-    $("remove-out").textContent = held === 0n ? "You have no shares in this pool." : `${shares} of your ${held} shares: about ${fmt(t, TSRQ_DECIMALS)} TSRQ and ${fmt(a, tokenInfo(p.asset).decimals)} ${symbol(p.asset)}`;
+    $("remove-out").textContent = held === 0n ? "You have no shares in this pool." : `${shares} of your ${held} shares: about ${fmt(t, CIV1_DECIMALS)} CIV1 and ${fmt(a, tokenInfo(p.asset).decimals)} ${symbol(p.asset)}`;
     return shares > 0n ? { p, shares, t, a } : null;
   };
   rem.addEventListener("input", out);
   action(rem, async () => {
     const o = await out();
     if (!o) throw new Error("nothing to remove");
-    await submit({ type: "remove_liquidity", asset: o.p.asset, shares: o.shares, min_tsrq: lessBps(o.t, 100), min_asset: lessBps(o.a, 100) });
+    await submit({ type: "remove_liquidity", asset: o.p.asset, shares: o.shares, min_civ1: lessBps(o.t, 100), min_asset: lessBps(o.a, 100) });
     notice("Liquidity removed.", "ok");
     await refreshAll();
   });
@@ -401,23 +401,23 @@ async function renderPools() {
   const rows = [];
   for (const p of S.pools) {
     const info = tokenInfo(p.asset);
-    const price = (Number(p.pool.asset_reserve) / 10 ** info.decimals) / (Number(p.pool.tsrq_reserve) / 1e9);
+    const price = (Number(p.pool.asset_reserve) / 10 ** info.decimals) / (Number(p.pool.civ1_reserve) / 1e9);
     let twap = "–";
     if (S.frx) {
       const t = await getOr(`frx/pool/${p.asset}/twap?window_ms=3600000`, null);
-      if (t) twap = ((t.asset_per_tsrq * 1e9) / 10 ** info.decimals).toPrecision(6);
+      if (t) twap = ((t.asset_per_civ1 * 1e9) / 10 ** info.decimals).toPrecision(6);
     }
     const status = p.factory?.status ?? (info.paused ? "PAUSED" : "ACTIVE");
     rows.push(el("tr", {},
-      el("td", {}, `TSRQ/${info.symbol}`),
-      el("td", { class: "num" }, `${fmt(p.pool.tsrq_reserve, TSRQ_DECIMALS, 2)} / ${fmt(p.pool.asset_reserve, info.decimals, 2)}`),
+      el("td", {}, `CIV1/${info.symbol}`),
+      el("td", { class: "num" }, `${fmt(p.pool.civ1_reserve, CIV1_DECIMALS, 2)} / ${fmt(p.pool.asset_reserve, info.decimals, 2)}`),
       el("td", { class: "num" }, price.toPrecision(6)),
       el("td", { class: "num" }, twap),
       el("td", {}, el("span", { class: `pill ${status.toLowerCase()}` }, status)),
     ));
   }
   box.replaceChildren(el("table", {},
-    el("thead", {}, el("tr", {}, ...["Pool", "Reserves", `Price (per TSRQ)`, "1h average", "Status"].map((h) => el("th", {}, h)))),
+    el("thead", {}, el("tr", {}, ...["Pool", "Reserves", `Price (per CIV1)`, "1h average", "Status"].map((h) => el("th", {}, h)))),
     el("tbody", {}, ...rows)));
 }
 
@@ -504,7 +504,7 @@ async function renderCountries() {
     $("listings").replaceChildren(el("table", {},
       el("thead", {}, el("tr", {}, ...["Country", "Pool", "Fee", "Status", "Version"].map((h) => el("th", {}, h)))),
       el("tbody", {}, ...dex.listings.map((l) => el("tr", {},
-        el("td", {}, `${l.country_id} ${l.iso}`), el("td", {}, `TSRQ/${symbol(l.quote_asset)}`), el("td", {}, `${l.fee_bps / 100}%`),
+        el("td", {}, `${l.country_id} ${l.iso}`), el("td", {}, `CIV1/${symbol(l.quote_asset)}`), el("td", {}, `${l.fee_bps / 100}%`),
         el("td", {}, l.chain_status), el("td", {}, l.version))))));
   }
 }
@@ -518,10 +518,10 @@ function fillSelect(sel, options, keep = true) {
 }
 
 function fillSelects() {
-  const tokens = [["tsrq", "TSRQ"], ...S.assets.map((a) => [a.id, a.symbol])];
-  const pooled = S.pools.map((p) => [p.asset, `TSRQ/${symbol(p.asset)}`]);
+  const tokens = [["civ1", "CIV1"], ...S.assets.map((a) => [a.id, a.symbol])];
+  const pooled = S.pools.map((p) => [p.asset, `CIV1/${symbol(p.asset)}`]);
   fillSelect($("send-form").elements.token, tokens);
-  const swappable = [["tsrq", "TSRQ"], ...S.pools.map((p) => [p.asset, symbol(p.asset)])];
+  const swappable = [["civ1", "CIV1"], ...S.pools.map((p) => [p.asset, symbol(p.asset)])];
   fillSelect($("swap-form").elements.input, swappable);
   fillSelect($("swap-form").elements.output, swappable);
   if ($("swap-form").elements.input.value === $("swap-form").elements.output.value && swappable.length > 1) $("swap-form").elements.output.value = swappable[1][0];

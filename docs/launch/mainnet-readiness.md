@@ -2,7 +2,7 @@
 
 **Status:** 2026-09-27, the day Testnet-0 went live (4 validators on Google Cloud, a public RPC,
 explorer and faucet). This is a gap list against [ROADMAP-LAUNCH.md](../ROADMAP-LAUNCH.md), which
-stays the plan of record. It adds what that plan doesn't cover: **what gives TSRQ value on the day
+stays the plan of record. It adds what that plan doesn't cover: **what gives CIV1 value on the day
 it launches**, and what Testnet-0 has taught us.
 
 It is not legal or financial advice. Nothing here can make a token valuable; it can only remove
@@ -10,13 +10,13 @@ the reasons it wouldn't be.
 
 ## What "value at launch" actually needs
 
-A token has lasting value only if people need it and can get it. For TSRQ that means five things,
+A token has lasting value only if people need it and can get it. For CIV1 that means five things,
 and each maps to concrete work:
 
 | Driver | Question a buyer asks | What makes the answer "yes" |
 |---|---|---|
 | **Security** | Will the chain still exist and hold my balance next year? | External audit, independent validators, tested upgrades, published incident process |
-| **Demand** | Why would anyone need TSRQ? | DePIN customers must pay in TSRQ (burn-and-release), and fees must be real money, not dust |
+| **Demand** | Why would anyone need CIV1? | DePIN customers must pay in CIV1 (burn-and-release), and fees must be real money, not dust |
 | **Access** | Can I buy or sell it? | A liquid market at launch: wTSRQ on Ethereum mainnet with a DEX pool, then exchanges |
 | **Fair supply** | Who holds it, and when can they sell? | Public allocation, enforced vesting, no insider unlocks at launch, published addresses |
 | **Legitimacy** | Is this legal, and who is accountable? | A legal entity, counsel's opinion on the token, clear terms, a trademarked name |
@@ -44,17 +44,17 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 | A13 | Key custody | ◐ | O | Encrypted keystores ✅; backups and a signed custody checklist per validator |
 | A14 | Source and releases | ◐ | O | Release workflow ✅, **but `Civilisation-one/Quantum-Chain` is unreachable (404)**; nothing can be published until the repo is restored or replaced |
 
-### B. There is real demand for TSRQ
+### B. There is real demand for CIV1
 
 | # | Item | Status | Who | Notes |
 |---|---|---|---|---|
-| B1 | **Fee market** | ◐ | O (decide), C (build) | `min_fee` is 10 base units (10⁻⁸ TSRQ) for a ≥ 5 KB transaction. That makes fee income, the 30/13/57 split and the burn effectively zero, and spam nearly free. Needs a size-based fee (per KB) at a level that's cheap for users but not dust |
+| B1 | **Fee market** | ◐ | O (decide), C (build) | `min_fee` is 10 base units (10⁻⁸ CIV1) for a ≥ 5 KB transaction. That makes fee income, the 30/13/57 split and the burn effectively zero, and spam nearly free. Needs a size-based fee (per KB) at a level that's cheap for users but not dust |
 | B2 | **DePIN burn-and-release** (service payments) | ✗ | C | The main demand sink in TOKENOMICS.md. Needs the job/request model (Developer 8 tasks 8.15–8.17) |
 | B3 | At least one paying DePIN service at launch | ✗ | O | Even a small one: real payments, real burns, real operator rewards |
 | B4 | Physical DePIN nodes outside the dev environment | ✗ | O | T6 software is done |
 | B5 | **Validator income** | ✗ | O (decide), C (build) | At launch the quadratic burn takes **all** of the variable share (66% from protocol 3) (H = 1), so validators earn nothing from fees. Independent operators need an emission schedule from the rewards pool, or paid PoA contracts |
 
-### C. People can get TSRQ and trade it
+### C. People can get CIV1 and trade it
 
 | # | Item | Status | Who | Notes |
 |---|---|---|---|---|
@@ -70,7 +70,7 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 |---|---|---|---|---|
 | D1 | Final platform and 13 developer addresses | ✗ | O | Placeholders must be replaced. With a two-person team, **who the 13 developer accounts belong to** is also a legal and credibility question |
 | D2 | Key rotation for the fee recipients | ✗ | O (decide), C (build) | A lost developer key loses its fee share forever today |
-| D3 | Distribution plan | ✗ | O | Who holds liquid TSRQ on day one (testnet operators? validators? a public sale?) and how |
+| D3 | Distribution plan | ✗ | O | Who holds liquid CIV1 on day one (testnet operators? validators? a public sale?) and how |
 | D4 | Public allocation page | ✗ | C | Every genesis bucket, address, vesting schedule and live balance, served from chain state |
 | D5 | Validator emissions schedule | ✗ | O | See B5 |
 
@@ -80,7 +80,7 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 |---|---|---|---|---|
 | E1 | Legal entity to hold the platform reserve and sign contracts | ✗ | O | |
 | E2 | Counsel's review of the token | ✗ | O | Questions ready: [legal-questions.md](legal-questions.md). Ask specifically about the developer fee shares, any sale, and the bridge |
-| E3 | Trademark, domain, ticker checks for "CIV1" / TSRQ | ✗ | O | |
+| E3 | Trademark, domain, ticker checks for "CIV1" / CIV1 | ✗ | O | |
 | E4 | Terms of use, privacy notice (RPC, faucet, explorer) | ✗ | O (counsel), C (draft) | |
 | E5 | Public docs: whitepaper-level overview, honest limits | ◐ | C | ARCHITECTURE.md exists; needs a public-facing version |
 
@@ -88,10 +88,10 @@ Legend: **✅** done · **◐** partly · **✗** not started. **Who:** C = Clau
 
 | Item | Decision | Still needed |
 |---|---|---|
-| B1 Fee model | **Size-based**, built as protocol version 2: fee = per-KB price × transaction size, price adjustable only inside hard bounds | Starting price (proposed 0.001 TSRQ/KB, ≈ 0.005 TSRQ per transfer) |
+| B1 Fee model | **Size-based**, built as protocol version 2: fee = per-KB price × transaction size, price adjustable only inside hard bounds | Starting price (proposed 0.001 CIV1/KB, ≈ 0.005 CIV1 per transfer) |
 | B5 Validator income | **Emissions from the rewards pool** to signing validators, tapering as their fee share grows | Year-1 size (proposed ~2% of the pool) and taper |
 | D1 Recipients | **Shrink the developer seats** to match the real team; reopens TOKENOMICS.md | Number of seats, what happens to the freed share, final addresses |
-| C1–C2 Market | **A native exchange on CIV1** (option 2): an AMM built into the chain, TSRQ against assets bridged in | Design in [native-exchange.md](../design/native-exchange.md) |
+| C1–C2 Market | **A native exchange on CIV1** (option 2): an AMM built into the chain, CIV1 against assets bridged in | Design in [native-exchange.md](../design/native-exchange.md) |
 
 ## Recommended order
 

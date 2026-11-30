@@ -1,4 +1,4 @@
-//! `civ1-faucet`: hands out testnet TSRQ over HTTP.
+//! `civ1-faucet`: hands out testnet CIV1 over HTTP.
 //!
 //! Serves a small web page and `POST /claim {"address": ".."}`, which sends a fixed transfer from
 //! the faucet key through one RPC node. Each address and each client IP may claim once per
@@ -21,20 +21,20 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use clap::Parser;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use civ1_core::crypto::{Address, Hash32, Keypair};
 use civ1_core::economics::UNIT;
 use civ1_core::state::Account;
 use civ1_core::types::{SignedTx, Transaction, TxPayload};
 use civ1_node::config::{password_from_env, read_password_file, KeyFile};
 use civ1_node::node::now_ms;
+use clap::Parser;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use tokio::sync::Mutex;
 use tracing::{error, info, warn};
 
 #[derive(Parser)]
-#[command(name = "civ1-faucet", version, about = "Civ1 testnet faucet: sends a fixed amount of TSRQ per address and IP per cooldown")]
+#[command(name = "civ1-faucet", version, about = "Civ1 testnet faucet: sends a fixed amount of CIV1 per address and IP per cooldown")]
 struct Cli {
     #[arg(long)]
     config: PathBuf,
@@ -55,7 +55,7 @@ struct FaucetConfig {
     genesis_hash: Option<Hash32>,
     #[serde(default = "default_listen")]
     listen: String,
-    /// Base units per claim (1 TSRQ = 10^9).
+    /// Base units per claim (1 CIV1 = 10^9).
     #[serde(default = "default_amount")]
     amount: u64,
     /// Fee floor in base units; raised to the chain's size-based minimum when that's higher.
@@ -159,7 +159,7 @@ fn err(code: StatusCode, msg: impl Into<String>) -> Response {
     (code, Json(json!({ "error": msg.into() }))).into_response()
 }
 
-fn tsrq(base: u64) -> String {
+fn civ1(base: u64) -> String {
     let frac = base % UNIT;
     if frac == 0 {
         format!("{}", base / UNIT)
@@ -302,7 +302,7 @@ async fn claim(State(f): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers:
         error!("saving claim record: {e}");
     }
     info!(%to, %ip, amount = f.cfg.amount, hash = %v["hash"], "sent");
-    Json(json!({ "hash": v["hash"], "to": to, "amount": f.cfg.amount, "amount_tsrq": tsrq(f.cfg.amount) })).into_response()
+    Json(json!({ "hash": v["hash"], "to": to, "amount": f.cfg.amount, "amount_civ1": civ1(f.cfg.amount) })).into_response()
 }
 
 async fn info(State(f): S) -> Response {
@@ -312,7 +312,7 @@ async fn info(State(f): S) -> Response {
         "address": f.key.address(),
         "balance": balance,
         "amount": f.cfg.amount,
-        "amount_tsrq": tsrq(f.cfg.amount),
+        "amount_civ1": civ1(f.cfg.amount),
         "cooldown_secs": f.cfg.cooldown_secs,
     }))
     .into_response()
@@ -363,7 +363,7 @@ async fn start(cli: &Cli) -> Result<(Arc<Faucet>, String), String> {
     f.chain_id = status["chain_id"].as_str().ok_or("RPC status has no chain_id")?.to_string();
     f.flat_min_fee = f.get("genesis").await?["params"]["min_fee"].as_u64().ok_or("RPC genesis has no params.min_fee")?;
     let acct = f.account().await?;
-    info!(faucet = %f.key.address(), chain = %f.chain_id, balance = %tsrq(acct.balance), per_claim = %tsrq(f.cfg.amount), "faucet started");
+    info!(faucet = %f.key.address(), chain = %f.chain_id, balance = %civ1(acct.balance), per_claim = %civ1(f.cfg.amount), "faucet started");
     Ok((Arc::new(f), listen))
 }
 
@@ -401,10 +401,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn formats_tsrq() {
-        assert_eq!(tsrq(100 * UNIT), "100");
-        assert_eq!(tsrq(UNIT / 2), "0.5");
-        assert_eq!(tsrq(1), "0.000000001");
+    fn formats_civ1() {
+        assert_eq!(civ1(100 * UNIT), "100");
+        assert_eq!(civ1(UNIT / 2), "0.5");
+        assert_eq!(civ1(1), "0.000000001");
     }
 
     #[test]

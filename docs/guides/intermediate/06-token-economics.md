@@ -2,25 +2,25 @@
 
 **Level:** intermediate · **Time:** 15 minutes · **Canonical spec:** [TOKENOMICS.md](../../TOKENOMICS.md)
 
-This guide explains the reasoning behind the TSRQ token design. Read it with one caveat in mind:
+This guide explains the reasoning behind the CIV1 token design. Read it with one caveat in mind:
 **some of this is a decided v0.2 spec that isn't built yet.** The table below shows what's what.
 
 ## Implemented today vs specified for v0.2
 
 | Topic | In the code today (`0.2.0-dev`) | Still to come |
 |---|---|---|
-| Supply | ✅ **1,000,000,000 TSRQ**, fixed at genesis, never minted (genesis must allocate exactly this) | — |
-| Units | ✅ 9 decimals: 1 TSRQ = 10⁹ base units. CLI amounts and fees are in base units. | — |
+| Supply | ✅ **1,000,000,000 CIV1**, fixed at genesis, never minted (genesis must allocate exactly this) | — |
+| Units | ✅ 9 decimals: 1 CIV1 = 10⁹ base units. CLI amounts and fees are in base units. | — |
 | Allocation and vesting | ✅ The table below; developer and platform vesting is enforced on spending | — |
 | Fees | ✅ Size-based (protocol 2), split at the end of each block: 21% platform, 13% developers, 66% burn/validator pool (protocol 3; 30/13/57 before) | Governance-adjustable fee price |
-| Floor | ✅ Burning stops at **850,000,000 TSRQ** | — |
+| Floor | ✅ Burning stops at **850,000,000 CIV1** | — |
 | DePIN rewards | ✅ Paid from the **genesis rewards pool** on acceptance | Burn-and-release for service payments; validator emissions |
 | Staking and slashing | None; the validator set is fixed in genesis | Bonded stake, 7% maximum slash dripped over 23 hours |
 
 ## Supply: fixed and only ever shrinking
 
-All 1B TSRQ are created at genesis, and nothing can ever create more. Supply can only go **down**,
-through burning, and never below the **850M floor**. So at most 150M TSRQ can ever be burned.
+All 1B CIV1 are created at genesis, and nothing can ever create more. Supply can only go **down**,
+through burning, and never below the **850M floor**. So at most 150M CIV1 can ever be burned.
 
 Where the 1B goes:
 
@@ -74,7 +74,7 @@ to validators.
 
 This is separate from ordinary fees. It's how customers pay for real infrastructure:
 
-1. A customer pays in TSRQ for a DePIN service: storage, compute, sensor data or a quantum job. **That payment is burned.**
+1. A customer pays in CIV1 for a DePIN service: storage, compute, sensor data or a quantum job. **That payment is burned.**
 2. The same value is **released from the rewards pool** to the operators whose *verified* work served the request, split pro rata by verified units. Quarantined or rejected work gets nothing.
 3. **At the 850M floor**, payments stop being burned and are **recycled into the pool** instead, so operator rewards can continue indefinitely, funded by real demand.
 

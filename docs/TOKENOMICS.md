@@ -118,7 +118,7 @@ addresses generated for Testnet-0. **They must be replaced before any mainnet ge
 ## Open
 
 1. **The 13 developer accounts and the platform account:** final addresses (placeholders exist for testnets), and whether governance can rotate a lost or compromised key.
-2. ~~**Fee market**~~ **Decided 2026-26-12: size-based.** From protocol version 2 the minimum fee is `max(min_fee, ⌈size × 0.001 TSRQ / 1024⌉)` over the signed transaction's encoding, so a ~5.3 KB transfer pays ~0.0052 CIV1 (`economics::min_fee`). Clients price it automatically. Still open: the governance-adjustable price and its bounds (needs F2).
+2. ~~**Fee market**~~ **Decided 2026-26-12: size-based.** From protocol version 2 the minimum fee is `max(min_fee, ⌈size × 0.001 CIV1 / 1024⌉)` over the signed transaction's encoding, so a ~5.3 KB transfer pays ~0.0052 CIV1 (`economics::min_fee`). Clients price it automatically. Still open: the governance-adjustable price and its bounds (needs F2).
 
 ## Implementation notes
 

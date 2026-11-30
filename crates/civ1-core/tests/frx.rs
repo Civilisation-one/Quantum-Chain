@@ -7,15 +7,15 @@
 mod common;
 use common::*;
 
-use tessarq_core::amm::{self, SwapDirection, MINIMUM_LIQUIDITY};
-use tessarq_core::bridge::{self, AssetId, BridgeAction, BridgeCommittee, BridgeProposal, EthAddress};
-use tessarq_core::crypto::{Hash32, Keypair};
-use tessarq_core::economics::{self, UNIT};
-use tessarq_core::exchange::{self, HOUR_MS};
-use tessarq_core::frx::{self, Decision, FrxAction, FrxProposal, Status, Token};
-use tessarq_core::genesis::{Genesis, GenesisAccount};
-use tessarq_core::state::{State, TxError};
-use tessarq_core::types::{Transaction, TxPayload, UpgradePlan};
+use civ1_core::amm::{self, SwapDirection, MINIMUM_LIQUIDITY};
+use civ1_core::bridge::{self, AssetId, BridgeAction, BridgeCommittee, BridgeProposal, EthAddress};
+use civ1_core::crypto::{Hash32, Keypair};
+use civ1_core::economics::{self, UNIT};
+use civ1_core::exchange::{self, HOUR_MS};
+use civ1_core::frx::{self, Decision, FrxAction, FrxProposal, Status, Token};
+use civ1_core::genesis::{Genesis, GenesisAccount};
+use civ1_core::state::{State, TxError};
+use civ1_core::types::{Transaction, TxPayload, UpgradePlan};
 
 use SwapDirection::*;
 
@@ -109,7 +109,7 @@ impl Ex {
         self.s.asset_balance(&who.address(), &asset)
     }
 
-    fn tsrq(&self, who: &Keypair) -> u64 {
+    fn civ1(&self, who: &Keypair) -> u64 {
         self.s.account(&who.address()).balance
     }
 
@@ -121,8 +121,8 @@ impl Ex {
 fn check_invariants(s: &State) {
     assert!(s.pending_orders.is_empty());
     let vault = exchange::vault();
-    let legs: u64 = s.route_legs.values().map(|l| l.tsrq_in).sum();
-    assert_eq!(s.account(&vault).balance, s.pools.values().map(|p| p.tsrq_reserve).sum::<u64>() + legs, "vault TSRQ = reserves + route legs");
+    let legs: u64 = s.route_legs.values().map(|l| l.civ1_in).sum();
+    assert_eq!(s.account(&vault).balance, s.pools.values().map(|p| p.civ1_reserve).sum::<u64>() + legs, "vault CIV1 = reserves + route legs");
     for p in s.pools.values() {
         assert_eq!(s.asset_balance(&vault, &p.asset), p.asset_reserve, "vault asset = reserve");
         let lp: u64 = s.lp_positions.values().filter(|l| l.asset == p.asset).map(|l| l.shares).sum();
@@ -134,7 +134,7 @@ fn check_invariants(s: &State) {
     for (id, a) in s.assets.iter() {
         assert_eq!(s.asset_balances.values().filter(|b| b.asset == *id).map(|b| b.amount).sum::<u64>(), a.supply);
     }
-    assert_eq!(s.accounts.values().map(|a| a.balance).sum::<u64>(), s.total_supply, "TSRQ conserved");
+    assert_eq!(s.accounts.values().map(|a| a.balance).sum::<u64>(), s.total_supply, "CIV1 conserved");
     assert_eq!(s.state_root(), s.state_root_from_scratch());
 }
 
@@ -177,7 +177,7 @@ fn v4_with_pools() -> Ex {
         for u in 1..4 {
             ex.ok(&user_key(0), TxPayload::TransferAsset { asset, to: user_key(u).address(), amount: 1_000 * U });
         }
-        ex.decide_bridge(BridgeAction::SeedPool { asset, tsrq: 10_000 * UNIT, asset_amount: 10_000 * U, max_asset_reserve: 1_000_000 * U });
+        ex.decide_bridge(BridgeAction::SeedPool { asset, civ1: 10_000 * UNIT, asset_amount: 10_000 * U, max_asset_reserve: 1_000_000 * U });
     }
     ex.end_block();
     ex
@@ -223,7 +223,7 @@ fn activation_registers_every_pool_and_the_137_countries() {
 #[test]
 fn frx_transactions_need_protocol_5() {
     let mut ex = v4_with_pools();
-    ex.reject(&user_key(1), route(Token::Tsrq, usdc_t(), UNIT, 0), "later protocol version");
+    ex.reject(&user_key(1), route(Token::Civ1, usdc_t(), UNIT, 0), "later protocol version");
     ex.reject(&validator_key(0), TxPayload::PausePool { asset: usdc() }, "later protocol version");
     let p = FrxProposal { action: FrxAction::SetAuditHash { asset: usdc(), audit_hash: None }, nonce: 0 };
     ex.reject(&validator_key(0), TxPayload::VoteFrx { proposal: p }, "later protocol version");
@@ -233,17 +233,17 @@ fn frx_transactions_need_protocol_5() {
 fn single_hop_routes_are_ordinary_swaps() {
     let mut a = ready();
     let mut b = ready();
-    a.ok(&user_key(1), route(Token::Tsrq, usdc_t(), 3 * UNIT, 1));
-    b.ok(&user_key(1), swap(usdc(), TsrqForAsset, 3 * UNIT, 1));
+    a.ok(&user_key(1), route(Token::Civ1, usdc_t(), 3 * UNIT, 1));
+    b.ok(&user_key(1), swap(usdc(), Civ1ForAsset, 3 * UNIT, 1));
     a.end_block();
     b.end_block();
     assert_eq!(a.bal(&user_key(1), usdc()), b.bal(&user_key(1), usdc()));
     assert_eq!(a.s.pools[&usdc()], b.s.pools[&usdc()]);
 
-    a.ok(&user_key(1), route(usdc_t(), Token::Tsrq, 2 * U, 1));
+    a.ok(&user_key(1), route(usdc_t(), Token::Civ1, 2 * U, 1));
     a.end_block();
     a.reject(&user_key(1), route(usdc_t(), usdc_t(), U, 0), "two different tokens");
-    a.reject(&user_key(1), route(Token::Tsrq, Token::Tsrq, U, 0), "two different tokens");
+    a.reject(&user_key(1), route(Token::Civ1, Token::Civ1, U, 0), "two different tokens");
     a.reject(&user_key(1), route(usdc_t(), Token::Asset(Hash32([7; 32])), U, 0), "no such pool");
 }
 
@@ -253,71 +253,71 @@ fn an_asset_to_asset_route_fills_one_leg_per_block() {
     let trader = user_key(1);
     let (usdc0, eurc0) = (ex.bal(&trader, usdc()), ex.bal(&trader, eurc()));
     // What two separate swaps would get, as the only trades in their blocks.
-    let tsrq_mid = amm::swap_exact_in(ex.s.pools[&usdc()].reserves(), AssetForTsrq, 5 * U, 0).unwrap().amount_out;
-    let expected = amm::swap_exact_in(ex.s.pools[&eurc()].reserves(), TsrqForAsset, tsrq_mid, 0).unwrap().amount_out;
+    let civ1_mid = amm::swap_exact_in(ex.s.pools[&usdc()].reserves(), AssetForCiv1, 5 * U, 0).unwrap().amount_out;
+    let expected = amm::swap_exact_in(ex.s.pools[&eurc()].reserves(), Civ1ForAsset, civ1_mid, 0).unwrap().amount_out;
 
     let quote = ex.s.route_quote(usdc_t(), eurc_t(), 5 * U).unwrap();
-    assert_eq!((quote.amount_out, quote.blocks, quote.legs[0].amount_out), (expected, 2, tsrq_mid));
+    assert_eq!((quote.amount_out, quote.blocks, quote.legs[0].amount_out), (expected, 2, civ1_mid));
     ex.ok(&trader, route(usdc_t(), eurc_t(), 5 * U, expected));
-    let tsrq0 = ex.tsrq(&trader);
+    let civ10 = ex.civ1(&trader);
     ex.end_block();
     assert_eq!(ex.bal(&trader, usdc()), usdc0 - 5 * U);
     assert_eq!(ex.bal(&trader, eurc()), eurc0, "the second leg waits for the next block");
     let leg = ex.s.route_legs.values().next().unwrap().clone();
-    assert_eq!((leg.owner, leg.asset, leg.tsrq_in, leg.min_out), (trader.address(), eurc(), tsrq_mid, expected));
+    assert_eq!((leg.owner, leg.asset, leg.civ1_in, leg.min_out), (trader.address(), eurc(), civ1_mid, expected));
 
     ex.end_block();
     assert!(ex.s.route_legs.is_empty());
     assert_eq!(ex.bal(&trader, eurc()), eurc0 + expected);
-    assert_eq!(ex.tsrq(&trader), tsrq0, "the TSRQ in between never reached the trader");
+    assert_eq!(ex.civ1(&trader), civ10, "the CIV1 in between never reached the trader");
 }
 
 #[test]
-fn a_second_leg_that_cannot_fill_pays_out_its_tsrq() {
+fn a_second_leg_that_cannot_fill_pays_out_its_civ1() {
     let mut ex = ready();
     let trader = user_key(2);
     let eurc0 = ex.bal(&trader, eurc());
     ex.ok(&trader, route(usdc_t(), eurc_t(), 5 * U, 1_000 * U)); // an impossible minimum
-    let tsrq0 = ex.tsrq(&trader);
+    let civ10 = ex.civ1(&trader);
     ex.end_block();
-    let mid = ex.s.route_legs.values().next().unwrap().tsrq_in;
+    let mid = ex.s.route_legs.values().next().unwrap().civ1_in;
     ex.end_block();
     assert_eq!(ex.bal(&trader, eurc()), eurc0);
-    assert_eq!(ex.tsrq(&trader), tsrq0 + mid, "refunded as the TSRQ the first leg bought");
+    assert_eq!(ex.civ1(&trader), civ10 + mid, "refunded as the CIV1 the first leg bought");
 
     // A pool paused between the legs refunds the same way.
     ex.ok(&trader, route(usdc_t(), eurc_t(), 5 * U, 0));
     ex.end_block();
-    let mid = ex.s.route_legs.values().next().unwrap().tsrq_in;
-    let before = ex.tsrq(&trader);
+    let mid = ex.s.route_legs.values().next().unwrap().civ1_in;
+    let before = ex.civ1(&trader);
     ex.ok(&validator_key(3), TxPayload::PausePool { asset: eurc() });
     ex.end_block();
-    assert_eq!(ex.tsrq(&trader), before + mid);
+    assert_eq!(ex.civ1(&trader), before + mid);
 }
 
 #[test]
 fn one_signer_pauses_a_pool_and_only_a_timelocked_decision_reopens_it() {
     let mut ex = ready();
     let (trader, lp) = (user_key(1), user_key(2));
-    ex.ok(&lp, TxPayload::AddLiquidity { asset: usdc(), tsrq: 10 * UNIT, asset_amount: 10 * U, min_shares: 1 });
+    ex.ok(&lp, TxPayload::AddLiquidity { asset: usdc(), civ1: 10 * UNIT, asset_amount: 10 * U, min_shares: 1 });
     ex.end_block();
 
     ex.reject(&trader, TxPayload::PausePool { asset: usdc() }, "only validators and bridge committee members");
     // An order placed before the pause, in the same block, is refunded in full.
-    let before = ex.tsrq(&trader);
-    ex.ok(&trader, swap(usdc(), TsrqForAsset, UNIT, 0));
-    let fee = before - UNIT - ex.tsrq(&trader);
+    let before = ex.civ1(&trader);
+    ex.ok(&trader, swap(usdc(), Civ1ForAsset, UNIT, 0));
+    let fee = before - UNIT - ex.civ1(&trader);
     ex.ok(&member(4), TxPayload::PausePool { asset: usdc() });
     ex.end_block();
-    assert_eq!(ex.tsrq(&trader), before - fee);
+    assert_eq!(ex.civ1(&trader), before - fee);
     assert_eq!(ex.status(usdc()), Status::Paused);
 
     ex.reject(&validator_key(0), TxPayload::PausePool { asset: usdc() }, "already paused");
-    ex.reject(&trader, swap(usdc(), TsrqForAsset, UNIT, 0), "paused");
+    ex.reject(&trader, swap(usdc(), Civ1ForAsset, UNIT, 0), "paused");
     ex.reject(&trader, route(eurc_t(), usdc_t(), U, 0), "paused");
-    ex.reject(&lp, TxPayload::AddLiquidity { asset: usdc(), tsrq: UNIT, asset_amount: U, min_shares: 0 }, "paused");
+    ex.reject(&lp, TxPayload::AddLiquidity { asset: usdc(), civ1: UNIT, asset_amount: U, min_shares: 0 }, "paused");
     let shares = ex.s.lp_shares(&lp.address(), &usdc());
-    ex.ok(&lp, TxPayload::RemoveLiquidity { asset: usdc(), shares: shares / 2, min_tsrq: 1, min_asset: 1 });
+    ex.ok(&lp, TxPayload::RemoveLiquidity { asset: usdc(), shares: shares / 2, min_civ1: 1, min_asset: 1 });
 
     // Reopening waits out the timelock, and can be cancelled meanwhile.
     let reopen = ex.decide(FrxAction::SetPoolStatus { asset: usdc(), status: Status::Active }, 0);
@@ -339,7 +339,7 @@ fn one_signer_pauses_a_pool_and_only_a_timelocked_decision_reopens_it() {
     ex.advance(1);
     assert_eq!(ex.status(usdc()), Status::Active);
     assert!(matches!(ex.s.frx_decided[&reopen], Decision::Executed { .. }));
-    ex.ok(&trader, swap(usdc(), TsrqForAsset, UNIT, 1));
+    ex.ok(&trader, swap(usdc(), Civ1ForAsset, UNIT, 1));
     ex.end_block();
 }
 
@@ -386,9 +386,9 @@ fn treasuries_reach_pools_only_by_decision_and_their_shares_only_come_back() {
     ex.end_block();
     assert!(ex.s.dex_listings().is_empty(), "a country record implies no pool");
 
-    let too_much = FrxProposal { action: FrxAction::TreasuryProvide { country: US, asset: usdc(), tsrq: 500 * UNIT, asset_amount: 500 * U }, nonce: 0 };
+    let too_much = FrxProposal { action: FrxAction::TreasuryProvide { country: US, asset: usdc(), civ1: 500 * UNIT, asset_amount: 500 * U }, nonce: 0 };
     ex.reject(&validator_key(0), TxPayload::VoteFrx { proposal: too_much }, "treasury doesn't hold");
-    let provide = ex.decide(FrxAction::TreasuryProvide { country: US, asset: usdc(), tsrq: 40 * UNIT, asset_amount: 40 * U }, 0);
+    let provide = ex.decide(FrxAction::TreasuryProvide { country: US, asset: usdc(), civ1: 40 * UNIT, asset_amount: 40 * U }, 0);
     assert_eq!(ex.s.account(&us.treasury).balance, 50 * UNIT, "nothing moves before the timelock ends");
     ex.advance(frx::TIMELOCK_BLOCKS);
     assert!(matches!(ex.s.frx_decided[&provide], Decision::Executed { .. }));
@@ -422,7 +422,7 @@ fn a_decision_that_no_longer_applies_when_its_timelock_ends_changes_nothing() {
     let us = ex.s.country(US).unwrap().clone();
     ex.ok(&user_key(0), TxPayload::Transfer { to: us.treasury, amount: 50 * UNIT });
     ex.ok(&user_key(0), TxPayload::TransferAsset { asset: usdc(), to: us.treasury, amount: 50 * U });
-    let provide = ex.decide(FrxAction::TreasuryProvide { country: US, asset: usdc(), tsrq: 40 * UNIT, asset_amount: 40 * U }, 0);
+    let provide = ex.decide(FrxAction::TreasuryProvide { country: US, asset: usdc(), civ1: 40 * UNIT, asset_amount: 40 * U }, 0);
     ex.decide(FrxAction::SetCountryStatus { country: US, status: Status::Paused }, 0);
     assert_eq!(ex.s.country(US).unwrap().status, Status::Paused, "pausing takes effect at once");
     ex.advance(frx::TIMELOCK_BLOCKS);
@@ -450,7 +450,7 @@ fn the_ai_president_is_recorded_by_decision_and_grants_nothing() {
 fn the_oracle_tracks_the_time_weighted_price() {
     let mut ex = ready();
     let p0 = ex.s.frx_pools[&usdc()].clone();
-    ex.ok(&user_key(1), swap(usdc(), TsrqForAsset, 50 * UNIT, 1));
+    ex.ok(&user_key(1), swap(usdc(), Civ1ForAsset, 50 * UNIT, 1));
     ex.end_block();
     ex.now += HOUR_MS;
     ex.end_block();
@@ -458,9 +458,9 @@ fn the_oracle_tracks_the_time_weighted_price() {
     assert!(p.oracle.time_ms > p0.oracle.time_ms);
     assert!(p.observations.len() >= 2, "an hourly observation was recorded");
     let reserves = ex.s.pools[&usdc()].reserves();
-    let (asset_per_tsrq, _, window) = p.twap(reserves, ex.now, HOUR_MS).unwrap();
-    let spot = reserves.asset as f64 / reserves.tsrq as f64;
-    let avg = asset_per_tsrq as f64 / (1u128 << 64) as f64;
+    let (asset_per_civ1, _, window) = p.twap(reserves, ex.now, HOUR_MS).unwrap();
+    let spot = reserves.asset as f64 / reserves.civ1 as f64;
+    let avg = asset_per_civ1 as f64 / (1u128 << 64) as f64;
     assert!(window >= HOUR_MS);
     assert!((avg - spot).abs() / spot < 0.01, "an hour at the new price: avg {avg}, spot {spot}");
 }
@@ -499,14 +499,14 @@ fn randomised_routing_keeps_every_invariant() {
             let b = assets[1 - (a == eurc()) as usize];
             let before = ex.s.clone();
             let r = match next(8) {
-                0 => ex.send(&who, swap(a, TsrqForAsset, 1 + next(3 * UNIT), 0)),
-                1 => ex.send(&who, swap(a, AssetForTsrq, 1 + next(3 * U), 0)),
+                0 => ex.send(&who, swap(a, Civ1ForAsset, 1 + next(3 * UNIT), 0)),
+                1 => ex.send(&who, swap(a, AssetForCiv1, 1 + next(3 * U), 0)),
                 2 | 3 => ex.send(&who, route(Token::Asset(a), Token::Asset(b), 1 + next(3 * U), next(2) * next(3 * U))),
-                4 => ex.send(&who, route(Token::Tsrq, Token::Asset(a), 1 + next(UNIT), 0)),
-                5 => ex.send(&who, TxPayload::AddLiquidity { asset: a, tsrq: next(UNIT), asset_amount: next(U), min_shares: 0 }),
+                4 => ex.send(&who, route(Token::Civ1, Token::Asset(a), 1 + next(UNIT), 0)),
+                5 => ex.send(&who, TxPayload::AddLiquidity { asset: a, civ1: next(UNIT), asset_amount: next(U), min_shares: 0 }),
                 6 => {
                     let held = ex.s.lp_shares(&who.address(), &a);
-                    ex.send(&who, TxPayload::RemoveLiquidity { asset: a, shares: next(held + 2), min_tsrq: 0, min_asset: 0 })
+                    ex.send(&who, TxPayload::RemoveLiquidity { asset: a, shares: next(held + 2), min_civ1: 0, min_asset: 0 })
                 }
                 _ if next(4) == 0 => ex.send(&validator_key(next(4) as usize), TxPayload::PausePool { asset: a }),
                 _ => Ok(()),

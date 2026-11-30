@@ -12,7 +12,7 @@ assumes the ones before it. Skip ahead if you already know the material.
 
 ## Suggested paths
 
-- **"I want testnet TSRQ."** [Join Testnet-0](beginner/join-testnet-0.md).
+- **"I want testnet CIV1."** [Join Testnet-0](beginner/join-testnet-0.md).
 - **"I just want to see it work."** 1 → 2 → 4.
 - **DePIN node operator.** 1 → 2 → 3 → 4 → 5 → 8.
 - **Token holder or economics reviewer.** 1 → 3 → 6 → 7.

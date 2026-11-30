@@ -35,7 +35,7 @@
 <body>
 <main>
   <h1>CIV1 Downloads</h1>
-  <p class="lede">The <code>civ1</code> command-line tool for Testnet-0: make an address, get test TSRQ from the
+  <p class="lede">The <code>civ1</code> command-line tool for Testnet-0: make an address, get test CIV1 from the
     <a href="https://faucet.34-27-178-146.sslip.io">faucet</a>, send transfers, and run DePIN nodes.</p>
 
   <section class="files">
@@ -45,7 +45,7 @@
       <li><a href="civ1-linux-x86_64.tar.gz.sha256">civ1-linux-x86_64.tar.gz.sha256</a>: checksum</li>
       <li><a href="VERSION">VERSION</a>: which build this is</li>
     </ul>
-    <p class="note">Testnet TSRQ has no value, and Testnet-0 may be reset at any time.</p>
+    <p class="note">Testnet CIV1 has no value, and Testnet-0 may be reset at any time.</p>
   </section>
 
   <section>
@@ -87,10 +87,10 @@ civ1 --version</code></pre>
 <pre><code>RPC=https://rpc.34-27-178-146.sslip.io
 civ1 get status --rpc $RPC            # chain_id: civ1-testnet-0
 civ1 keygen --out me.json             # prints your address; me.json is your private key
-#   claim 100 TSRQ at https://faucet.34-27-178-146.sslip.io with that address, then:
+#   claim 100 CIV1 at https://faucet.34-27-178-146.sslip.io with that address, then:
 civ1 get account/&lt;your address&gt; --rpc $RPC
-civ1 transfer --rpc $RPC --key me.json --to &lt;address&gt; --amount 1000000000   # 1 TSRQ</code></pre>
-    <p>Amounts are in base units: 1 TSRQ = 1,000,000,000. The fee (about 0.005 TSRQ) is added automatically.
+civ1 transfer --rpc $RPC --key me.json --to &lt;address&gt; --amount 1000000000   # 1 CIV1</code></pre>
+    <p>Amounts are in base units: 1 CIV1 = 1,000,000,000. The fee (about 0.005 CIV1) is added automatically.
       Check you're on the right network: <code>genesis_hash</code> in <code>civ1 get status</code> must be
       <code>5b9f372e576fb7ccf048f5fd7d1aa02fdd75089291cc4f5d86c0a123f6887ef0</code>.</p>
     <p>Explorer: <a href="/explorer">rpc.34-27-178-146.sslip.io/explorer</a></p>

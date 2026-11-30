@@ -4,10 +4,10 @@
 mod common;
 use common::*;
 
-use tessarq_core::chain::{Chain, FinalizedBlock};
-use tessarq_core::crypto::Keypair;
-use tessarq_core::state::{State, SNAPSHOT_FORMAT};
-use tessarq_core::types::{SignedTx, Transaction, TxPayload};
+use civ1_core::chain::{Chain, FinalizedBlock};
+use civ1_core::crypto::Keypair;
+use civ1_core::state::{State, SNAPSHOT_FORMAT};
+use civ1_core::types::{SignedTx, Transaction, TxPayload};
 
 fn transfer(from: &Keypair, nonce: u64, to: &Keypair, amount: u64) -> SignedTx {
     Transaction {

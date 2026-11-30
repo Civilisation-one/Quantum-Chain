@@ -32,7 +32,7 @@ Related: [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-not-yet-done-honest-scope
 ```
 
 - **Everything on the left is adversarial.** Every signature, sequence, freshness window and payload bound is checked on-chain, and nothing is taken on trust from a submitter.
-- **The EVM side has weaker cryptographic assumptions.** It uses classical ECDSA, isn't post-quantum, and has centralised admin keys for now. A quantum attacker or a compromised committee affects wTSRQ and D10 anchors, but **not** native TSRQ state.
+- **The EVM side has weaker cryptographic assumptions.** It uses classical ECDSA, isn't post-quantum, and has centralised admin keys for now. A quantum attacker or a compromised committee affects wTSRQ and D10 anchors, but **not** native CIV1 state.
 
 ## Known gaps (as of `0.2.0-dev`)
 

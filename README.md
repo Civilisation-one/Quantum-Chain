@@ -30,7 +30,8 @@ $Q get --rpc http://127.0.0.1:8650 status
 
 # DePIN lifecycle
 $Q keygen --out testnet/sensor.json
-$Q enroll --key testnet/faucet.json --node-key testnet/sensor.json --resource sensor --capability field-array
+$Q enroll --key testnet/faucet.json --node-key testnet/sensor.json --resource sensor --capability field-array \
+   --class member --simulated
 $Q heartbeat --key testnet/faucet.json --node-key testnet/sensor.json --lease-ms 60000   # node/<id> status -> active
 $Q contribute --key testnet/faucet.json --node-key testnet/sensor.json \
    --quantity 4 --unit sample-batch --evidence-file raw.bin --observation-file field.json   # prints event_id
@@ -46,7 +47,7 @@ RPC endpoints: `GET /status /block/{h} /account/{addr} /node/{id} /contribution/
 ## Validation
 
 ```sh
-cargo test --workspace          # 58 tests
+cargo test --workspace          # 153 tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
@@ -66,7 +67,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 `contracts/` (Foundry) holds the C1 contract system: the **C1-DePIN-D10 Message Commitment Registry** (hash-chained DePIN commitments), **wCIV1** (1:1 wrapped Civ1, capped at 1B), and **QuantumJobStake** (a bond of at least 0.0009 wCIV1 for the quantum tier, with 7%-maximum slashing dripped over 23 hourly epochs). See [docs/CONTRACTS.md](docs/CONTRACTS.md).
 
 ```sh
-cd contracts && forge test     # 33 tests incl. fuzz + invariant; security review in docs/audits/
+cd contracts && forge test     # 53 tests incl. fuzz + invariant; security review in docs/audits/
 ```
 
 ## Layout

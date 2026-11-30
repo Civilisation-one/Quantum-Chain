@@ -28,6 +28,19 @@ and `Civ1Vault` on Base; the browser wallet and DEX (`web/dex`, with `crates/civ
 compiled to WebAssembly, sharing the CLI's key-file format), cross-origin access to the RPC, and
 the protocol accounts in `GET /status`. Details are in the git history.
 
+**Breaking: the rename from Tessarq to CIV1 (2026-11-29) starts a new chain.** Every signing
+context and hash domain moved from `tessarq/…` to `civ1/…`, so the same key now has a different
+address, and no signature, block hash, genesis hash or state root carries over. A build from this
+point cannot join a network started by an earlier build (Testnet-0 included) or read its block
+log or snapshot. Addresses written down before the rename, including the placeholder recipients
+in `genesis/economics.placeholder.json`, no longer belong to their keys. A key file written by an
+earlier build still signs, but its `address` field holds the old address, and `export-pubkey`
+prints that field as it is: make new key files with `civ1 keygen` before building a genesis, and
+never fund an address taken from an old file. The crates and binaries are `civ1-*`, the token
+is CIV1 in the CLI and RPC (`civ1`, `civ1_for_asset`, `civ1_reserve`), and the snapshot magic is
+`CIV1SNAP`. The protocol, P2P and snapshot version numbers are unchanged, because there is no
+earlier `civ1` network to tell apart.
+
 ### 0.1.0 (2026-09-24)
 
 The QMC baseline, imported as-is: post-quantum Tendermint-style BFT with a fixed validator set,
@@ -38,7 +51,7 @@ the native DePIN lifecycle and 26 tests.
 | Version | Built | Adds | Design |
 |---|---|---|---|
 | **1** | 2026-09-25 (`e0bbe57`) | The genesis rules: transfers, the DePIN lifecycle, ThinLine records, and `SignalUpgrade` with validator-scheduled upgrades and a clean halt for old binaries | [ARCHITECTURE.md §4.1](docs/ARCHITECTURE.md) |
-| **2** | 2026-09-27 (`4e7da49`) | Size-based minimum fee: `max(min_fee, ⌈size × 0.001 TSRQ / 1024⌉)` | [TOKENOMICS.md](docs/TOKENOMICS.md) |
+| **2** | 2026-09-27 (`4e7da49`) | Size-based minimum fee: `max(min_fee, ⌈size × 0.001 CIV1 / 1024⌉)` | [TOKENOMICS.md](docs/TOKENOMICS.md) |
 | **3** | 2026-09-28 (`dcd36d6`, `b05e7a5`) | Bridged assets and the committee bridge (`TransferAsset`, `ConfirmDeposit`, `Withdraw`, `PauseAsset`, `VoteBridge`); the fee split moves from 30/13/57 to 21/13/66 at activation | [native-exchange.md §1–2](docs/design/native-exchange.md) |
 | **4** | 2026-09-28 (`82a04de`) | Exchange pools with one clearing price per block (`Swap`, `AddLiquidity`, `RemoveLiquidity`; `SeedPool`, `UnseedPool`, `SetPoolLimits` by validator decision) | [native-exchange.md §3–4](docs/design/native-exchange.md), [amm-security.md](docs/design/amm-security.md) |
 | **5** | 2026-09-29 (`783ed67`) | FRX: the native router (`RouteSwap`) and factory, pool oracles, `PausePool`, timelocked `VoteFrx` governance, the 137 Civilisation.One countries with their treasuries, and DEX-standard listings | [frx.md](docs/design/frx.md) |

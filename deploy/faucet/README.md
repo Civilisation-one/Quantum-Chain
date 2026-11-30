@@ -1,6 +1,6 @@
 # Testnet faucet: running `civ1-faucet`
 
-A small web service that sends testnet TSRQ to anyone who asks: a page where people paste their
+A small web service that sends testnet CIV1 to anyone who asks: a page where people paste their
 address, and `POST /claim`. Each address and each client IP can claim once per cooldown (24 hours
 by default), with an hourly cap across everyone on top. The claim record survives restarts.
 
@@ -52,7 +52,7 @@ sudo journalctl -u civ1-faucet -n 20 --no-pager    # "faucet started … balance
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `amount` | `100000000000` (100 TSRQ) | Base units per claim; 1 TSRQ = 10⁹ |
+| `amount` | `100000000000` (100 CIV1) | Base units per claim; 1 CIV1 = 10⁹ |
 | `cooldown_secs` | `86400` | How long an address or IP waits between claims |
 | `max_claims_per_hour` | `120` | Claims across all clients per rolling hour |
 | `listen` | `127.0.0.1:8651` | Keep it on localhost: Caddy is the only way in |

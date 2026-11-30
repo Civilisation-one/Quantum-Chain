@@ -5,8 +5,8 @@
 mod common;
 use common::{genesis, user_key, validator_key, Sim, CHAIN_ID};
 
-use tessarq_core::chain::Chain;
-use tessarq_core::consensus::Proposal;
+use civ1_core::chain::Chain;
+use civ1_core::consensus::Proposal;
 
 #[test]
 fn four_validators_finalize_and_agree() {
@@ -127,9 +127,14 @@ fn byzantine_equivocator_cannot_fork_and_is_detected() {
     sim.byzantine.insert(1);
     sim.start();
     assert!(sim.run_until(600_000, |s| s.min_height(true) >= 10), "honest validators must keep finalising");
+    // Detection gets its own bound instead of sharing the first ten heights. An honest validator
+    // sees both conflicting votes most reliably at a height the equivocator proposes, and the
+    // proposer schedule is a hash of height and round: it moves whenever a hash domain changes,
+    // whatever the seed. (With seed 42 the first such height is 12.)
+    let detected = |s: &Sim| s.nodes.iter().enumerate().filter(|(i, _)| *i != 1).map(|(_, n)| n.evidence).sum::<usize>();
+    assert!(sim.run_until(600_000, |s| detected(s) > 0 || s.min_height(true) >= 40), "honest validators must keep finalising");
     sim.assert_no_fork();
-    let detected: usize = sim.nodes.iter().enumerate().filter(|(i, _)| *i != 1).map(|(_, n)| n.evidence).sum();
-    assert!(detected > 0, "equivocation evidence should be raised");
+    assert!(detected(&sim) > 0, "equivocation evidence should be raised within 40 heights");
 }
 
 #[test]

@@ -2,8 +2,6 @@
 
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
-use serde_json::Value;
 use civ1_core::amm::SwapDirection;
 use civ1_core::bridge::{BridgeProposal, EthAddress};
 use civ1_core::chain::{NodeProof, ReceiptProof};
@@ -17,6 +15,8 @@ use civ1_core::thinline::{EvidenceLabel, ExperimentRecord};
 use civ1_core::types::{
     evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, Transaction, TxPayload, UpgradePlan, Verdict,
 };
+use clap::{Parser, Subcommand};
+use serde_json::Value;
 
 use civ1_node::config::{self, load_genesis, KeyFile, NodeConfig, TimeoutConfig};
 use civ1_node::node;
@@ -78,7 +78,7 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
-    /// Build a multi-machine genesis from validators' public keys (the canonical 1B TSRQ allocation).
+    /// Build a multi-machine genesis from validators' public keys (the canonical 1B CIV1 allocation).
     Genesis {
         #[arg(long)]
         chain_id: String,
@@ -192,7 +192,7 @@ enum Cmd {
         tx: TxArgs,
         #[arg(long)]
         asset: String,
-        /// `tsrq-for-asset` or `asset-for-tsrq`.
+        /// `civ1-for-asset` or `asset-for-civ1`.
         #[arg(long, value_parser = parse_direction)]
         direction: SwapDirection,
         #[arg(long)]
@@ -210,7 +210,7 @@ enum Cmd {
         #[arg(long)]
         asset: String,
         #[arg(long)]
-        tsrq: u64,
+        civ1: u64,
         #[arg(long)]
         asset_amount: u64,
         #[arg(long, default_value_t = 0)]
@@ -225,20 +225,20 @@ enum Cmd {
         #[arg(long)]
         shares: u64,
         #[arg(long, default_value_t = 0)]
-        min_tsrq: u64,
+        min_civ1: u64,
         #[arg(long, default_value_t = 0)]
         min_asset: u64,
     },
-    /// Trade any token for any other through the FRX router (protocol v5). TSRQ to an asset or back
-    /// is one pool; asset to asset goes through TSRQ, one leg per block. If the second leg can't
-    /// fill, you receive the TSRQ from the first.
+    /// Trade any token for any other through the FRX router (protocol v5). CIV1 to an asset or back
+    /// is one pool; asset to asset goes through CIV1, one leg per block. If the second leg can't
+    /// fill, you receive the CIV1 from the first.
     RouteSwap {
         #[command(flatten)]
         tx: TxArgs,
-        /// `tsrq` or an asset id.
+        /// `civ1` or an asset id.
         #[arg(long)]
         input: Token,
-        /// `tsrq` or an asset id.
+        /// `civ1` or an asset id.
         #[arg(long)]
         output: Token,
         #[arg(long)]
@@ -410,9 +410,9 @@ fn parse_enum<T: serde::de::DeserializeOwned>(s: &str, what: &str) -> Result<T, 
 
 fn parse_direction(s: &str) -> Result<SwapDirection, String> {
     match s {
-        "tsrq-for-asset" => Ok(SwapDirection::TsrqForAsset),
-        "asset-for-tsrq" => Ok(SwapDirection::AssetForTsrq),
-        _ => Err("use tsrq-for-asset or asset-for-tsrq".into()),
+        "civ1-for-asset" => Ok(SwapDirection::Civ1ForAsset),
+        "asset-for-civ1" => Ok(SwapDirection::AssetForCiv1),
+        _ => Err("use civ1-for-asset or asset-for-civ1".into()),
     }
 }
 
@@ -469,7 +469,7 @@ fn load_recipients(path: &std::path::Path) -> Result<Recipients, String> {
     serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The canonical 1B TSRQ genesis: validators get fee balances from the early-operators bucket, and
+/// The canonical 1B CIV1 genesis: validators get fee balances from the early-operators bucket, and
 /// an optional faucet gets the rest of that bucket (testnets). Returns the faucet's balance.
 fn build_genesis(
     chain_id: String,
@@ -565,7 +565,7 @@ fn testnet(
     }
     println!("testnet `{}` with {n} validators written to {}", genesis.chain_id, dir.display());
     println!("genesis hash {}", genesis.hash());
-    println!("faucet {} ({} TSRQ)", faucet.address(), rest / UNIT);
+    println!("faucet {} ({} CIV1)", faucet.address(), rest / UNIT);
     Ok(())
 }
 
@@ -613,7 +613,7 @@ async fn real_main() -> Result<(), String> {
             println!("genesis `{}` with {} validators written to {}", genesis.chain_id, vals.len(), out.display());
             println!("genesis hash {}  (every operator must verify this)", genesis.hash());
             if let Some(f) = faucet {
-                println!("faucet {f} ({} TSRQ)", faucet_balance / UNIT);
+                println!("faucet {f} ({} CIV1)", faucet_balance / UNIT);
             }
         }
         Cmd::Testnet { validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks, economics } => {
@@ -648,8 +648,8 @@ async fn real_main() -> Result<(), String> {
                 Some(m) => m,
                 None => {
                     let d = match direction {
-                        SwapDirection::TsrqForAsset => "tsrq_for_asset",
-                        SwapDirection::AssetForTsrq => "asset_for_tsrq",
+                        SwapDirection::Civ1ForAsset => "civ1_for_asset",
+                        SwapDirection::AssetForCiv1 => "asset_for_civ1",
                     };
                     let q = get_json(&tx.rpc, &format!("pool/{asset}/quote?direction={d}&amount_in={amount_in}")).await?;
                     let out = q["amount_out"].as_u64().ok_or("quote has no amount_out")?;
@@ -661,15 +661,15 @@ async fn real_main() -> Result<(), String> {
             println!("min_out {min_out}");
             println!("{}", send(&tx, payload).await?);
         }
-        Cmd::AddLiquidity { tx, asset, tsrq, asset_amount, min_shares } => {
-            println!("{}", send(&tx, TxPayload::AddLiquidity { asset: Hash32::from_hex(&asset)?, tsrq, asset_amount, min_shares }).await?);
+        Cmd::AddLiquidity { tx, asset, civ1, asset_amount, min_shares } => {
+            println!("{}", send(&tx, TxPayload::AddLiquidity { asset: Hash32::from_hex(&asset)?, civ1, asset_amount, min_shares }).await?);
         }
-        Cmd::RemoveLiquidity { tx, asset, shares, min_tsrq, min_asset } => {
-            println!("{}", send(&tx, TxPayload::RemoveLiquidity { asset: Hash32::from_hex(&asset)?, shares, min_tsrq, min_asset }).await?);
+        Cmd::RemoveLiquidity { tx, asset, shares, min_civ1, min_asset } => {
+            println!("{}", send(&tx, TxPayload::RemoveLiquidity { asset: Hash32::from_hex(&asset)?, shares, min_civ1, min_asset }).await?);
         }
         Cmd::RouteSwap { tx, input, output, amount_in, min_out, slippage_bps } => {
             let token = |t: &Token| match t {
-                Token::Tsrq => "tsrq".to_string(),
+                Token::Civ1 => "civ1".to_string(),
                 Token::Asset(a) => a.to_hex(),
             };
             let min_out = match min_out {

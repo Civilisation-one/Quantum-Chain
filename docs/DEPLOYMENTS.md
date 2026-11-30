@@ -2,7 +2,7 @@
 
 ## Current: Ethereum Sepolia (chain id 11155111), 2026-09-25, after the rename to Civ1
 
-The project was renamed from Quantum Mesh Chain (QMC) to **Civ1**, with the token **TSRQ**.
+The project was renamed from Quantum Mesh Chain (QMC) to **Civ1**, with the token **CIV1**.
 The wrapped token and the stake contract were redeployed under the new names. The **D10 registry
 was kept**: it is name-neutral, and it holds the anchored audit commitment and each node's hash
 chain. For that reason its source (`CivilisationOneD10.sol`) is intentionally left byte-identical,

@@ -14,9 +14,9 @@ pub mod keyfile;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
-use serde::{Deserialize, Serialize};
 use civ1_core::crypto::Keypair;
 use civ1_core::types::{SignedTx, Transaction, TxPayload};
+use serde::{Deserialize, Serialize};
 
 /// What to sign: everything a transaction needs besides the key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,7 +67,7 @@ mod tests {
         let k = Keypair::from_seed([9; 32]);
         let req: TxRequest = serde_json::from_str(
             r#"{"chain_id":"civ1-x","nonce":3,"min_fee":10,"protocol_version":5,
-                "payload":{"type":"route_swap","input":"tsrq","output":{"asset":"0000000000000000000000000000000000000000000000000000000000000000"},
+                "payload":{"type":"route_swap","input":"civ1","output":{"asset":"0000000000000000000000000000000000000000000000000000000000000000"},
                            "amount_in":18446744073709551615,"min_out":1,"expires_at_height":99}}"#,
         )
         .unwrap();
@@ -76,7 +76,7 @@ mod tests {
         assert_eq!((stx.tx.nonce, stx.tx.chain_id.as_str()), (3, "civ1-x"));
         let need = civ1_core::economics::min_fee(10, 5, borsh::object_length(&stx).unwrap());
         assert_eq!(stx.tx.fee, need, "priced at exactly the minimum");
-        assert!(matches!(stx.tx.payload, TxPayload::RouteSwap { input: Token::Tsrq, amount_in: u64::MAX, .. }), "full u64 range survives JSON");
+        assert!(matches!(stx.tx.payload, TxPayload::RouteSwap { input: Token::Civ1, amount_in: u64::MAX, .. }), "full u64 range survives JSON");
 
         let fixed = sign(
             &k,

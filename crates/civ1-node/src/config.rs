@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
 use civ1_core::consensus::Timeouts;
 use civ1_core::crypto::{Address, Keypair, PublicKey};
 use civ1_core::genesis::Genesis;
+use serde::{Deserialize, Serialize};
 
 use crate::handshake::PeerPolicy;
 

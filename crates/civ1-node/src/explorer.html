@@ -74,7 +74,7 @@ const UNIT = 1_000_000_000n;
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 const short = (h) => (typeof h === "string" && h.length > 16) ? h.slice(0, 8) + "…" + h.slice(-6) : String(h);
-const tsrq = (units) => { try { const u = BigInt(units); return (u / UNIT).toLocaleString() + " TSRQ"; } catch { return String(units); } };
+const civ1 = (units) => { try { const u = BigInt(units); return (u / UNIT).toLocaleString() + " CIV1"; } catch { return String(units); } };
 
 async function get(path) {
   const r = await fetch("/" + path);
@@ -95,9 +95,9 @@ async function refresh() {
       card("Height", s.height.toLocaleString()),
       card("Chain", s.chain_id),
       card("Protocol", "v" + s.protocol_version + (s.scheduled_upgrade ? " → v" + s.scheduled_upgrade.version + " @" + s.scheduled_upgrade.activation_height : "")),
-      card("Total supply", tsrq(s.total_supply)),
-      card("Burned", tsrq(s.burned)),
-      card("Rewards pool", tsrq(s.rewards_pool)),
+      card("Total supply", civ1(s.total_supply)),
+      card("Burned", civ1(s.burned)),
+      card("Rewards pool", civ1(s.rewards_pool)),
       card("DePIN nodes", String(s.nodes)),
       card("Contributions", String(s.contributions)),
       card("Peers", String(s.peers)),
@@ -145,7 +145,7 @@ async function search(q) {
   }
   try {
     const a = await get("account/" + q);
-    show("Account " + short(q), [el("p", "Balance " + tsrq(a.balance) + " (" + a.balance + " units) · nonce " + a.nonce + (a.vesting ? " · vesting" : ""))], a);
+    show("Account " + short(q), [el("p", "Balance " + civ1(a.balance) + " (" + a.balance + " units) · nonce " + a.nonce + (a.vesting ? " · vesting" : ""))], a);
   } catch (e) { show("Search", [el("p", e.message, "err")], {}); }
 }
 

@@ -202,8 +202,8 @@ impl State {
                 true => Ok(()),
                 false => Err(Rejected("asset is not paused")),
             },
-            BridgeAction::SeedPool { asset, tsrq, asset_amount, max_asset_reserve } => {
-                self.check_seed(asset, *tsrq, *asset_amount, *max_asset_reserve).map(|_| ())
+            BridgeAction::SeedPool { asset, civ1, asset_amount, max_asset_reserve } => {
+                self.check_seed(asset, *civ1, *asset_amount, *max_asset_reserve).map(|_| ())
             }
             BridgeAction::UnseedPool { asset, shares } => self.check_unseed(asset, *shares).map(|_| ()),
             BridgeAction::SetPoolLimits { asset, max_net_in_bps, outflow_bps_per_hour, .. } => {
@@ -250,8 +250,8 @@ impl State {
                 (a.supply_cap, a.daily_limit) = (*supply_cap, *daily_limit);
             }
             BridgeAction::Unpause { asset } => self.assets.get_mut(asset).expect("checked").paused = false,
-            BridgeAction::SeedPool { asset, tsrq, asset_amount, max_asset_reserve } => {
-                self.execute_seed(asset, *tsrq, *asset_amount, *max_asset_reserve);
+            BridgeAction::SeedPool { asset, civ1, asset_amount, max_asset_reserve } => {
+                self.execute_seed(asset, *civ1, *asset_amount, *max_asset_reserve);
                 self.factory_register(asset, height);
             }
             BridgeAction::UnseedPool { asset, shares } => self.execute_unseed(asset, *shares),

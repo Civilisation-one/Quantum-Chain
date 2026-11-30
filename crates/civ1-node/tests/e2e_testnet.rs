@@ -1,4 +1,4 @@
-//! Real multi-process testnet: 4 `tessarq run` validator processes over TCP, driven through the CLI.
+//! Real multi-process testnet: 4 `civ1 run` validator processes over TCP, driven through the CLI.
 //! Covers finality/agreement, the DePIN lifecycle, light-client receipt verification, crash
 //! tolerance and restart (state snapshot or log re-verification, then catch-up sync).
 
@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-const BIN: &str = env!("CARGO_BIN_EXE_tessarq");
-const AGENT: &str = env!("CARGO_BIN_EXE_tessarq-agent");
-const FAUCET: &str = env!("CARGO_BIN_EXE_tessarq-faucet");
+const BIN: &str = env!("CARGO_BIN_EXE_civ1");
+const AGENT: &str = env!("CARGO_BIN_EXE_civ1-agent");
+const FAUCET: &str = env!("CARGO_BIN_EXE_civ1-faucet");
 
 struct Net {
     dir: PathBuf,
@@ -85,7 +85,7 @@ impl Net {
     }
 }
 
-/// Minimal HTTP GET (the explorer returns HTML, which `tessarq get` doesn't parse).
+/// Minimal HTTP GET (the explorer returns HTML, which `civ1 get` doesn't parse).
 fn http_get(port: u16, path: &str) -> String {
     use std::io::{Read, Write};
     let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -102,7 +102,7 @@ fn cli(args: &[&str], dir: &Path) -> String {
 fn cli_env(args: &[&str], dir: &Path, env: &[(&str, &str)]) -> String {
     let out = Command::new(BIN).args(args).current_dir(dir).envs(env.iter().copied()).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    assert!(out.status.success(), "tessarq {args:?} failed: {}{}", stdout, String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "civ1 {args:?} failed: {}{}", stdout, String::from_utf8_lossy(&out.stderr));
     stdout
 }
 
@@ -131,7 +131,7 @@ fn last_start(net: &Net, i: usize) -> (u64, u64) {
 fn four_process_testnet_end_to_end() {
     let pid = std::process::id() as u16;
     let (p2p_base, rpc_base) = (20000 + (pid % 2000) * 4, 30000 + (pid % 2000) * 4);
-    let dir = std::env::temp_dir().join(format!("tessarq-e2e-{pid}"));
+    let dir = std::env::temp_dir().join(format!("civ1-e2e-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
@@ -168,7 +168,7 @@ fn four_process_testnet_end_to_end() {
     assert_eq!(recent.as_array().unwrap().len(), 3);
     assert!(recent[0]["height"].as_u64().unwrap() > recent[1]["height"].as_u64().unwrap(), "newest first");
     let page = http_get(rpc_base, "/explorer");
-    assert!(page.starts_with("HTTP/1.1 200") && page.contains("Tessarq") && page.to_lowercase().contains("content-security-policy"), "{page:.300}");
+    assert!(page.starts_with("HTTP/1.1 200") && page.contains("CIV1 Explorer") && page.to_lowercase().contains("content-security-policy"), "{page:.300}");
 
     // DePIN lifecycle through the CLI.
     let d = dir.to_str().unwrap();
@@ -437,7 +437,7 @@ fn upgrade_drill_old_binary_halts_new_binary_continues() {
     // Below 49152: Windows reserves blocks of the dynamic range (bind fails with os error 10013).
     // Disjoint from the other e2e test's ranges so both can run in parallel.
     let (p2p_base, rpc_base) = (38000 + (pid % 1500) * 4, 10000 + (pid % 2000) * 4);
-    let dir = std::env::temp_dir().join(format!("tessarq-upgrade-{pid}"));
+    let dir = std::env::temp_dir().join(format!("civ1-upgrade-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
@@ -509,7 +509,7 @@ fn only_authenticated_validators_and_trusted_peers_are_admitted() {
     let pid = std::process::id() as u16;
     // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
     let (p2p_base, rpc_base) = (44000 + (pid % 400) * 6, 18000 + (pid % 330) * 6);
-    let dir = std::env::temp_dir().join(format!("tessarq-peers-{pid}"));
+    let dir = std::env::temp_dir().join(format!("civ1-peers-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
@@ -548,7 +548,7 @@ fn only_authenticated_validators_and_trusted_peers_are_admitted() {
     // password file.
     let pw = "testnet-0 key password";
     let (plain, enc) = (dir.join("node0/key.json"), dir.join("node0/key.enc.json"));
-    cli_env(&["key-encrypt", "--key", plain.to_str().unwrap(), "--out", enc.to_str().unwrap()], &dir, &[("TESSARQ_KEY_PASSWORD", pw)]);
+    cli_env(&["key-encrypt", "--key", plain.to_str().unwrap(), "--out", enc.to_str().unwrap()], &dir, &[("CIV1_KEY_PASSWORD", pw)]);
     std::fs::remove_file(&plain).unwrap();
     std::fs::write(dir.join("node0/key.password"), format!("{pw}\n")).unwrap();
     assert!(!std::fs::read_to_string(&enc).unwrap().contains("\"seed\""), "no plaintext seed on disk");
@@ -579,11 +579,11 @@ fn only_authenticated_validators_and_trusted_peers_are_admitted() {
 /// builds the genesis from those and the fee-recipient file; the result passes the node's checks.
 #[test]
 fn genesis_from_exported_public_keys() {
-    let dir = std::env::temp_dir().join(format!("tessarq-genesis-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("civ1-genesis-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let d = dir.to_str().unwrap();
-    let mut args: Vec<String> = vec!["genesis".into(), "--chain-id".into(), "tessarq-testnet-0".into()];
+    let mut args: Vec<String> = vec!["genesis".into(), "--chain-id".into(), "civ1-testnet-0".into()];
     for i in 0..4 {
         cli(&["keygen", "--out", &format!("{d}/v{i}.json")], &dir);
         cli(&["export-pubkey", "--key", &format!("{d}/v{i}.json"), "--out", &format!("{d}/v{i}.pub.json")], &dir);
@@ -602,7 +602,7 @@ fn genesis_from_exported_public_keys() {
     assert_eq!(g["validators"].as_array().unwrap().len(), 4);
     assert_eq!(g["params"]["min_upgrade_lead_blocks"], 3600, "production lead time by default");
     let total: u128 = g["accounts"].as_array().unwrap().iter().map(|a| a["balance"].as_u64().unwrap() as u128).sum();
-    assert_eq!(total, 1_000_000_000u128 * 1_000_000_000, "exactly 1B TSRQ");
+    assert_eq!(total, 1_000_000_000u128 * 1_000_000_000, "exactly 1B CIV1");
 
     // A malformed recipients file is refused.
     std::fs::write(dir.join("bad.json"), r#"{"platform":"00","developers":[]}"#).unwrap();
@@ -647,7 +647,7 @@ fn faucet_sends_once_per_address_and_ip() {
     // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
     let (p2p_base, rpc_base) = (46300 + (pid % 250) * 5, 47600 + (pid % 250) * 5);
     let faucet_port = rpc_base + 4;
-    let dir = std::env::temp_dir().join(format!("tessarq-faucet-{pid}"));
+    let dir = std::env::temp_dir().join(format!("civ1-faucet-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
@@ -659,7 +659,7 @@ fn faucet_sends_once_per_address_and_ip() {
     }
     net.wait("chain past height 2", 90, || net.height(0) >= 2);
 
-    // node0's validator account (1,000 TSRQ for fees) stands in for the faucet key.
+    // node0's validator account (1,000 CIV1 for fees) stands in for the faucet key.
     let unit = 1_000_000_000u64;
     let cfg = serde_json::json!({
         "key_file": dir.join("node0/key.json"),
@@ -678,7 +678,7 @@ fn faucet_sends_once_per_address_and_ip() {
     let up = || std::net::TcpStream::connect(("127.0.0.1", faucet_port)).is_ok();
     let mut faucet = spawn();
     net.wait("faucet listening", 30, up);
-    assert!(http_get(faucet_port, "/").contains("Tessarq Faucet"));
+    assert!(http_get(faucet_port, "/").contains("CIV1 Faucet"));
     let info: Value = serde_json::from_str(http_get(faucet_port, "/info").split_once("\r\n\r\n").unwrap().1).unwrap();
     assert_eq!(info["amount"], unit);
 
@@ -734,7 +734,7 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
     let pid = std::process::id() as u16;
     // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
     let (p2p_base, rpc_base) = (48900 + (pid % 50) * 5, 9000 + (pid % 200) * 5);
-    let dir = std::env::temp_dir().join(format!("tessarq-bridge-{pid}"));
+    let dir = std::env::temp_dir().join(format!("civ1-bridge-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
@@ -774,10 +774,10 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
     // takes the nonce from finalised state).
     let key = |name: &str| cli(&["keygen", "--out", &format!("{d}/{name}.json")], &dir).trim().to_string();
     let (m0, m1, m2, alice) = (key("m0"), key("m1"), key("m2"), key("alice"));
-    let tsrq = |who: &str| net.get(0, &format!("account/{who}")).and_then(|a| a["balance"].as_u64()).unwrap_or(0);
+    let civ1 = |who: &str| net.get(0, &format!("account/{who}")).and_then(|a| a["balance"].as_u64()).unwrap_or(0);
     for who in [&m0, &m1, &m2, &alice] {
         cli(&["transfer", "--rpc", &rpc, "--key", &format!("{d}/faucet.json"), "--to", who, "--amount", "1000000000"], &dir);
-        net.wait("member funded", 30, || tsrq(who) > 0);
+        net.wait("member funded", 30, || civ1(who) > 0);
     }
 
     let vote = |name: &str, proposal: Value| {
@@ -851,7 +851,7 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
         .unwrap();
     assert!(!late.status.success() && String::from_utf8_lossy(&late.stderr).contains("already minted"), "{late:?}");
 
-    // Withdraw part of it to Ethereum: burned on Tessarq, queued for the committee.
+    // Withdraw part of it to Ethereum: burned on Civ1, queued for the committee.
     let eth = format!("0x{}", "77".repeat(20));
     cli(&["withdraw", "--rpc", &rpc, "--key", &format!("{d}/alice.json"), "--asset", &usdc, "--amount", "2000000", "--eth-recipient", &eth], &dir);
     net.wait("withdrawal recorded", 30, || net.get(0, &format!("withdrawals/{usdc}")).is_some_and(|w| w.as_array().is_some_and(|w| w.len() == 1)));
@@ -867,20 +867,20 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
         cli(&["signal-upgrade", "--rpc", &net.rpc(i), "--key", &format!("{d}/node{i}/key.json"), "--version", "4", "--height", &at.to_string()], &dir);
     }
     net.wait("protocol 4 active", 120, || status("protocol_version") == 4);
-    let bucket = tessarq_core::economics::liquidity_bridge().to_string();
+    let bucket = civ1_core::economics::liquidity_bridge().to_string();
     cli(&["asset-transfer", "--rpc", &rpc, "--key", &format!("{d}/alice.json"), "--asset", &usdc, "--to", &bucket, "--amount", "2000000"], &dir);
     net.wait("bucket funded", 30, || balance(&bucket) == 2_000_000);
     vote(
         "seed",
-        serde_json::json!({ "nonce": 0, "action": { "type": "seed_pool", "asset": usdc, "tsrq": 2_000_000_000u64, "asset_amount": 2_000_000u64, "max_asset_reserve": 1_000_000_000u64 } }),
+        serde_json::json!({ "nonce": 0, "action": { "type": "seed_pool", "asset": usdc, "civ1": 2_000_000_000u64, "asset_amount": 2_000_000u64, "max_asset_reserve": 1_000_000_000u64 } }),
     );
     net.wait("pool seeded", 30, || net.get(0, &format!("pool/{usdc}")).is_some_and(|p| p["asset_reserve"] == 2_000_000));
     let out =
-        cli(&["swap", "--rpc", &rpc, "--key", &format!("{d}/m0.json"), "--asset", &usdc, "--direction", "tsrq-for-asset", "--amount-in", "10000000"], &dir);
+        cli(&["swap", "--rpc", &rpc, "--key", &format!("{d}/m0.json"), "--asset", &usdc, "--direction", "civ1-for-asset", "--amount-in", "10000000"], &dir);
     assert!(out.contains("min_out"), "{out}");
     net.wait("swap filled", 30, || balance(&m0) > 0);
     let pool = net.get(0, &format!("pool/{usdc}")).unwrap();
-    assert_eq!(pool["tsrq_reserve"], 2_010_000_000u64);
+    assert_eq!(pool["civ1_reserve"], 2_010_000_000u64);
     assert_eq!(pool["asset_reserve"].as_u64().unwrap(), 2_000_000 - balance(&m0));
 
     // Protocol v5: FRX registers the pool and the countries; a route through the router; one
@@ -901,7 +901,7 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
     assert_eq!(net.get(0, "civ1/dex").unwrap()["listings"].as_array().map(Vec::len), Some(0), "no country has liquidity yet");
 
     let before = balance(&m1);
-    let out = cli(&["route-swap", "--rpc", &rpc, "--key", &format!("{d}/m1.json"), "--input", "tsrq", "--output", &usdc, "--amount-in", "10000000"], &dir);
+    let out = cli(&["route-swap", "--rpc", &rpc, "--key", &format!("{d}/m1.json"), "--input", "civ1", "--output", &usdc, "--amount-in", "10000000"], &dir);
     assert!(out.contains("min_out"), "{out}");
     net.wait("route filled", 30, || balance(&m1) > before);
 
@@ -915,7 +915,7 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
             "--key",
             &format!("{d}/m1.json"),
             "--input",
-            "tsrq",
+            "civ1",
             "--output",
             &usdc,
             "--amount-in",
@@ -946,14 +946,14 @@ fn run_tool(tool: &Path, args: &[&str], dir: &Path) -> String {
     stdout
 }
 
-/// The relayer against a real EVM: anvil runs the real `TessarqVault` and a mock USDC, and three
-/// committee members run `tessarq-bridge` against a four-validator testnet at protocol 3. A
-/// deposit on the EVM side is minted on Tessarq and a withdrawal is released on the EVM side with
-/// no manual step; then a release that Tessarq never recorded, forged by two signers, makes the
+/// The relayer against a real EVM: anvil runs the real `Civ1Vault` and a mock USDC, and three
+/// committee members run `civ1-bridge` against a four-validator testnet at protocol 3. A
+/// deposit on the EVM side is minted on Civ1 and a withdrawal is released on the EVM side with
+/// no manual step; then a release that Civ1 never recorded, forged by two signers, makes the
 /// relayers pause the vault and the asset. Skipped when Foundry isn't installed.
 #[test]
 fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
-    const BRIDGE: &str = env!("CARGO_BIN_EXE_tessarq-bridge");
+    const BRIDGE: &str = env!("CARGO_BIN_EXE_civ1-bridge");
     let (Some(anvil), Some(forge), Some(cast)) = (foundry("anvil"), foundry("forge"), foundry("cast")) else {
         eprintln!("skipped: Foundry (anvil, forge, cast) not found");
         return;
@@ -961,7 +961,7 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
     let pid = std::process::id() as u16;
     // Ranges no other test here uses, below Windows' reserved dynamic ports.
     let (p2p_base, rpc_base, anvil_port) = (7000 + (pid % 190) * 5, 8000 + (pid % 190) * 5, 6500 + pid % 400);
-    let dir = std::env::temp_dir().join(format!("tessarq-relayer-{pid}"));
+    let dir = std::env::temp_dir().join(format!("civ1-relayer-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let d = dir.to_str().unwrap().to_string();
@@ -1015,9 +1015,9 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
         let out = run_tool(&forge, &a, &contracts);
         out.lines().find_map(|l| l.strip_prefix("Deployed to: ")).expect("forge create output").trim().to_string()
     };
-    let usdc = create(&["test/TessarqVault.t.sol:MockUSDC"]);
+    let usdc = create(&["test/Civ1Vault.t.sol:MockUSDC"]);
     let signer_list = format!("[{}]", signers.join(","));
-    let vault = create(&["src/TessarqVault.sol:TessarqVault", "--constructor-args", &usdc, &signer_list, "2", "1000000000000", "1000000000000"]);
+    let vault = create(&["src/Civ1Vault.sol:Civ1Vault", "--constructor-args", &usdc, &signer_list, "2", "1000000000000", "1000000000000"]);
     let cast_call = |to: &str, sig: &str, args: &[&str]| -> String {
         let mut a = vec!["call", "--rpc-url", &eth_rpc, to, sig];
         a.extend_from_slice(args);
@@ -1030,7 +1030,7 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
         run_tool(&cast, &a, &dir);
     };
 
-    // Tessarq at protocol 3, with the committee naming the vault and USDC listed.
+    // Civ1 at protocol 3, with the committee naming the vault and USDC listed.
     net.wait("chain past height 2", 90, || net.height(0) >= 2);
     for version in [2u64, 3] {
         let at = net.height(0) + 25;
@@ -1055,10 +1055,10 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
     let rpc = net.rpc(0);
     let key = |name: &str| cli(&["keygen", "--out", &format!("{d}/{name}.json")], &dir).trim().to_string();
     let (m0, m1, m2, alice) = (key("m0"), key("m1"), key("m2"), key("alice"));
-    let tsrq = |who: &str| net.get(0, &format!("account/{who}")).and_then(|a| a["balance"].as_u64()).unwrap_or(0);
+    let civ1 = |who: &str| net.get(0, &format!("account/{who}")).and_then(|a| a["balance"].as_u64()).unwrap_or(0);
     for who in [&m0, &m1, &m2, &alice] {
         cli(&["transfer", "--rpc", &rpc, "--key", &format!("{d}/faucet.json"), "--to", who, "--amount", "1000000000"], &dir);
-        net.wait("account funded", 30, || tsrq(who) > 0);
+        net.wait("account funded", 30, || civ1(who) > 0);
     }
     let vote = |name: &str, proposal: Value| {
         let file = format!("{d}/{name}.json");
@@ -1088,7 +1088,7 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
     // One relayer per member, each against its own validator's RPC.
     for i in 0..3 {
         let config = serde_json::json!({
-            "tessarq_key_file": format!("m{i}.json"), "eth_key_file": format!("eth{}.json", i + 1),
+            "civ1_key_file": format!("m{i}.json"), "eth_key_file": format!("eth{}.json", i + 1),
             "rpc": net.rpc(i), "eth_rpc": eth_rpc, "vault": vault, "from_block": 0, "eth_head": "latest",
             "poll_secs": 1, "state_file": format!("relayer{i}-state.json"),
         });
@@ -1103,15 +1103,15 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
         net.procs.push(Some(child));
     }
 
-    // Deposit on the EVM side: minted on Tessarq by the relayers.
+    // Deposit on the EVM side: minted on Civ1 by the relayers.
     cast_send(DEV[0], &usdc, "mint(address,uint256)", &[&user_eth, "10000000"]);
     cast_send(DEV[0], &usdc, "approve(address,uint256)", &[&vault, "10000000"]);
     cast_send(DEV[0], &vault, "deposit(uint256,bytes32)", &["5000000", &format!("0x{alice}")]);
     let balance = |who: &str| net.get(0, &format!("asset/{asset}/balance/{who}")).and_then(|b| b["amount"].as_u64()).unwrap_or(0);
-    net.wait("deposit minted on Tessarq", 60, || balance(&alice) == 5_000_000);
+    net.wait("deposit minted on Civ1", 60, || balance(&alice) == 5_000_000);
     assert_eq!(net.get(0, &format!("deposit/{asset}/0")).unwrap()["amount"], 5_000_000);
 
-    // Withdrawal on Tessarq: released on the EVM side by the relayers.
+    // Withdrawal on Civ1: released on the EVM side by the relayers.
     let recipient = format!("0x{}", "77".repeat(20));
     cli(&["withdraw", "--rpc", &rpc, "--key", &format!("{d}/alice.json"), "--asset", &asset, "--amount", "2000000", "--eth-recipient", &recipient], &dir);
     net.wait("withdrawal released on the EVM side", 60, || cast_call(&usdc, "balanceOf(address)(uint256)", &[&recipient]) == "2000000");
@@ -1122,14 +1122,16 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
         assert!(!std::fs::read_to_string(dir.join(format!("relayer{i}.log"))).unwrap().contains("ALARM"));
     }
 
-    // Two signers release withdrawal 5, which Tessarq never recorded: the relayers pause both sides.
+    // Two signers release withdrawal 5, which Civ1 never recorded: the relayers pause both sides.
     let thief = format!("0x{}", "66".repeat(20));
     for s in [DEV[1], DEV[2]] {
         cast_send(s, &vault, "approveWithdrawal(uint64,address,uint256)", &["5", &thief, "1000000"]);
     }
     net.wait("vault paused by a relayer", 60, || cast_call(&vault, "paused()(bool)", &[]) == "true");
-    net.wait("asset paused on Tessarq", 60, || net.get(0, &format!("asset/{asset}")).is_some_and(|a| a["paused"] == true));
-    assert!(std::fs::read_to_string(dir.join("relayer0.log")).unwrap().contains("BRIDGE ALARM"));
+    net.wait("asset paused on Civ1", 60, || net.get(0, &format!("asset/{asset}")).is_some_and(|a| a["paused"] == true));
+    // Whichever relayer saw the forged release first logs the alarm before it pauses anything, so
+    // by now at least one log has it. The others may not have polled yet.
+    assert!((0..3).any(|i| std::fs::read_to_string(dir.join(format!("relayer{i}.log"))).unwrap().contains("BRIDGE ALARM")));
 
     drop(net);
     let _ = std::fs::remove_dir_all(&dir);

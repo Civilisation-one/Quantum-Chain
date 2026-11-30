@@ -6,12 +6,12 @@
 mod common;
 use common::*;
 
-use tessarq_core::bridge::{self, AssetId, BridgeAction, BridgeCommittee, BridgeProposal, EthAddress, DAY_MS};
-use tessarq_core::crypto::Keypair;
-use tessarq_core::economics::{self, UNIT};
-use tessarq_core::genesis::Genesis;
-use tessarq_core::state::{State, TxError};
-use tessarq_core::types::{Transaction, TxPayload};
+use civ1_core::bridge::{self, AssetId, BridgeAction, BridgeCommittee, BridgeProposal, EthAddress, DAY_MS};
+use civ1_core::crypto::Keypair;
+use civ1_core::economics::{self, UNIT};
+use civ1_core::genesis::Genesis;
+use civ1_core::state::{State, TxError};
+use civ1_core::types::{Transaction, TxPayload};
 
 const T: u64 = GENESIS_TIME + 10_000;
 const USDC_TOKEN: EthAddress = EthAddress([0x1c; 20]);
@@ -21,7 +21,7 @@ fn member(i: usize) -> Keypair {
     Keypair::from_seed([150 + i as u8; 32])
 }
 
-/// Validators, users and five committee members, each with 10 TSRQ for size-based fees.
+/// Validators, users and five committee members, each with 10 CIV1 for size-based fees.
 fn funded_genesis() -> Genesis {
     let mut g = genesis(4);
     let funded: Vec<_> = (0..4).map(|i| validator_key(i).address()).chain((0..4).map(|i| user_key(i).address())).collect();
@@ -31,7 +31,7 @@ fn funded_genesis() -> Genesis {
     let bucket = g.accounts.iter_mut().find(|a| a.address == economics::early_operators()).unwrap();
     bucket.balance -= 8 * 10 * UNIT + 5 * 10 * UNIT;
     for i in 0..5 {
-        g.accounts.push(tessarq_core::genesis::GenesisAccount { address: member(i).address(), balance: 10 * UNIT, vesting: None });
+        g.accounts.push(civ1_core::genesis::GenesisAccount { address: member(i).address(), balance: 10 * UNIT, vesting: None });
     }
     g
 }
@@ -260,7 +260,7 @@ fn one_member_can_pause_and_only_validators_can_resume() {
 
     reject(&mut s, &member(0), confirm(1, &alice, 5), T, "paused");
     reject(&mut s, &alice, TxPayload::Withdraw { asset: usdc(), amount: 5, eth_recipient: EthAddress([7; 20]) }, T, "paused");
-    // Balances on Tessarq stay usable: nobody's funds are frozen by a pause.
+    // Balances on Civ1 stay usable: nobody's funds are frozen by a pause.
     ok(&mut s, &alice, TxPayload::TransferAsset { asset: usdc(), to: user_key(1).address(), amount: 5 });
 
     decide(&mut s, BridgeAction::Unpause { asset: usdc() }, 0);

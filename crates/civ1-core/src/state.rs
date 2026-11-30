@@ -382,7 +382,7 @@ pub struct State {
     tree: Smt,
 }
 
-const SNAPSHOT_MAGIC: &[u8; 8] = b"TSRQSNAP";
+const SNAPSHOT_MAGIC: &[u8; 8] = b"CIV1SNAP";
 /// Raise whenever `State`'s snapshot body changes; nodes then fall back to replaying the log.
 pub const SNAPSHOT_FORMAT: u32 = 4;
 const SNAPSHOT_DOMAIN: &[u8] = b"civ1/snapshot/v1";
@@ -448,7 +448,7 @@ impl State {
             }
         }
         if total_supply != economics::TOTAL_SUPPLY {
-            return Err(format!("genesis allocates {total_supply} units; the supply is exactly {} (1B TSRQ)", economics::TOTAL_SUPPLY));
+            return Err(format!("genesis allocates {total_supply} units; the supply is exactly {} (1B CIV1)", economics::TOTAL_SUPPLY));
         }
         let tree = Smt::from_entries(accounts.iter().map(|(k, v)| (tree_key(TAG_ACCOUNT, k), state_leaf(TAG_ACCOUNT, &k.0, v))).collect());
         Ok(State {
@@ -933,10 +933,10 @@ impl State {
             TxPayload::Swap { asset, direction, amount_in, min_out, expires_at_height } => {
                 self.swap(sender, spendable, asset, *direction, *amount_in, *min_out, *expires_at_height, height)
             }
-            TxPayload::AddLiquidity { asset, tsrq, asset_amount, min_shares } => {
-                self.add_liquidity(sender, spendable, asset, *tsrq, *asset_amount, *min_shares)
+            TxPayload::AddLiquidity { asset, civ1, asset_amount, min_shares } => {
+                self.add_liquidity(sender, spendable, asset, *civ1, *asset_amount, *min_shares)
             }
-            TxPayload::RemoveLiquidity { asset, shares, min_tsrq, min_asset } => self.remove_liquidity(sender, asset, *shares, *min_tsrq, *min_asset),
+            TxPayload::RemoveLiquidity { asset, shares, min_civ1, min_asset } => self.remove_liquidity(sender, asset, *shares, *min_civ1, *min_asset),
             TxPayload::RouteSwap { input, output, amount_in, min_out, expires_at_height } => {
                 self.route_swap(sender, spendable, *input, *output, *amount_in, *min_out, *expires_at_height, height)
             }

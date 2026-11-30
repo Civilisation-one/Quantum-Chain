@@ -4,7 +4,7 @@ The native Civ1 (Rust) is where DePIN evidence is verified, by validator consens
 
 ```
 Physical event → signed receipt (ML-DSA) → verification on Civ1 → C1-DePIN-D10 commitment (EVM) → reward/audit
-                                                                  wTSRQ ⇄ native TSRQ (bridge)
+                                                                  wTSRQ ⇄ native CIV1 (bridge)
                                                                   QuantumJobStake (wTSRQ bond for the quantum tier)
 ```
 

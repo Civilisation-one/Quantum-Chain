@@ -6,14 +6,14 @@
 mod common;
 use common::*;
 
-use tessarq_core::amm::{SwapDirection, MINIMUM_LIQUIDITY};
-use tessarq_core::bridge::{self, AssetId, BridgeAction, BridgeCommittee, BridgeProposal, EthAddress};
-use tessarq_core::crypto::Keypair;
-use tessarq_core::economics::{self, UNIT};
-use tessarq_core::exchange::{self, HOUR_MS};
-use tessarq_core::genesis::{Genesis, GenesisAccount};
-use tessarq_core::state::{State, TxError};
-use tessarq_core::types::{Transaction, TxPayload};
+use civ1_core::amm::{SwapDirection, MINIMUM_LIQUIDITY};
+use civ1_core::bridge::{self, AssetId, BridgeAction, BridgeCommittee, BridgeProposal, EthAddress};
+use civ1_core::crypto::Keypair;
+use civ1_core::economics::{self, UNIT};
+use civ1_core::exchange::{self, HOUR_MS};
+use civ1_core::genesis::{Genesis, GenesisAccount};
+use civ1_core::state::{State, TxError};
+use civ1_core::types::{Transaction, TxPayload};
 
 use SwapDirection::*;
 
@@ -30,7 +30,7 @@ fn usdc() -> AssetId {
     bridge::asset_id(SEPOLIA, &USDC_TOKEN)
 }
 
-/// Validators, users and committee members with 10 TSRQ each.
+/// Validators, users and committee members with 10 CIV1 each.
 fn funded_genesis() -> Genesis {
     let mut g = genesis(4);
     let funded: Vec<_> = (0..4).map(|i| validator_key(i).address()).chain((0..4).map(|i| user_key(i).address())).collect();
@@ -87,7 +87,7 @@ impl Ex {
         self.s.asset_balance(&who.address(), &usdc())
     }
 
-    fn tsrq_of(&self, who: &Keypair) -> u64 {
+    fn civ1_of(&self, who: &Keypair) -> u64 {
         self.s.account(&who.address()).balance
     }
 
@@ -99,7 +99,7 @@ impl Ex {
 fn check_invariants(s: &State) {
     assert!(s.pending_orders.is_empty());
     let vault = exchange::vault();
-    assert_eq!(s.account(&vault).balance, s.pools.values().map(|p| p.tsrq_reserve).sum::<u64>(), "vault TSRQ = reserves");
+    assert_eq!(s.account(&vault).balance, s.pools.values().map(|p| p.civ1_reserve).sum::<u64>(), "vault CIV1 = reserves");
     for p in s.pools.values() {
         assert_eq!(s.asset_balance(&vault, &p.asset), p.asset_reserve, "vault asset = reserve");
         let lp: u64 = s.lp_positions.values().filter(|l| l.asset == p.asset).map(|l| l.shares).sum();
@@ -108,7 +108,7 @@ fn check_invariants(s: &State) {
     for (id, a) in s.assets.iter() {
         assert_eq!(s.asset_balances.values().filter(|b| b.asset == *id).map(|b| b.amount).sum::<u64>(), a.supply);
     }
-    assert_eq!(s.accounts.values().map(|a| a.balance).sum::<u64>(), s.total_supply, "TSRQ conserved");
+    assert_eq!(s.accounts.values().map(|a| a.balance).sum::<u64>(), s.total_supply, "CIV1 conserved");
     assert_eq!(s.state_root(), s.state_root_from_scratch());
 }
 
@@ -138,10 +138,10 @@ fn ready(bucket_usdc: u64) -> Ex {
     ex
 }
 
-/// A pool seeded 1 TSRQ : 1 USDC with `size` of each, capped at `cap` USDC.
+/// A pool seeded 1 CIV1 : 1 USDC with `size` of each, capped at `cap` USDC.
 fn with_pool(size: u64, cap: u64) -> Ex {
     let mut ex = ready(size * USDC);
-    ex.decide(BridgeAction::SeedPool { asset: usdc(), tsrq: size * UNIT, asset_amount: size * USDC, max_asset_reserve: cap * USDC }, 0);
+    ex.decide(BridgeAction::SeedPool { asset: usdc(), civ1: size * UNIT, asset_amount: size * USDC, max_asset_reserve: cap * USDC }, 0);
     ex.end_block();
     ex
 }
@@ -154,35 +154,35 @@ fn swap(direction: SwapDirection, amount_in: u64, min_out: u64) -> TxPayload {
 fn pool_transactions_need_protocol_4() {
     let mut ex = ready(1_000 * USDC);
     ex.s.protocol_version = 3;
-    ex.reject(&user_key(0), swap(TsrqForAsset, UNIT, 0), "later protocol version");
-    ex.reject(&user_key(0), TxPayload::AddLiquidity { asset: usdc(), tsrq: UNIT, asset_amount: USDC, min_shares: 0 }, "later protocol version");
-    ex.reject(&user_key(0), TxPayload::RemoveLiquidity { asset: usdc(), shares: 1, min_tsrq: 0, min_asset: 0 }, "later protocol version");
-    let seed = BridgeAction::SeedPool { asset: usdc(), tsrq: UNIT, asset_amount: USDC, max_asset_reserve: USDC };
+    ex.reject(&user_key(0), swap(Civ1ForAsset, UNIT, 0), "later protocol version");
+    ex.reject(&user_key(0), TxPayload::AddLiquidity { asset: usdc(), civ1: UNIT, asset_amount: USDC, min_shares: 0 }, "later protocol version");
+    ex.reject(&user_key(0), TxPayload::RemoveLiquidity { asset: usdc(), shares: 1, min_civ1: 0, min_asset: 0 }, "later protocol version");
+    let seed = BridgeAction::SeedPool { asset: usdc(), civ1: UNIT, asset_amount: USDC, max_asset_reserve: USDC };
     ex.reject(&validator_key(0), TxPayload::VoteBridge { proposal: BridgeProposal { action: seed, nonce: 0 } }, "later protocol version");
 }
 
 #[test]
 fn pools_are_created_only_by_seeding_from_the_bucket() {
     let mut ex = ready(1_000 * USDC);
-    ex.reject(&user_key(0), TxPayload::AddLiquidity { asset: usdc(), tsrq: UNIT, asset_amount: USDC, min_shares: 0 }, "no such pool");
-    ex.reject(&user_key(0), swap(TsrqForAsset, UNIT, 0), "no such pool");
-    let too_much = BridgeAction::SeedPool { asset: usdc(), tsrq: UNIT, asset_amount: 2_000 * USDC, max_asset_reserve: u64::MAX };
+    ex.reject(&user_key(0), TxPayload::AddLiquidity { asset: usdc(), civ1: UNIT, asset_amount: USDC, min_shares: 0 }, "no such pool");
+    ex.reject(&user_key(0), swap(Civ1ForAsset, UNIT, 0), "no such pool");
+    let too_much = BridgeAction::SeedPool { asset: usdc(), civ1: UNIT, asset_amount: 2_000 * USDC, max_asset_reserve: u64::MAX };
     ex.reject(&validator_key(0), TxPayload::VoteBridge { proposal: BridgeProposal { action: too_much, nonce: 0 } }, "bucket doesn't hold");
 
     let bucket = economics::liquidity_bridge();
-    let bucket_tsrq = ex.s.account(&bucket).balance;
-    ex.decide(BridgeAction::SeedPool { asset: usdc(), tsrq: 1_000 * UNIT, asset_amount: 1_000 * USDC, max_asset_reserve: 250_000 * USDC }, 0);
+    let bucket_civ1 = ex.s.account(&bucket).balance;
+    ex.decide(BridgeAction::SeedPool { asset: usdc(), civ1: 1_000 * UNIT, asset_amount: 1_000 * USDC, max_asset_reserve: 250_000 * USDC }, 0);
     ex.end_block();
     let p = ex.pool();
-    assert_eq!((p.tsrq_reserve, p.asset_reserve, p.max_asset_reserve), (1_000 * UNIT, 1_000 * USDC, 250_000 * USDC));
-    assert_eq!(ex.s.account(&bucket).balance, bucket_tsrq - 1_000 * UNIT);
+    assert_eq!((p.civ1_reserve, p.asset_reserve, p.max_asset_reserve), (1_000 * UNIT, 1_000 * USDC, 250_000 * USDC));
+    assert_eq!(ex.s.account(&bucket).balance, bucket_civ1 - 1_000 * UNIT);
     assert_eq!(ex.s.lp_shares(&bucket, &usdc()), p.total_shares - MINIMUM_LIQUIDITY, "the bucket owns the protocol's liquidity");
 
     // The bucket's shares only ever go back to the bucket.
     let half = ex.s.lp_shares(&bucket, &usdc()) / 2;
     ex.decide(BridgeAction::UnseedPool { asset: usdc(), shares: half }, 0);
     ex.end_block();
-    assert!(ex.s.account(&bucket).balance > bucket_tsrq - 1_000 * UNIT);
+    assert!(ex.s.account(&bucket).balance > bucket_civ1 - 1_000 * UNIT);
     let back = ex.s.asset_balance(&bucket, &usdc());
     assert!(back <= 500 * USDC && back > 499 * USDC, "about half back, rounded in the pool's favour: {back}");
 }
@@ -201,35 +201,35 @@ fn every_swap_in_a_block_fills_at_one_price() {
     let mut ex = with_pool(10_000, 250_000);
     let reserves = ex.pool().reserves();
     let (buyer, seller) = (user_key(1), user_key(2));
-    let (buyer_usdc, seller_tsrq, seller_usdc) = (ex.usdc_of(&buyer), ex.tsrq_of(&seller), ex.usdc_of(&seller));
+    let (buyer_usdc, seller_civ1, seller_usdc) = (ex.usdc_of(&buyer), ex.civ1_of(&seller), ex.usdc_of(&seller));
 
-    ex.ok(&buyer, swap(TsrqForAsset, 2 * UNIT, 0));
-    ex.ok(&seller, swap(AssetForTsrq, USDC, 0));
+    ex.ok(&buyer, swap(Civ1ForAsset, 2 * UNIT, 0));
+    ex.ok(&seller, swap(AssetForCiv1, USDC, 0));
     assert_eq!(ex.usdc_of(&seller), seller_usdc - USDC, "inputs are held by the vault during the block");
     assert_eq!(ex.s.pending_orders.len(), 2);
     ex.end_block();
 
-    let bought = ex.usdc_of(&buyer) - buyer_usdc; // USDC the buyer got for 2 TSRQ
-    let sold_for = ex.tsrq_of(&seller) + fee_of(&ex, &seller, swap(AssetForTsrq, 0, 0)) - seller_tsrq; // TSRQ for 1 USDC
-    let buyer_rate = bought as f64 / (2 * UNIT) as f64; // USDC units per TSRQ unit
+    let bought = ex.usdc_of(&buyer) - buyer_usdc; // USDC the buyer got for 2 CIV1
+    let sold_for = ex.civ1_of(&seller) + fee_of(&ex, &seller, swap(AssetForCiv1, 0, 0)) - seller_civ1; // CIV1 for 1 USDC
+    let buyer_rate = bought as f64 / (2 * UNIT) as f64; // USDC units per CIV1 unit
     let seller_rate = USDC as f64 / sold_for as f64;
     assert!((buyer_rate - seller_rate).abs() / seller_rate < 1e-6, "buyer {buyer_rate} vs seller {seller_rate}");
     // Nobody does worse than trading alone against the pool: the clearing price is the curve's
     // price for the net imbalance only, and the opposing side gets that same price.
-    let alone = |d, amount| tessarq_core::amm::swap_exact_in(reserves, d, amount, 0).unwrap().amount_out;
-    assert!(bought >= alone(TsrqForAsset, 2 * UNIT), "buyer {bought} vs alone {}", alone(TsrqForAsset, 2 * UNIT));
-    assert!(sold_for > alone(AssetForTsrq, USDC), "seller {sold_for} vs alone {}", alone(AssetForTsrq, USDC));
+    let alone = |d, amount| civ1_core::amm::swap_exact_in(reserves, d, amount, 0).unwrap().amount_out;
+    assert!(bought >= alone(Civ1ForAsset, 2 * UNIT), "buyer {bought} vs alone {}", alone(Civ1ForAsset, 2 * UNIT));
+    assert!(sold_for > alone(AssetForCiv1, USDC), "seller {sold_for} vs alone {}", alone(AssetForCiv1, USDC));
 }
 
 #[test]
 fn an_order_is_refunded_in_full_rather_than_filled_below_its_minimum() {
     let mut ex = with_pool(10_000, 250_000);
     let buyer = user_key(1);
-    let before = ex.tsrq_of(&buyer);
-    ex.ok(&buyer, swap(TsrqForAsset, UNIT, USDC)); // asks for 1 USDC per TSRQ: impossible after the fee
-    let fee = before - UNIT - ex.tsrq_of(&buyer);
+    let before = ex.civ1_of(&buyer);
+    ex.ok(&buyer, swap(Civ1ForAsset, UNIT, USDC)); // asks for 1 USDC per CIV1: impossible after the fee
+    let fee = before - UNIT - ex.civ1_of(&buyer);
     ex.end_block();
-    assert_eq!(ex.tsrq_of(&buyer), before - fee, "refunded in full; only the transaction fee is spent");
+    assert_eq!(ex.civ1_of(&buyer), before - fee, "refunded in full; only the transaction fee is spent");
     assert_eq!(ex.usdc_of(&buyer), 1_000 * USDC);
 }
 
@@ -237,23 +237,23 @@ fn an_order_is_refunded_in_full_rather_than_filled_below_its_minimum() {
 fn a_paused_pool_refunds_orders_but_liquidity_providers_can_always_exit() {
     let mut ex = with_pool(10_000, 250_000);
     let lp = user_key(1);
-    ex.ok(&lp, TxPayload::AddLiquidity { asset: usdc(), tsrq: 5 * UNIT, asset_amount: 5 * USDC, min_shares: 1 });
+    ex.ok(&lp, TxPayload::AddLiquidity { asset: usdc(), civ1: 5 * UNIT, asset_amount: 5 * USDC, min_shares: 1 });
     let shares = ex.s.lp_shares(&lp.address(), &usdc());
     assert!(shares > 0);
     ex.end_block();
 
     // An order placed before the pause in the same block is refunded at the end of the block.
     let trader = user_key(2);
-    let before = ex.tsrq_of(&trader);
-    ex.ok(&trader, swap(TsrqForAsset, UNIT, 0));
-    let fee = before - UNIT - ex.tsrq_of(&trader);
+    let before = ex.civ1_of(&trader);
+    ex.ok(&trader, swap(Civ1ForAsset, UNIT, 0));
+    let fee = before - UNIT - ex.civ1_of(&trader);
     ex.ok(&member(0), TxPayload::PauseAsset { asset: usdc() });
     ex.end_block();
-    assert_eq!(ex.tsrq_of(&trader), before - fee);
+    assert_eq!(ex.civ1_of(&trader), before - fee);
 
-    ex.reject(&trader, swap(TsrqForAsset, UNIT, 0), "paused");
-    ex.reject(&lp, TxPayload::AddLiquidity { asset: usdc(), tsrq: UNIT, asset_amount: USDC, min_shares: 0 }, "paused");
-    ex.ok(&lp, TxPayload::RemoveLiquidity { asset: usdc(), shares, min_tsrq: 1, min_asset: 1 });
+    ex.reject(&trader, swap(Civ1ForAsset, UNIT, 0), "paused");
+    ex.reject(&lp, TxPayload::AddLiquidity { asset: usdc(), civ1: UNIT, asset_amount: USDC, min_shares: 0 }, "paused");
+    ex.ok(&lp, TxPayload::RemoveLiquidity { asset: usdc(), shares, min_civ1: 1, min_asset: 1 });
     ex.end_block();
     assert_eq!(ex.s.lp_shares(&lp.address(), &usdc()), 0);
     assert!(ex.usdc_of(&lp) >= 1_000 * USDC - 1, "got the USDC back (rounding favours the pool)");
@@ -263,29 +263,29 @@ fn a_paused_pool_refunds_orders_but_liquidity_providers_can_always_exit() {
 fn the_size_cap_limits_deposits_until_validators_raise_it() {
     let mut ex = with_pool(1_000, 1_002);
     let lp = user_key(1);
-    ex.reject(&lp, TxPayload::AddLiquidity { asset: usdc(), tsrq: 5 * UNIT, asset_amount: 5 * USDC, min_shares: 0 }, "size cap");
-    ex.ok(&lp, TxPayload::AddLiquidity { asset: usdc(), tsrq: 2 * UNIT, asset_amount: 2 * USDC, min_shares: 0 });
+    ex.reject(&lp, TxPayload::AddLiquidity { asset: usdc(), civ1: 5 * UNIT, asset_amount: 5 * USDC, min_shares: 0 }, "size cap");
+    ex.ok(&lp, TxPayload::AddLiquidity { asset: usdc(), civ1: 2 * UNIT, asset_amount: 2 * USDC, min_shares: 0 });
     ex.decide(BridgeAction::SetPoolLimits { asset: usdc(), max_asset_reserve: 10_000 * USDC, max_net_in_bps: 247, outflow_bps_per_hour: 1_000 }, 0);
-    ex.ok(&lp, TxPayload::AddLiquidity { asset: usdc(), tsrq: 5 * UNIT, asset_amount: 5 * USDC, min_shares: 0 });
+    ex.ok(&lp, TxPayload::AddLiquidity { asset: usdc(), civ1: 5 * UNIT, asset_amount: 5 * USDC, min_shares: 0 });
     ex.end_block();
 }
 
 #[test]
 fn price_impact_and_hourly_outflow_bounds_refund_large_orders() {
-    // A 50 : 50 pool: one block may absorb at most ~1.23 TSRQ, and pay out at most 5 USDC an hour.
+    // A 50 : 50 pool: one block may absorb at most ~1.23 CIV1, and pay out at most 5 USDC an hour.
     let mut ex = with_pool(50, 1_000);
     let trader = user_key(1);
-    let before = ex.tsrq_of(&trader);
-    ex.ok(&trader, swap(TsrqForAsset, 2 * UNIT, 0));
-    let fee = before - 2 * UNIT - ex.tsrq_of(&trader);
+    let before = ex.civ1_of(&trader);
+    ex.ok(&trader, swap(Civ1ForAsset, 2 * UNIT, 0));
+    let fee = before - 2 * UNIT - ex.civ1_of(&trader);
     ex.end_block();
-    assert_eq!(ex.tsrq_of(&trader), before - fee, "over the per-block impact cap: refunded");
+    assert_eq!(ex.civ1_of(&trader), before - fee, "over the per-block impact cap: refunded");
 
-    // 1 TSRQ per block pays out just under 1 USDC; the hourly 5 USDC runs out within 7 blocks.
+    // 1 CIV1 per block pays out just under 1 USDC; the hourly 5 USDC runs out within 7 blocks.
     let (mut filled, mut refused) = (0, 0);
     for _ in 0..7 {
         let usdc_before = ex.usdc_of(&trader);
-        ex.ok(&trader, swap(TsrqForAsset, UNIT, 0));
+        ex.ok(&trader, swap(Civ1ForAsset, UNIT, 0));
         ex.end_block();
         if ex.usdc_of(&trader) > usdc_before {
             filled += 1;
@@ -299,7 +299,7 @@ fn price_impact_and_hourly_outflow_bounds_refund_large_orders() {
     // A new hour, a new allowance.
     ex.now += HOUR_MS;
     let usdc_before = ex.usdc_of(&trader);
-    ex.ok(&trader, swap(TsrqForAsset, UNIT / 2, 0));
+    ex.ok(&trader, swap(Civ1ForAsset, UNIT / 2, 0));
     ex.end_block();
     assert!(ex.usdc_of(&trader) > usdc_before);
 }
@@ -309,7 +309,7 @@ fn nothing_can_be_sent_straight_to_the_vault() {
     let mut ex = with_pool(1_000, 10_000);
     ex.reject(&user_key(0), TxPayload::Transfer { to: exchange::vault(), amount: UNIT }, "exchange vault");
     ex.reject(&user_key(0), TxPayload::TransferAsset { asset: usdc(), to: exchange::vault(), amount: USDC }, "exchange vault");
-    ex.reject(&user_key(0), TxPayload::Swap { asset: usdc(), direction: TsrqForAsset, amount_in: UNIT, min_out: 0, expires_at_height: 0 }, "expired");
+    ex.reject(&user_key(0), TxPayload::Swap { asset: usdc(), direction: Civ1ForAsset, amount_in: UNIT, min_out: 0, expires_at_height: 0 }, "expired");
 }
 
 /// Randomised blocks of swaps, deposits and withdrawals from several users: every invariant holds
@@ -330,16 +330,16 @@ fn randomised_trading_keeps_every_invariant() {
         for _ in 0..1 + next(5) {
             let who = user_key(1 + next(3) as usize);
             let r = match next(6) {
-                0 | 1 => ex.send(&who, swap(TsrqForAsset, 1 + next(UNIT), next(2) * next(UNIT / 2))),
-                2 | 3 => ex.send(&who, swap(AssetForTsrq, 1 + next(2 * USDC), next(2) * next(USDC))),
+                0 | 1 => ex.send(&who, swap(Civ1ForAsset, 1 + next(UNIT), next(2) * next(UNIT / 2))),
+                2 | 3 => ex.send(&who, swap(AssetForCiv1, 1 + next(2 * USDC), next(2) * next(USDC))),
                 4 => {
                     lp_activity = true;
-                    ex.send(&who, TxPayload::AddLiquidity { asset: usdc(), tsrq: next(UNIT), asset_amount: next(USDC), min_shares: 0 })
+                    ex.send(&who, TxPayload::AddLiquidity { asset: usdc(), civ1: next(UNIT), asset_amount: next(USDC), min_shares: 0 })
                 }
                 _ => {
                     lp_activity = true;
                     let held = ex.s.lp_shares(&who.address(), &usdc());
-                    ex.send(&who, TxPayload::RemoveLiquidity { asset: usdc(), shares: next(held + 2), min_tsrq: 0, min_asset: 0 })
+                    ex.send(&who, TxPayload::RemoveLiquidity { asset: usdc(), shares: next(held + 2), min_civ1: 0, min_asset: 0 })
                 }
             };
             let _ = r; // rejections are expected (dust, balances); state checks run at block end
@@ -347,7 +347,7 @@ fn randomised_trading_keeps_every_invariant() {
         ex.end_block();
         let after = ex.pool();
         if !lp_activity {
-            assert!(after.tsrq_reserve as u128 * after.asset_reserve as u128 >= before.tsrq_reserve as u128 * before.asset_reserve as u128);
+            assert!(after.civ1_reserve as u128 * after.asset_reserve as u128 >= before.civ1_reserve as u128 * before.asset_reserve as u128);
         }
         if next(10) == 0 {
             ex.now += HOUR_MS;
@@ -358,8 +358,8 @@ fn randomised_trading_keeps_every_invariant() {
 #[test]
 fn pools_survive_a_snapshot() {
     let mut ex = with_pool(1_000, 10_000);
-    ex.ok(&user_key(1), TxPayload::AddLiquidity { asset: usdc(), tsrq: UNIT, asset_amount: USDC, min_shares: 0 });
-    ex.ok(&user_key(2), swap(TsrqForAsset, UNIT, 0));
+    ex.ok(&user_key(1), TxPayload::AddLiquidity { asset: usdc(), civ1: UNIT, asset_amount: USDC, min_shares: 0 });
+    ex.ok(&user_key(2), swap(Civ1ForAsset, UNIT, 0));
     ex.end_block();
     let restored = State::decode_snapshot(&ex.s.encode_snapshot()).unwrap();
     assert_eq!(restored, ex.s);

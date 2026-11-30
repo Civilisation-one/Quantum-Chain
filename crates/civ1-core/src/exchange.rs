@@ -5,7 +5,7 @@
 //! Every pool's tokens are held by one keyless account, the exchange vault, and each pool's
 //! reserves are tracked in its `Pool` record. Reserves change only through pool transactions, so
 //! tokens sent to the vault by other means can never move a pool's price (no donation attack),
-//! and the vault always holds at least the sum of the reserves (plus, from protocol v5, the TSRQ of
+//! and the vault always holds at least the sum of the reserves (plus, from protocol v5, the CIV1 of
 //! route legs waiting for the next block).
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -32,11 +32,11 @@ pub fn position_key(owner: &Address, asset: &AssetId) -> Hash32 {
     hash_parts(b"civ1/lp-position/v1", &[&owner.0, &asset.0])
 }
 
-/// A TSRQ/asset pool, keyed by the asset.
+/// A CIV1/asset pool, keyed by the asset.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct Pool {
     pub asset: AssetId,
-    pub tsrq_reserve: u64,
+    pub civ1_reserve: u64,
     pub asset_reserve: u64,
     /// LP shares in existence, including `amm::MINIMUM_LIQUIDITY` locked forever at creation.
     pub total_shares: u64,
@@ -46,15 +46,15 @@ pub struct Pool {
     pub outflow_bps_per_hour: u64,
     /// Hourly outflow window: its start, the reserves at its start, and what was paid out since.
     pub window_start_ms: u64,
-    pub window_tsrq_ref: u64,
+    pub window_civ1_ref: u64,
     pub window_asset_ref: u64,
-    pub tsrq_out_in_window: u64,
+    pub civ1_out_in_window: u64,
     pub asset_out_in_window: u64,
 }
 
 impl Pool {
     pub fn reserves(&self) -> PoolReserves {
-        PoolReserves { tsrq: self.tsrq_reserve, asset: self.asset_reserve }
+        PoolReserves { civ1: self.civ1_reserve, asset: self.asset_reserve }
     }
 
     /// Roll the hourly window forward to `now` if a new hour has started.
@@ -62,17 +62,17 @@ impl Pool {
         let start = now_ms - now_ms % HOUR_MS;
         if start != self.window_start_ms {
             self.window_start_ms = start;
-            self.window_tsrq_ref = self.tsrq_reserve;
+            self.window_civ1_ref = self.civ1_reserve;
             self.window_asset_ref = self.asset_reserve;
-            self.tsrq_out_in_window = 0;
+            self.civ1_out_in_window = 0;
             self.asset_out_in_window = 0;
         }
     }
 
-    /// How much more TSRQ and asset the pool may pay out this hour (after `roll_window`).
+    /// How much more CIV1 and asset the pool may pay out this hour (after `roll_window`).
     pub fn outflow_allowance(&self) -> (u64, u64) {
         let cap = |r: u64| (r as u128 * self.outflow_bps_per_hour as u128 / crate::amm::BPS as u128) as u64;
-        (cap(self.window_tsrq_ref).saturating_sub(self.tsrq_out_in_window), cap(self.window_asset_ref).saturating_sub(self.asset_out_in_window))
+        (cap(self.window_civ1_ref).saturating_sub(self.civ1_out_in_window), cap(self.window_asset_ref).saturating_sub(self.asset_out_in_window))
     }
 }
 
@@ -88,7 +88,7 @@ pub struct LpPosition {
 pub struct PendingOrder {
     pub asset: AssetId,
     pub order: crate::clearing::Order,
-    /// The first leg of an FRX route (protocol v5): the TSRQ it buys stays in the vault and buys
+    /// The first leg of an FRX route (protocol v5): the CIV1 it buys stays in the vault and buys
     /// from this pool in the next block, for at least this much.
     pub then: Option<(AssetId, u64)>,
 }
@@ -101,16 +101,16 @@ mod tests {
     fn outflow_allowance_resets_each_hour() {
         let mut p = Pool {
             asset: Hash32::ZERO,
-            tsrq_reserve: 1_000,
+            civ1_reserve: 1_000,
             asset_reserve: 2_000,
             total_shares: 0,
             max_asset_reserve: u64::MAX,
             max_net_in_bps: DEFAULT_MAX_NET_IN_BPS,
             outflow_bps_per_hour: DEFAULT_OUTFLOW_BPS_PER_HOUR,
             window_start_ms: 0,
-            window_tsrq_ref: 0,
+            window_civ1_ref: 0,
             window_asset_ref: 0,
-            tsrq_out_in_window: 0,
+            civ1_out_in_window: 0,
             asset_out_in_window: 0,
         };
         p.roll_window(5 * HOUR_MS + 1);

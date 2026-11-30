@@ -4,14 +4,14 @@
 mod common;
 use common::*;
 
-use tessarq_core::chain::{Chain, NodeProof};
-use tessarq_core::consensus::{CommitCertificate, Vote, VoteKind};
-use tessarq_core::crypto::{Hash32, Keypair};
-use tessarq_core::economics;
-use tessarq_core::recogniser::{FieldLabel, FieldObservation};
-use tessarq_core::state::{ContributionStatus, NodeStatus, State, TxError};
-use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
-use tessarq_core::types::{
+use civ1_core::chain::{Chain, NodeProof};
+use civ1_core::consensus::{CommitCertificate, Vote, VoteKind};
+use civ1_core::crypto::{Hash32, Keypair};
+use civ1_core::economics;
+use civ1_core::recogniser::{FieldLabel, FieldObservation};
+use civ1_core::state::{ContributionStatus, NodeStatus, State, TxError};
+use civ1_core::thinline::{EvidenceLabel, ExperimentRecord};
+use civ1_core::types::{
     evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, SignedTx, Transaction, TxPayload, Verdict,
 };
 
@@ -403,7 +403,7 @@ fn mempool_refuses_transactions_that_would_fail() {
 
 #[test]
 fn one_sender_cannot_crowd_the_mempool() {
-    use tessarq_core::chain::MAX_PENDING_PER_SENDER;
+    use civ1_core::chain::MAX_PENDING_PER_SENDER;
     let mut c = Chain::new(genesis(4), validator_key(0).address()).unwrap();
     c.now_ms = T;
     let pay = |nonce| tx(&user_key(0), nonce, TxPayload::Transfer { to: user_key(1).address(), amount: 1 });
@@ -462,7 +462,7 @@ fn validators_reject_tampered_blocks_and_certificates() {
     let replayed = CommitCertificate { precommits: vec![pc(0), pc(1), other_chain], ..good.clone() };
     assert!(replayed.verify(CHAIN_ID, &vset).is_err(), "cross-chain vote replay");
 
-    use tessarq_core::chain::FinalizedBlock;
+    use civ1_core::chain::FinalizedBlock;
     assert!(replica.apply_finalized(FinalizedBlock { block: block.clone(), cert: short }).is_err());
     replica.apply_finalized(FinalizedBlock { block, cert: good }).unwrap();
     assert_eq!(replica.height(), 1);

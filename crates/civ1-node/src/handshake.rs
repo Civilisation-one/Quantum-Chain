@@ -12,8 +12,8 @@
 
 use std::collections::BTreeSet;
 
-use serde::{Deserialize, Serialize};
 use civ1_core::crypto::{self, address_of, ctx, Address, Hash32, Keypair, PublicKey, Signature};
+use serde::{Deserialize, Serialize};
 
 /// Wire version of the P2P protocol; peers on a different version are refused.
 /// 2: proposals travel as compact proposals (transaction hashes), with transaction fetches.

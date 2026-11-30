@@ -24,7 +24,7 @@ applies to it unchanged: the committee's `eth_chain_id` is 8453 (Base Sepolia: 8
  ┌──────────────┐   deposits    ┌───────────────────────────┐
  │ Civ1Vault │ ────────────▶ │ 1. Multi-asset ledger     │
  │ (locks USDC) │ ◀──────────── │ 2. Bridge mint / burn     │
- └──────────────┘  withdrawals  │ 3. AMM pools (TSRQ/USDC)  │
+ └──────────────┘  withdrawals  │ 3. AMM pools (CIV1/USDC)  │
         ▲                       │ 4. Protocol-owned liquidity│
         └── bridge committee ───┤    from the liquidity bucket│
             (k-of-n, watches    └───────────────────────────┘
@@ -38,7 +38,7 @@ applies to it unchanged: the committee's `eth_chain_id` is 8453 (Base Sepolia: 8
   contract)`, with symbol, decimals, the bridge that may mint it, and a **supply cap**.
 - Balances of non-native assets live in their own sparse-Merkle leaves `(address, asset) →
   amount`, so they're provable to light clients like CIV1 balances. CIV1 stays the native balance.
-- `TransferAsset { asset, to, amount }`. Fees are always paid in TSRQ, which keeps CIV1 the gas
+- `TransferAsset { asset, to, amount }`. Fees are always paid in CIV1, which keeps CIV1 the gas
   token and preserves the fee split and burn.
 - Invariant, checked every block: the Civ1 supply of each bridged asset equals what the vault
   holds for it (minted − burned), and never exceeds its cap.
@@ -119,8 +119,8 @@ a block filled at **one price** (amm-security.md §4, option B).
 | Transaction | Effect |
 |---|---|
 | `SeedPool` (validator decision, §4) | The only way a pool is created; one pool per asset |
-| `AddLiquidity { asset, tsrq, asset_amount, min_shares }` | Deposit both sides at the current ratio; receive LP shares. Anyone, on equal terms |
-| `RemoveLiquidity { asset, shares, min_tsrq, min_asset }` | Burn shares; receive both sides. **Always allowed**, even when paused |
+| `AddLiquidity { asset, civ1, asset_amount, min_shares }` | Deposit both sides at the current ratio; receive LP shares. Anyone, on equal terms |
+| `RemoveLiquidity { asset, shares, min_civ1, min_asset }` | Burn shares; receive both sides. **Always allowed**, even when paused |
 | `Swap { asset, direction, amount_in, min_out, expires_at_height }` | An order: its input is held by the vault until the end of the block, then it fills at the block's price or is refunded in full |
 
 - **One price per block.** Buys and sells are matched against each other; only the net imbalance
@@ -164,7 +164,7 @@ For later proportional deposits:
 
 ```text
 shares = min(
-    tsrq_in  * total_shares / tsrq_reserve,
+    civ1_in  * total_shares / civ1_reserve,
     asset_in * total_shares / asset_reserve
 )
 ```
@@ -191,7 +191,7 @@ way to move it:
   asset, which the committee must deposit (so the committee sets the price with real money). The
   LP shares are credited to the **bucket's own address**, not to any person.
 - The shares can't be transferred. They can only be removed back into the bucket, by the same
-  quorum. **Nobody can take the bucket's TSRQ out of the protocol**; the committee can only decide
+  quorum. **Nobody can take the bucket's CIV1 out of the protocol**; the committee can only decide
   how much of it is on the market.
 - Per-block and per-day limits on how much can be seeded or removed.
 
