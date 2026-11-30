@@ -70,19 +70,18 @@ your mesh IP.
 
 ## 4. Genesis (coordinator)
 
-Run this from the repo checkout (it reads `genesis/economics.placeholder.json`), after copying all
-four `validator-N.pub.json` files into it:
+After copying all four `validator-N.pub.json` files into the working directory:
 
 ```sh
 cd ~/civ1
-FAUCET=$(civ1 keygen --out faucet.json)     # testnet faucet; keep this key yourself
+civ1 keygen --out faucet.json               # testnet faucet; keep this key yourself
 civ1 genesis --chain-id civ1-testnet-0 \
   --validator validator-1=validator-1.pub.json \
   --validator validator-2=validator-2.pub.json \
   --validator validator-3=validator-3.pub.json \
   --validator validator-4=validator-4.pub.json \
-  --economics genesis/economics.placeholder.json \
-  --faucet "$FAUCET" \
+  --generate-recipients recipients \
+  --faucet faucet.json \
   --min-upgrade-lead-blocks 600 \
   --out genesis.json
 ```
@@ -90,8 +89,21 @@ civ1 genesis --chain-id civ1-testnet-0 \
 It prints the **genesis hash**. Send `genesis.json` to every operator, and send the hash **over a
 different channel**. Each operator checks it after step 5 (`civ1 get status` → `genesis_hash`).
 The genesis includes 1,000 CIV1 per validator for fees, and the faucet gets the rest of the
-early-operators bucket. The fee recipients are the **placeholders**; a mainnet genesis must use
-real ones.
+early-operators bucket.
+
+**Fee recipients.** `--generate-recipients recipients` makes fresh keys for the platform account
+and the 13 developer accounts and writes them to `recipients/`: that is for testnets, and whoever
+holds the directory holds those accounts. A genesis that matters names real recipients instead:
+each one runs `civ1 export-pubkey` on their own key, and the coordinator collects the 14 exported
+files into one, `{"platform": <file>, "developers": [<13 files>]}`, and passes it as
+`--economics`. `civ1 genesis` derives each address from its public key and refuses a file where
+they disagree. It refuses bare addresses too, unless told `--unverified-recipients`: an address
+alone can't be checked against a key, and a genesis allocation can't be corrected afterwards.
+
+**Keys from before 2026-11-29.** Addresses changed with the rename to CIV1. A key file written by
+an earlier build still holds a good key, but names an address that key no longer has, and every
+command refuses it. `civ1 key-upgrade --key FILE` corrects the file. Never fund an address
+copied from old notes: derive it again with this build.
 
 ## 5. Configure and start (each operator)
 

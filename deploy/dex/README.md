@@ -7,12 +7,13 @@ calls, so it can live on its own domain. Run it on the public RPC server, behind
 
 ## 1. Build (on civ1-v1, with the release)
 
-Once per machine:
+Once per machine, and again whenever `web/build.sh` says the version in `Cargo.lock` has changed:
 
 ```sh
-rustup target add wasm32-unknown-unknown
-cargo install wasm-pack          # a few minutes
+cargo install wasm-bindgen-cli --locked --version "$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')"   # a few minutes
 ```
+
+The WebAssembly target comes with the toolchain pinned in `rust-toolchain.toml`.
 
 Then with every release, from the source directory:
 

@@ -34,12 +34,29 @@ pub fn encrypt_key(seed_hex: &str, password: &str) -> Result<String, JsError> {
     Ok(serde_json::to_string_pretty(&KeyFile::encrypted(&keypair(seed_hex)?, password).map_err(err)?).unwrap())
 }
 
-/// The seed in a key file (plaintext, or encrypted under `password`).
+/// The seed in a key file (plaintext, or encrypted under `password`). A file that names another
+/// address than its key's is refused: pass it through `upgrade_keyfile` first.
 #[wasm_bindgen]
 pub fn unlock_key(keyfile_json: &str, password: &str) -> Result<String, JsError> {
-    let kf: KeyFile = serde_json::from_str(keyfile_json).map_err(|e| err(format!("not a CIV1 key file: {e}")))?;
+    let kf = KeyFile::parse(keyfile_json).map_err(err)?;
     let password = (!password.is_empty()).then_some(password);
     Ok(hex::encode(kf.unlock(password).map_err(err)?.seed()))
+}
+
+/// The address of the key in a key file, derived from its public key. The page shows this, never
+/// the file's own `address` field. A file that names another address is refused.
+#[wasm_bindgen]
+pub fn keyfile_address(keyfile_json: &str) -> Result<String, JsError> {
+    Ok(KeyFile::parse(keyfile_json).map_err(err)?.address)
+}
+
+/// A key file from an earlier build, corrected to name the address its key has now. A current
+/// file comes back unchanged, byte for byte, so the page can tell whether anything was corrected.
+#[wasm_bindgen]
+pub fn upgrade_keyfile(keyfile_json: &str) -> Result<String, JsError> {
+    let kf = KeyFile::parse_unchecked(keyfile_json).map_err(err)?;
+    let current = kf.clone().with_current_address();
+    Ok(if current == kf { keyfile_json.to_string() } else { serde_json::to_string_pretty(&current).unwrap() })
 }
 
 /// A signed transaction, ready to POST to `/tx`, for a `TxRequest`.

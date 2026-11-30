@@ -141,7 +141,7 @@ The browser app in `web/dex`: wallet, swap through the FRX router, pools and liq
 deposit and withdrawal, and the country registry ([deploy/dex/README.md](../../deploy/dex/README.md)).
 **Your part:**
 
-1. Once, on v1: `rustup target add wasm32-unknown-unknown && cargo install wasm-pack`.
+1. Once, on v1: install `wasm-bindgen-cli` at the version `web/build.sh` asks for ([deploy/dex/README.md](../../deploy/dex/README.md)).
 2. With each release, after `cargo build`: `web/build.sh`.
 3. Once, on civ1-rpc: `sudo ~/civ1/deploy/dex/install-dex.sh ~/civ1/web/dex` (after the
    release loop has copied `web/dex` there, or copy it yourself), then add the DEX site to Caddy

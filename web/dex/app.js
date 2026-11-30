@@ -179,13 +179,27 @@ const slow = (fn) => new Promise((res, rej) => setTimeout(() => {
   }
 }, 30));
 
+// A key file names its key's address, and an address is a hash under a domain that changed when
+// the network was restarted under the name CIV1. A wallet stored here by an earlier version of
+// this page names an address its key no longer has. The key is the same: correct the stored file
+// once, and say so, because anything sent to the old address is lost.
+function upgradeStoredKeyfile() {
+  const kf = storedKeyfile();
+  if (!kf) return;
+  const current = wallet.upgrade_keyfile(kf);
+  if (current === kf) return;
+  localStorage.setItem(KEY_STORE, current);
+  notice(`This wallet's address changed when the network was restarted. It is now ${wallet.keyfile_address(current)}. Send nothing to the old one, and export the key file again.`);
+}
+
 function showWallet() {
   const kf = storedKeyfile();
   $("wallet-none").hidden = !!kf;
   $("wallet-locked").hidden = !kf || !!S.seed;
   $("wallet-open").hidden = !S.seed;
   if (kf) {
-    S.address = JSON.parse(kf).address;
+    // Derived from the public key by the wallet code, never read from the file's own field.
+    S.address = wallet.keyfile_address(kf);
     $("locked-address").textContent = S.address;
   }
   if (S.seed) {
@@ -224,12 +238,13 @@ function setupWallet() {
     const kf = await slow(() => wallet.encrypt_key(seed, f.get("pw")));
     localStorage.setItem(KEY_STORE, kf);
     S.seed = seed;
-    download(`civ1-${JSON.parse(kf).address.slice(0, 8)}.json`, kf);
+    download(`civ1-${wallet.keyfile_address(kf).slice(0, 8)}.json`, kf);
     notice("Wallet created. Its encrypted key file was downloaded: keep it safe, with your password.");
     showWallet();
   });
   action($("import-form"), async (f) => {
-    const text = await f.get("file").text();
+    const file = await f.get("file").text();
+    const text = wallet.upgrade_keyfile(file);
     notice("Unlocking…");
     const seed = await slow(() => wallet.unlock_key(text, f.get("pw") ?? ""));
     let kf = text;
@@ -239,7 +254,7 @@ function setupWallet() {
     }
     localStorage.setItem(KEY_STORE, kf);
     S.seed = seed;
-    notice("Wallet imported.");
+    notice(text === file ? "Wallet imported." : "Wallet imported. Its key file named an address from before the network was restarted: the address shown here is the current one. Send nothing to the old one, and export the key file again.");
     showWallet();
   });
   action($("unlock-form"), async (f) => {
@@ -558,6 +573,7 @@ async function main() {
   window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
   document.addEventListener("click", touch);
   await init();
+  upgradeStoredKeyfile();
   setupWallet();
   setupSwap();
   setupPools();

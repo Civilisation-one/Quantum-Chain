@@ -112,8 +112,11 @@ Supply falls only through real infrastructure usage, and rewards go only to prov
 | Staking, slashing, delegator protection | Not yet (launch track Sprint 4). |
 | Local testnets | Use the same allocation; the early-operators bucket funds the validators' fee balances and the faucet, unlocked. |
 
-**Placeholder recipients:** `genesis/economics.placeholder.json` lists a platform and 13 developer
-addresses generated for Testnet-0. **They must be replaced before any mainnet genesis.**
+**Recipients at genesis:** a testnet genesis generates keys for the platform account and the 13
+developer accounts (`civ1 genesis --generate-recipients DIR`). A genesis that matters takes each
+recipient's exported public key (`--economics FILE`) and derives the address from it, so that no
+allocation can go to an address without a key. The placeholder file used for Testnet-0 is gone:
+its addresses were derived before the rename to CIV1 and belong to no key now.
 
 ## Open
 

@@ -591,36 +591,130 @@ fn genesis_from_exported_public_keys() {
         assert!(!exported.contains("seed"), "the exported file carries no secret");
         args.extend(["--validator".into(), format!("val{i}={d}/v{i}.pub.json")]);
     }
-    let recipients = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../genesis/economics.placeholder.json");
+    // Fee recipients, as a ceremony does it: each recipient exports its public key, and the
+    // coordinator collects the exported files into one.
+    let mut exported: Vec<Value> = Vec::new();
+    for i in 0..14 {
+        cli(&["keygen", "--out", &format!("{d}/r{i}.json")], &dir);
+        cli(&["export-pubkey", "--key", &format!("{d}/r{i}.json"), "--out", &format!("{d}/r{i}.pub.json")], &dir);
+        exported.push(serde_json::from_str(&std::fs::read_to_string(dir.join(format!("r{i}.pub.json"))).unwrap()).unwrap());
+    }
+    let recipients = serde_json::json!({ "platform": exported[0], "developers": &exported[1..] });
+    std::fs::write(dir.join("economics.json"), recipients.to_string()).unwrap();
+
+    // The faucet is named by its exported public key, so its address is derived, not copied.
     let faucet = cli(&["keygen", "--out", &format!("{d}/faucet.json")], &dir).trim().to_string();
-    args.extend(["--economics".into(), recipients.to_str().unwrap().into(), "--faucet".into(), faucet, "--out".into(), format!("{d}/genesis.json")]);
+    cli(&["export-pubkey", "--key", &format!("{d}/faucet.json"), "--out", &format!("{d}/faucet.pub.json")], &dir);
+    let common = args.clone();
+    args.extend([
+        "--economics".into(),
+        format!("{d}/economics.json"),
+        "--faucet".into(),
+        format!("{d}/faucet.pub.json"),
+        "--out".into(),
+        format!("{d}/genesis.json"),
+    ]);
     let argv: Vec<&str> = args.iter().map(String::as_str).collect();
     let out = cli(&argv, &dir);
-    assert!(out.contains("genesis hash") && out.contains("with 4 validators"), "{out}");
+    assert!(out.contains("genesis hash") && out.contains("with 4 validators") && out.contains(&format!("faucet {faucet}")), "{out}");
 
     let g: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("genesis.json")).unwrap()).unwrap();
     assert_eq!(g["validators"].as_array().unwrap().len(), 4);
     assert_eq!(g["params"]["min_upgrade_lead_blocks"], 3600, "production lead time by default");
-    let total: u128 = g["accounts"].as_array().unwrap().iter().map(|a| a["balance"].as_u64().unwrap() as u128).sum();
+    let accounts = g["accounts"].as_array().unwrap();
+    let total: u128 = accounts.iter().map(|a| a["balance"].as_u64().unwrap() as u128).sum();
     assert_eq!(total, 1_000_000_000u128 * 1_000_000_000, "exactly 1B CIV1");
+    for r in &exported {
+        assert!(accounts.iter().any(|a| a["address"] == r["address"]), "every recipient is funded at its derived address");
+    }
 
-    // A malformed recipients file is refused.
-    std::fs::write(dir.join("bad.json"), r#"{"platform":"00","developers":[]}"#).unwrap();
-    let bad = Command::new(BIN)
-        .args([
-            "genesis",
-            "--chain-id",
-            "x",
-            "--validator",
-            &format!("v={d}/v0.pub.json"),
-            "--economics",
-            &format!("{d}/bad.json"),
-            "--out",
-            &format!("{d}/g2.json"),
-        ])
-        .output()
-        .unwrap();
+    // What a genesis must refuse. `genesis` runs it with the given recipients arguments.
+    let genesis = |name: &str, recipients_args: &[&str]| {
+        let mut a: Vec<String> = common.clone();
+        a.extend(recipients_args.iter().map(|x| x.to_string()));
+        a.extend(["--out".into(), format!("{d}/{name}.json")]);
+        Command::new(BIN).args(&a).output().unwrap()
+    };
+    let stderr = |o: &std::process::Output| String::from_utf8_lossy(&o.stderr).to_string();
+    let write = |name: &str, v: &Value| {
+        std::fs::write(dir.join(name), v.to_string()).unwrap();
+        format!("{d}/{name}")
+    };
+
+    // A malformed recipients file.
+    let bad = genesis("g-bad", &["--economics", &write("bad.json", &serde_json::json!({ "platform": "00", "developers": [] }))]);
     assert!(!bad.status.success());
+
+    // Bare addresses can't be checked against a key: refused, unless the coordinator insists.
+    let addresses: Vec<&Value> = exported.iter().map(|r| &r["address"]).collect();
+    let bare = write("bare.json", &serde_json::json!({ "platform": addresses[0], "developers": &addresses[1..] }));
+    let refused = genesis("g-bare", &["--economics", &bare]);
+    assert!(
+        !refused.status.success() && stderr(&refused).contains("bare address") && stderr(&refused).contains("--unverified-recipients"),
+        "{}",
+        stderr(&refused)
+    );
+    assert!(!dir.join("g-bare.json").exists(), "no genesis is written when the recipients are refused");
+    assert!(genesis("g-bare-ok", &["--economics", &bare, "--unverified-recipients"]).status.success());
+
+    // An address that isn't its public key's: what a file from before the address domain changed
+    // would carry. Refused whatever the flag says.
+    let mut stale = recipients.clone();
+    stale["developers"][3]["address"] = Value::String("ab".repeat(32));
+    let stale = write("stale.json", &stale);
+    for extra in [&[][..], &["--unverified-recipients"][..]] {
+        let o = genesis("g-stale", &[&["--economics", &stale][..], extra].concat());
+        assert!(!o.status.success() && stderr(&o).contains("developer 4") && stderr(&o).contains("not the address of its public key"), "{}", stderr(&o));
+    }
+
+    // A testnet genesis generates its recipients, and writes their public halves in the form
+    // `--economics` takes, so the same allocation can be rebuilt from them.
+    let generated = genesis("g-generated", &["--generate-recipients", &format!("{d}/recipients")]);
+    assert!(generated.status.success(), "{}", stderr(&generated));
+    assert!(dir.join("recipients/platform.json").exists() && dir.join("recipients/developer-13.json").exists());
+    assert!(genesis("g-rebuilt", &["--economics", &format!("{d}/recipients/economics.json")]).status.success());
+    let both = genesis("g-both", &["--economics", &bare, "--generate-recipients", &format!("{d}/recipients2")]);
+    assert!(!both.status.success(), "--economics and --generate-recipients exclude each other");
+    assert!(!genesis("g-neither", &[]).status.success(), "one of them is required");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A key file from before the rename names an address its key no longer has. Every command
+/// refuses it, with the way out; `key-upgrade` corrects the file and changes nothing else.
+#[test]
+fn a_key_file_naming_a_stale_address_is_refused_until_upgraded() {
+    let dir = std::env::temp_dir().join(format!("civ1-stale-key-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let d = dir.to_str().unwrap();
+    let key = format!("{d}/k.json");
+    let address = cli(&["keygen", "--out", &key], &dir).trim().to_string();
+    let fresh: Value = serde_json::from_str(&std::fs::read_to_string(&key).unwrap()).unwrap();
+    assert_eq!(fresh["address"], address.as_str());
+
+    let mut stale = fresh.clone();
+    let old_address = "cd".repeat(32);
+    stale["address"] = Value::String(old_address.clone());
+    std::fs::write(&key, stale.to_string()).unwrap();
+
+    let export = Command::new(BIN).args(["export-pubkey", "--key", &key, "--out", &format!("{d}/k.pub.json")]).output().unwrap();
+    let err = String::from_utf8_lossy(&export.stderr).to_string();
+    assert!(!export.status.success() && err.contains(&old_address) && err.contains(&address) && err.contains("key-upgrade"), "{err}");
+    assert!(!dir.join("k.pub.json").exists(), "nothing is exported from a stale file");
+    let transfer = Command::new(BIN).args(["transfer", "--rpc", "http://127.0.0.1:1", "--key", &key, "--to", &address, "--amount", "1"]).output().unwrap();
+    assert!(!transfer.status.success() && String::from_utf8_lossy(&transfer.stderr).contains("key-upgrade"), "refused before anything is signed or sent");
+
+    let upgraded = cli(&["key-upgrade", "--key", &key], &dir);
+    assert!(upgraded.starts_with(&address) && upgraded.contains(&old_address), "{upgraded}");
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(&key).unwrap()).unwrap();
+    assert_eq!(after, fresh, "only the address changed");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&key).unwrap().permissions().mode() & 0o777, 0o600, "still readable by its owner only");
+    }
+    assert!(cli(&["key-upgrade", "--key", &key], &dir).contains("already current"));
+    assert_eq!(cli(&["export-pubkey", "--key", &key, "--out", &format!("{d}/k.pub.json")], &dir).trim(), address);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -950,11 +1044,18 @@ fn run_tool(tool: &Path, args: &[&str], dir: &Path) -> String {
 /// committee members run `civ1-bridge` against a four-validator testnet at protocol 3. A
 /// deposit on the EVM side is minted on Civ1 and a withdrawal is released on the EVM side with
 /// no manual step; then a release that Civ1 never recorded, forged by two signers, makes the
-/// relayers pause the vault and the asset. Skipped when Foundry isn't installed.
+/// relayers pause the vault and the asset. Skipped when Foundry isn't installed, unless
+/// CIV1_REQUIRE_FOUNDRY is set: then it fails instead.
 #[test]
 fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
     const BRIDGE: &str = env!("CARGO_BIN_EXE_civ1-bridge");
     let (Some(anvil), Some(forge), Some(cast)) = (foundry("anvil"), foundry("forge"), foundry("cast")) else {
+        // A skipped test reads as a passed one. Where the test is expected to run (CI on Linux
+        // sets CIV1_REQUIRE_FOUNDRY), missing tools are a failure.
+        assert!(
+            std::env::var("CIV1_REQUIRE_FOUNDRY").map_or(true, |v| v.is_empty()),
+            "CIV1_REQUIRE_FOUNDRY is set, but anvil, forge and cast were not all found"
+        );
         eprintln!("skipped: Foundry (anvil, forge, cast) not found");
         return;
     };

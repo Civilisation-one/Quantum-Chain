@@ -20,9 +20,10 @@ The CLI looks up the chain ID and your current nonce from the node, so you never
 |---|---|
 | `civ1 keygen --out FILE [--encrypt]` | Creates a new ML-DSA-65 key file and prints its address. `--encrypt` stores it encrypted (password from `CIV1_KEY_PASSWORD_FILE` or `CIV1_KEY_PASSWORD`) |
 | `civ1 key-encrypt --key PLAIN --out ENCRYPTED` | Encrypts an existing plaintext key file (then securely delete the original) |
-| `civ1 export-pubkey --key FILE --out PUB` | Writes only the address and public key, for the genesis coordinator |
-| `civ1 genesis --chain-id ID --validator NAME=PUB... --economics FILE [--faucet ADDR] [--min-upgrade-lead-blocks 3600] --out FILE` | Builds a multi-machine genesis (the canonical 1B CIV1 allocation) from validators' public keys; prints the genesis hash to verify |
-| `civ1 testnet --dir DIR [--validators 4] [--chain-id civ1-local] [--base-p2p 26650] [--base-rpc 8650] [--min-upgrade-lead-blocks 20] [--economics FILE]` (fee recipients; omit to generate local keys) | Writes genesis, validator keys, configs and a faucet key for a local network |
+| `civ1 export-pubkey --key FILE --out PUB` | Writes only the address and public key, for the genesis coordinator. The address is derived from the public key |
+| `civ1 key-upgrade --key FILE` | Corrects a key file written before addresses changed (2026-11-29), so it names the address its key has now. The key is unchanged and no password is needed. Every other command refuses such a file until this is done |
+| `civ1 genesis --chain-id ID --validator NAME=PUB... (--economics FILE \| --generate-recipients DIR) [--unverified-recipients] [--faucet PUB-OR-ADDR] [--min-upgrade-lead-blocks 3600] --out FILE` | Builds a multi-machine genesis (the canonical 1B CIV1 allocation) from validators' public keys; prints the genesis hash to verify |
+| `civ1 testnet --dir DIR [--validators 4] [--chain-id civ1-local] [--base-p2p 26650] [--base-rpc 8650] [--min-upgrade-lead-blocks 20] [--economics FILE] [--unverified-recipients]` (fee recipients; omit to generate local keys) | Writes genesis, validator keys, configs and a faucet key for a local network |
 | `civ1 run --config FILE` | Runs a node (see [guide 8](../advanced/08-running-a-validator-network.md)) |
 | `civ1 get [--rpc URL] PATH` | Calls `GET` on any RPC path and pretty-prints the JSON, e.g. `civ1 get block/3` |
 

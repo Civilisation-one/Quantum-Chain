@@ -87,6 +87,23 @@ execFileSync(bin, ["keygen", "--out", cliPath, "--encrypt"], { env: { ...process
 const cliSeed = w.unlock_key(readFileSync(cliPath, "utf8"), "another long password");
 check(JSON.parse(w.key_info_json(cliSeed)).address === JSON.parse(readFileSync(cliPath, "utf8")).address, "the browser wallet opens a CLI key file");
 
+// A key file names its key's address. One that names another (a file from before addresses
+// changed) is refused until corrected, and correcting it changes the address and nothing else.
+const cliFile = readFileSync(cliPath, "utf8");
+check(w.keyfile_address(cliFile) === JSON.parse(cliFile).address && w.upgrade_keyfile(cliFile) === cliFile, "a current key file is left exactly as it is");
+const staleFile = JSON.stringify({ ...JSON.parse(cliFile), address: "cd".repeat(32) });
+let staleRefused = 0;
+for (const use of [() => w.unlock_key(staleFile, "another long password"), () => w.keyfile_address(staleFile)]) {
+  try {
+    use();
+  } catch (e) {
+    if (String(e.message ?? e).includes("key-upgrade")) staleRefused++;
+  }
+}
+check(staleRefused === 2, "a key file naming a stale address is refused");
+const corrected = w.upgrade_keyfile(staleFile);
+check(w.keyfile_address(corrected) === JSON.parse(cliFile).address && w.unlock_key(corrected, "another long password") === cliSeed, "and opens once corrected, with the same key");
+
 // 4. Amounts beyond 2^53 keep every digit through the JSON helpers.
 const big = parseJson('{"a": 18446744073709551615, "b": 7}');
 check(big.a === 18446744073709551615n && big.b === 7, "large integers parse exactly, small ones stay numbers");

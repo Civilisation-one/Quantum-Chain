@@ -12,7 +12,10 @@ import { join, resolve } from "node:path";
 const [dexUrl, rpc, keyPath, browser = "C:/Program Files/Google/Chrome/Application/chrome.exe"] = process.argv.slice(2);
 const profile = mkdtempSync(join(tmpdir(), "civ1-ui-"));
 const port = 9333;
-const proc = spawn(browser, [`--remote-debugging-port=${port}`, "--headless=new", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" });
+// CIV1_BROWSER_ARGS: extra browser arguments, e.g. `--no-sandbox` where the sandbox can't start
+// (containers, CI runners, running as root).
+const extra = (process.env.CIV1_BROWSER_ARGS ?? "").split(" ").filter(Boolean);
+const proc = spawn(browser, [...extra, `--remote-debugging-port=${port}`, "--headless=new", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let ws;

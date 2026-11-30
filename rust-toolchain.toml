@@ -1,0 +1,8 @@
+# The compiler every build, test and release of this repository uses. Pinned so that a result is
+# the same on every machine and in CI, and so that a lint added by a newer compiler can't turn a
+# green commit red by itself. Raise it deliberately, in its own change, with the gate green.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]

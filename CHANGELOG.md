@@ -33,10 +33,12 @@ context and hash domain moved from `tessarq/…` to `civ1/…`, so the same key 
 address, and no signature, block hash, genesis hash or state root carries over. A build from this
 point cannot join a network started by an earlier build (Testnet-0 included) or read its block
 log or snapshot. Addresses written down before the rename, including the placeholder recipients
-in `genesis/economics.placeholder.json`, no longer belong to their keys. A key file written by an
-earlier build still signs, but its `address` field holds the old address, and `export-pubkey`
-prints that field as it is: make new key files with `civ1 keygen` before building a genesis, and
-never fund an address taken from an old file. The crates and binaries are `civ1-*`, the token
+that were in `genesis/economics.placeholder.json` (now removed), no longer belong to their keys.
+A key file written by an earlier build holds a good key but names its old address: every command
+and the browser wallet refuse it until `civ1 key-upgrade` has corrected the file (the browser
+corrects a stored wallet itself, and says so). `civ1 genesis` takes fee recipients by exported
+public key and derives their addresses, and refuses bare addresses unless told
+`--unverified-recipients`. The crates and binaries are `civ1-*`, the token
 is CIV1 in the CLI and RPC (`civ1`, `civ1_for_asset`, `civ1_reserve`), and the snapshot magic is
 `CIV1SNAP`. The protocol, P2P and snapshot version numbers are unchanged, because there is no
 earlier `civ1` network to tell apart.

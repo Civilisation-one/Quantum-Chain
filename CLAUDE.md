@@ -55,10 +55,15 @@ Notes:
 
 - `cargo test --workspace` takes several minutes. `e2e_testnet` starts real `civ1` processes on
   local TCP ports; do not run two copies at once.
+- The compiler is pinned in `rust-toolchain.toml`; rustup installs it on first use. CI uses the
+  same one, so a lint cannot pass here and fail there.
 - The bridge end-to-end test needs `anvil`, `forge` and `cast` on `PATH` and is skipped without
-  them. Contracts need the submodules: `git submodule update --init --recursive`.
-- The browser wallet needs `rustup target add wasm32-unknown-unknown` and `wasm-pack`, then
-  `web/build.sh`.
+  them, unless `CIV1_REQUIRE_FOUNDRY=1` is set (CI sets it on Linux): then it fails instead.
+  Contracts need the submodules: `git submodule update --init --recursive`.
+- The browser wallet: `web/build.sh` (it names the `wasm-bindgen-cli` version it needs), then
+  `web/dev-chain.sh DIR`, `node web/test/wallet-e2e.mjs RPC DIR target/debug/civ1` and
+  `node web/test/ui-e2e.mjs DEX_URL RPC DIR/user.json BROWSER`. As root or in a container, set
+  `CIV1_BROWSER_ARGS=--no-sandbox`.
 - Foundry without GitHub access: `npm install @foundry-rs/forge @foundry-rs/anvil @foundry-rs/cast`.
 
 ## Releases
