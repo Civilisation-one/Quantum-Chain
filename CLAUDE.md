@@ -64,6 +64,8 @@ Notes:
   `web/dev-chain.sh DIR`, `node web/test/wallet-e2e.mjs RPC DIR target/debug/civ1` and
   `node web/test/ui-e2e.mjs DEX_URL RPC DIR/user.json BROWSER`. As root or in a container, set
   `CIV1_BROWSER_ARGS=--no-sandbox`.
+- Measure before and after a performance change, on the same machine:
+  `cargo run --release -p civ1-core --example bench -- 100000 500`.
 - Foundry without GitHub access: `npm install @foundry-rs/forge @foundry-rs/anvil @foundry-rs/cast`.
 
 ## Releases

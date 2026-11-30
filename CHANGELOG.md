@@ -43,6 +43,14 @@ is CIV1 in the CLI and RPC (`civ1`, `civ1_for_asset`, `civ1_reserve`), and the s
 `CIV1SNAP`. The protocol, P2P and snapshot version numbers are unchanged, because there is no
 earlier `civ1` network to tell apart.
 
+**Faster, with the same results (2026-11-30).** A node used to verify each transaction's signature
+four or five times, and to execute each block twice. Signatures that verified are now remembered,
+a block's signatures are checked on all cores when the node hasn't seen them, a block validated as
+a proposal isn't executed again at commit, and the state tree is updated once per block. A
+validator's work for a block of 500 transfers falls from 229–404 ms to 47–153 ms, depending on
+state size ([measurements](docs/ROADMAP-LAUNCH.md#measured-feasibility-release-build-this-machine-2026-09-25)).
+No rule, encoding, hash or state root changes: it is not a protocol change.
+
 ### 0.1.0 (2026-09-24)
 
 The QMC baseline, imported as-is: post-quantum Tendermint-style BFT with a fixed validator set,

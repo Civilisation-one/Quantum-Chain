@@ -59,6 +59,31 @@ handles **~100 tx/s (~8.6M tx/day)**. That's far more than the planned DePIN wor
 builders plus an initial 300-member service), and not intended for DeFi-scale throughput. It
 matches the chain's purpose.
 
+**Update, 2026-11-30.** Measured again with `cargo run --release -p civ1-core --example bench`
+(4 cores, rustc 1.100.1), before and after three changes: signatures that verified are remembered
+instead of checked again at every step, a block validated as a proposal isn't executed a second
+time when it is certified, and the state tree is updated once per block instead of once per
+transaction. One block of 500 transfers, each from a different sender:
+
+| Step | 1k accounts | 100k accounts | 1M accounts |
+|---|---|---|---|
+| Admit one transaction | 0.44 → 0.26 ms | 0.45 → 0.26 ms | 0.62 → 0.34 ms |
+| Build the block (proposer) | 115 → 28 ms | 129 → 39 ms | 248 → 97 ms |
+| Validate the proposal | 109 → 37 ms | 126 → 44 ms | 180 → 91 ms |
+| Apply it once certified | 120 → 10 ms | 135 → 16 ms | 224 → 62 ms |
+| Apply it on a node catching up | 118 → 70 ms | 133 → 100 ms | 234 → 190 ms |
+| **A validator's work per block** (validate + apply) | 229 → 47 ms | 261 → 60 ms | 404 → 153 ms |
+| **The proposer's work per block** (build + validate + apply) | 344 → 75 ms | 390 → 99 ms | 652 → 250 ms |
+
+Before, each transaction's signature was verified four or five times on every node (twice at
+admission, then at build, validation and commit); now once. Signing (0.65 ms), verifying
+(0.18 ms) and the transfer size (5,340 bytes) are unchanged: they are properties of ML-DSA-65.
+Fat LTO and one codegen unit were tried and made no measurable difference, so the release profile
+is unchanged. What remains at large state is copying the state once per block (the maps are not
+persistent) and hashing each ~5 KB transaction several times; both have known fixes and neither
+limits the launch configuration of 100 transactions per block. **Bandwidth is still the binding
+constraint.**
+
 **Design consequence for DePIN:** an on-chain heartbeat costs ~5.4 KB. 1,000 nodes beating every
 20 s would be 50 tx/s, half of launch capacity. So heartbeats should use **minute-scale leases**
 (e.g. a 10-minute lease renewed every 3 minutes). Anything finer-grained should be aggregated

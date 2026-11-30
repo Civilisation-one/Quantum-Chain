@@ -183,7 +183,146 @@ impl Keypair {
     }
 }
 
+/// Verify an ML-DSA-65 signature, remembering the ones that hold (see `memo`).
 pub fn verify(pk: &PublicKey, context: &[u8], msg: &[u8], sig: &Signature) -> bool {
+    if !memo::enabled() {
+        return verify_uncached(pk, context, msg, sig);
+    }
+    let key = memo::key(pk, context, msg, sig);
+    if memo::contains(&key) {
+        return true;
+    }
+    let ok = verify_uncached(pk, context, msg, sig);
+    if ok {
+        memo::insert(key);
+    }
+    ok
+}
+
+/// One signature to check: what `verify` takes, with the message owned so jobs can cross threads.
+pub struct SigJob<'a> {
+    pub public_key: &'a PublicKey,
+    pub context: &'static [u8],
+    pub message: Vec<u8>,
+    pub signature: &'a Signature,
+}
+
+/// Check many signatures on every available core, so that the checks made afterwards, one by one
+/// and in order, find the valid ones already remembered. Nothing is returned and nothing is
+/// decided here: a signature that fails is simply not remembered, and the sequential check
+/// rejects it in its place with its own error. A node that receives a block it has not seen the
+/// transactions of (catching up, or replaying its log at start-up) spends nearly all its time on
+/// signatures; this spreads that time over the cores.
+pub fn verify_all(jobs: &[SigJob<'_>]) {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(jobs.len() / MIN_JOBS_PER_THREAD);
+    if threads < 2 || !memo::enabled() || cfg!(target_arch = "wasm32") {
+        return; // the sequential checks will do the work
+    }
+    std::thread::scope(|scope| {
+        for chunk in jobs.chunks(jobs.len().div_ceil(threads)) {
+            scope.spawn(move || {
+                for j in chunk {
+                    verify(j.public_key, j.context, &j.message, j.signature);
+                }
+            });
+        }
+    });
+}
+
+/// Below this many signatures per thread, starting threads costs more than it saves.
+const MIN_JOBS_PER_THREAD: usize = 4;
+
+/// Signatures that have verified in this process.
+///
+/// A node checks the same signature several times over: when it admits a transaction, when it
+/// builds or validates a block holding it, and when it applies that block. A check is a pure
+/// function of four byte strings (public key, context, message, signature), and costs about
+/// 0.2 ms. So a check that succeeded is remembered under the SHA3-256 of exactly those four
+/// strings, each length-prefixed, and is not repeated.
+///
+/// This cannot change what the chain accepts. An entry exists only because `verify_uncached`
+/// returned true for those exact bytes; a different key, context, message or signature has a
+/// different entry. Failures are never remembered. The memory is not part of `State`: it is not
+/// serialised, hashed or compared, it is bounded, and losing it costs time and nothing else.
+pub mod memo {
+    use std::collections::HashSet;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, MutexGuard, OnceLock};
+
+    use super::{hash_parts, Hash32, PublicKey, Signature};
+
+    /// Entries per generation. Two generations are kept, so between this many and twice this
+    /// many of the most recent successes are remembered: about 4 MB at most.
+    pub const GENERATION: usize = 1 << 16;
+
+    #[derive(Default)]
+    pub(super) struct Memo {
+        young: HashSet<Hash32>,
+        old: HashSet<Hash32>,
+    }
+
+    impl Memo {
+        pub(super) fn contains(&self, key: &Hash32) -> bool {
+            self.young.contains(key) || self.old.contains(key)
+        }
+
+        /// Remember `key`. When the young generation is full it becomes the old one, and what
+        /// was old is forgotten.
+        pub(super) fn insert(&mut self, key: Hash32, generation: usize) {
+            if self.young.len() >= generation {
+                self.old = std::mem::take(&mut self.young);
+            }
+            self.young.insert(key);
+        }
+
+        pub(super) fn len(&self) -> usize {
+            self.young.len() + self.old.len()
+        }
+    }
+
+    static ENABLED: AtomicBool = AtomicBool::new(true);
+    static MEMO: OnceLock<Mutex<Memo>> = OnceLock::new();
+
+    fn lock() -> MutexGuard<'static, Memo> {
+        // A panic can't leave the sets half-written, so a poisoned lock is still good.
+        MEMO.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(super) fn key(pk: &PublicKey, context: &[u8], msg: &[u8], sig: &Signature) -> Hash32 {
+        hash_parts(b"civ1/sig-memo/v1", &[&pk.0, context, msg, &sig.0])
+    }
+
+    pub(super) fn contains(key: &Hash32) -> bool {
+        lock().contains(key)
+    }
+
+    pub(super) fn insert(key: Hash32) {
+        lock().insert(key, GENERATION);
+    }
+
+    pub fn enabled() -> bool {
+        ENABLED.load(Ordering::Relaxed)
+    }
+
+    /// Turn remembering off or on for the whole process. For measurements and for tests that
+    /// compare the two; a node never calls it.
+    pub fn set_enabled(on: bool) {
+        ENABLED.store(on, Ordering::Relaxed);
+    }
+
+    /// Forget everything: what a freshly started node knows.
+    pub fn clear() {
+        *lock() = Memo::default();
+    }
+
+    /// How many successes are remembered now.
+    pub fn len() -> usize {
+        lock().len()
+    }
+}
+
+/// The check itself, every time.
+pub fn verify_uncached(pk: &PublicKey, context: &[u8], msg: &[u8], sig: &Signature) -> bool {
     if pk.0.len() != PUBLIC_KEY_LEN || sig.0.len() != SIGNATURE_LEN {
         return false;
     }
@@ -215,6 +354,77 @@ mod tests {
         bad.0[100] ^= 1;
         assert!(!verify(kp.public(), ctx::TX, b"payload", &bad));
         assert!(!verify(kp.public(), ctx::TX, b"payload", &Signature(vec![0; 10])));
+    }
+
+    /// What is remembered is a success for exactly those bytes. Change the key, the context, the
+    /// message or the signature and the check is made afresh, fails, and is not remembered.
+    #[test]
+    fn remembered_verifications_are_exact() {
+        let (kp, other) = (Keypair::from_seed([3; 32]), Keypair::from_seed([4; 32]));
+        let sig = kp.sign(ctx::TX, b"message");
+        let mut bad = sig.clone();
+        bad.0[7] ^= 0x80;
+        assert!(verify(kp.public(), ctx::TX, b"message", &sig));
+        assert!(memo::contains(&memo::key(kp.public(), ctx::TX, b"message", &sig)), "a success is remembered");
+        for _ in 0..2 {
+            let changed: [(&PublicKey, &[u8], &[u8], &Signature); 4] = [
+                (other.public(), ctx::TX, b"message", &sig),
+                (kp.public(), ctx::VOTE, b"message", &sig),
+                (kp.public(), ctx::TX, b"messagf", &sig),
+                (kp.public(), ctx::TX, b"message", &bad),
+            ];
+            for (pk, c, m, s) in changed {
+                assert!(!verify(pk, c, m, s));
+                assert!(!verify_uncached(pk, c, m, s));
+                assert!(!memo::contains(&memo::key(pk, c, m, s)), "a failure is never remembered");
+            }
+            assert!(verify(kp.public(), ctx::TX, b"message", &sig), "and the remembered success still holds");
+        }
+        assert!(verify_uncached(kp.public(), ctx::TX, b"message", &sig));
+        // The four parts are length-prefixed: a byte can't move from one to the next unnoticed.
+        assert_ne!(memo::key(kp.public(), b"ab", b"c", &sig), memo::key(kp.public(), b"a", b"bc", &sig));
+    }
+
+    #[test]
+    fn checking_many_at_once_remembers_the_valid_and_only_the_valid() {
+        let keys: Vec<Keypair> = (0..24).map(|i| Keypair::from_seed([40 + i; 32])).collect();
+        let sigs: Vec<Signature> = keys
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                let mut s = k.sign(ctx::EVENT, &[i as u8; 9]);
+                if i % 3 == 0 {
+                    s.0[i] ^= 1; // every third signature is forged
+                }
+                s
+            })
+            .collect();
+        let jobs: Vec<SigJob> = keys
+            .iter()
+            .zip(&sigs)
+            .enumerate()
+            .map(|(i, (k, s))| SigJob { public_key: k.public(), context: ctx::EVENT, message: vec![i as u8; 9], signature: s })
+            .collect();
+        verify_all(&jobs);
+        for (i, j) in jobs.iter().enumerate() {
+            let valid = i % 3 != 0;
+            assert_eq!(verify(j.public_key, j.context, &j.message, j.signature), valid, "job {i}");
+            assert_eq!(memo::contains(&memo::key(j.public_key, j.context, &j.message, j.signature)), valid, "job {i}");
+        }
+        verify_all(&[]); // nothing to do is fine
+    }
+
+    #[test]
+    fn the_memory_is_bounded_and_forgets_the_oldest() {
+        let key = |i: u32| hash(b"test", &i.to_le_bytes());
+        let mut m = memo::Memo::default();
+        for i in 0..10 {
+            m.insert(key(i), 4);
+            assert!(m.contains(&key(i)));
+            assert!(m.len() <= 8, "never more than two generations");
+        }
+        // Generations of 4: keys 0..4 were forgotten when 8 arrived; 4..8 are old, 8..10 young.
+        assert!((4..10).all(|i| m.contains(&key(i))) && (0..4).all(|i| !m.contains(&key(i))));
     }
 
     #[test]

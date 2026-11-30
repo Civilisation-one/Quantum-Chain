@@ -114,7 +114,7 @@ impl ContributionEvent {
         hash_borsh(b"civ1/depin/event-id/v1", &(chain_id, self))
     }
 
-    fn sign_bytes(&self, chain_id: &str) -> Vec<u8> {
+    pub(crate) fn sign_bytes(&self, chain_id: &str) -> Vec<u8> {
         borsh::to_vec(&(chain_id, self)).unwrap()
     }
 
