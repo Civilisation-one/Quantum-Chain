@@ -16,6 +16,7 @@ pub mod frx;
 pub mod genesis;
 pub mod merkle;
 pub mod nexus;
+pub mod pq_vault;
 pub mod recogniser;
 pub mod smt;
 pub mod state;

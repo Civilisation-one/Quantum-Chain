@@ -12,6 +12,7 @@ use civ1_core::economics::{self, Economics, UNIT};
 use civ1_core::frx::{FrxProposal, Token};
 use civ1_core::genesis::{Genesis, GenesisValidator};
 use civ1_core::nexus::{BigiTelemetry, ConsentGateReceipt, EntityKind, InterfaceDirection, LigiTelemetry};
+use civ1_core::pq_vault::{self, PqKemKeyFile, PqKemKeypair, PqSealedEnvelope};
 use civ1_core::recogniser::FieldObservation;
 use civ1_core::state::{Account, ChainParams, NodeView};
 use civ1_core::thinline::{EvidenceLabel, ExperimentRecord};
@@ -489,6 +490,35 @@ enum Cmd {
         gate_receipt: String,
         #[arg(long)]
         ligi_record: Option<String>,
+    },
+    /// Post-Quantum Vault (FIPS 203 ML-KEM-768): generate an encapsulation/decapsulation key file.
+    KemKeygen {
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Post-Quantum Vault (ML-KEM-768 + ChaCha20-Poly1305): seal confidential BiGi/LIGI/Knowledge evidence.
+    SealEvidence {
+        /// Recipient ML-KEM-768 key file or 2368-char hex encapsulation key.
+        #[arg(long)]
+        recipient: String,
+        /// Associated Data context string (e.g. `civ1/bigi/node-0`).
+        #[arg(long, default_value = "civ1/pq-vault/v1")]
+        aad: String,
+        #[arg(long = "in")]
+        input: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Post-Quantum Vault (ML-KEM-768 + ChaCha20-Poly1305): open and verify a sealed evidence envelope.
+    OpenEvidence {
+        #[arg(long)]
+        kem_key: PathBuf,
+        #[arg(long, default_value = "civ1/pq-vault/v1")]
+        aad: String,
+        #[arg(long = "in")]
+        input: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
     },
 }
 
@@ -1053,6 +1083,40 @@ async fn real_main() -> Result<(), String> {
                 )
                 .await?
             );
+        }
+        Cmd::KemKeygen { out } => {
+            let kp = PqKemKeypair::generate()?;
+            let kf = PqKemKeyFile::from_keypair(&kp);
+            std::fs::write(&out, serde_json::to_string_pretty(&kf).map_err(|e| e.to_string())?)
+                .map_err(|e| format!("{}: {e}", out.display()))?;
+            println!("{}", kf.encapsulation_key_hex);
+        }
+        Cmd::SealEvidence { recipient, aad, input, out } => {
+            let ek_bytes = if std::path::Path::new(&recipient).exists() {
+                let kf: PqKemKeyFile =
+                    serde_json::from_str(&std::fs::read_to_string(&recipient).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                hex::decode(kf.encapsulation_key_hex.trim()).map_err(|e| format!("invalid ek hex: {e}"))?
+            } else {
+                hex::decode(recipient.trim()).map_err(|e| format!("invalid recipient ek hex: {e}"))?
+            };
+            let plaintext = std::fs::read(&input).map_err(|e| format!("{}: {e}", input.display()))?;
+            let env = pq_vault::seal_evidence(&ek_bytes, aad.as_bytes(), &plaintext)?;
+            let pc = env.plaintext_commitment;
+            let ec = env.envelope_commitment();
+            std::fs::write(&out, serde_json::to_string_pretty(&env).map_err(|e| e.to_string())?)
+                .map_err(|e| format!("{}: {e}", out.display()))?;
+            println!("plaintext_commitment {pc}");
+            println!("envelope_commitment {ec}");
+        }
+        Cmd::OpenEvidence { kem_key, aad, input, out } => {
+            let kf: PqKemKeyFile =
+                serde_json::from_str(&std::fs::read_to_string(&kem_key).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let kp = kf.to_keypair()?;
+            let env: PqSealedEnvelope =
+                serde_json::from_str(&std::fs::read_to_string(&input).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let plaintext = pq_vault::open_evidence(&kp, aad.as_bytes(), &env)?;
+            std::fs::write(&out, &plaintext).map_err(|e| format!("{}: {e}", out.display()))?;
+            println!("verified plaintext_commitment {}", env.plaintext_commitment);
         }
     }
     Ok(())
