@@ -168,7 +168,7 @@ fn four_process_testnet_end_to_end() {
     assert_eq!(recent.as_array().unwrap().len(), 3);
     assert!(recent[0]["height"].as_u64().unwrap() > recent[1]["height"].as_u64().unwrap(), "newest first");
     let page = http_get(rpc_base, "/explorer");
-    assert!(page.starts_with("HTTP/1.1 200") && page.contains("Tessarq") && page.to_lowercase().contains("content-security-policy"), "{page:.300}");
+    assert!(page.starts_with("HTTP/1.1 200") && page.contains("CIV1") && page.to_lowercase().contains("content-security-policy"), "{page:.300}");
 
     // DePIN lifecycle through the CLI.
     let d = dir.to_str().unwrap();
@@ -548,7 +548,7 @@ fn only_authenticated_validators_and_trusted_peers_are_admitted() {
     // password file.
     let pw = "testnet-0 key password";
     let (plain, enc) = (dir.join("node0/key.json"), dir.join("node0/key.enc.json"));
-    cli_env(&["key-encrypt", "--key", plain.to_str().unwrap(), "--out", enc.to_str().unwrap()], &dir, &[("TESSARQ_KEY_PASSWORD", pw)]);
+    cli_env(&["key-encrypt", "--key", plain.to_str().unwrap(), "--out", enc.to_str().unwrap()], &dir, &[("CIV1_KEY_PASSWORD", pw)]);
     std::fs::remove_file(&plain).unwrap();
     std::fs::write(dir.join("node0/key.password"), format!("{pw}\n")).unwrap();
     assert!(!std::fs::read_to_string(&enc).unwrap().contains("\"seed\""), "no plaintext seed on disk");
@@ -678,7 +678,7 @@ fn faucet_sends_once_per_address_and_ip() {
     let up = || std::net::TcpStream::connect(("127.0.0.1", faucet_port)).is_ok();
     let mut faucet = spawn();
     net.wait("faucet listening", 30, up);
-    assert!(http_get(faucet_port, "/").contains("Tessarq Faucet"));
+    assert!(http_get(faucet_port, "/").contains("CIV1 Faucet"));
     let info: Value = serde_json::from_str(http_get(faucet_port, "/info").split_once("\r\n\r\n").unwrap().1).unwrap();
     assert_eq!(info["amount"], unit);
 
@@ -733,7 +733,7 @@ fn faucet_sends_once_per_address_and_ip() {
 fn bridge_and_exchange_over_rpc_through_protocol_5() {
     let pid = std::process::id() as u16;
     // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
-    let (p2p_base, rpc_base) = (48900 + (pid % 50) * 5, 9000 + (pid % 200) * 5);
+    let (p2p_base, rpc_base) = (48900 + (pid % 50) * 5, 19000 + (pid % 200) * 5);
     let dir = std::env::temp_dir().join(format!("tessarq-bridge-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
@@ -1088,7 +1088,7 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
     // One relayer per member, each against its own validator's RPC.
     for i in 0..3 {
         let config = serde_json::json!({
-            "tessarq_key_file": format!("m{i}.json"), "eth_key_file": format!("eth{}.json", i + 1),
+            "civ1_key_file": format!("m{i}.json"), "eth_key_file": format!("eth{}.json", i + 1),
             "rpc": net.rpc(i), "eth_rpc": eth_rpc, "vault": vault, "from_block": 0, "eth_head": "latest",
             "poll_secs": 1, "state_file": format!("relayer{i}-state.json"),
         });

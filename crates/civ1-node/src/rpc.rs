@@ -68,6 +68,12 @@ async fn status(State(s): S) -> Json<Value> {
         "upgrade_signals": c.state.upgrade_signals.len(),
         "nodes": c.state.nodes.len(),
         "contributions": c.state.contributions.len(),
+        "approved_sensors": c.state.sensor_approvals.len(),
+        "ligi_records": c.state.ligi_telemetry.len(),
+        "bigi_records": c.state.bigi_telemetry.len(),
+        "m13_hybrids": c.state.m13_hybrids.len(),
+        "knowledge_records": c.state.knowledge_records.len(),
+        "isolated_nodes": c.state.isolated_nodes.values().filter(|r| r.active).count(),
         "consensus": *s.consensus.lock().unwrap(),
         "propagation": {
             "compact_bytes_sent": s.propagation.compact_bytes_sent.load(Ordering::Relaxed),
@@ -159,6 +165,20 @@ async fn isolated_node(State(s): S, Path(id): Path<String>) -> Response {
     }
 }
 
+async fn bigi_record(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.bigi_telemetry.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn m13_hybrid(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.m13_hybrids.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
 async fn immune_status(State(s): S) -> Json<Value> {
     let c = s.chain.read().unwrap();
     let active_isolated = c.state.isolated_nodes.values().filter(|r| r.active).count();
@@ -170,6 +190,9 @@ async fn immune_status(State(s): S) -> Json<Value> {
         "isolated_nodes": active_isolated,
         "enrolled_nodes": c.state.nodes.len(),
         "approved_sensors": c.state.sensor_approvals.len(),
+        "ligi_records": c.state.ligi_telemetry.len(),
+        "bigi_records": c.state.bigi_telemetry.len(),
+        "m13_hybrids": c.state.m13_hybrids.len(),
         "knowledge_records": c.state.knowledge_records.len(),
     }))
 }
@@ -546,6 +569,8 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
         .route("/sensor-approval/{id}", get(sensor_approval))
         .route("/knowledge/{id}", get(knowledge_record))
         .route("/isolated/{id}", get(isolated_node))
+        .route("/bigi/{id}", get(bigi_record))
+        .route("/m13/{id}", get(m13_hybrid))
         .route("/immune/status", get(immune_status))
         .route("/validators", get(validators))
         .route("/genesis", get(genesis))

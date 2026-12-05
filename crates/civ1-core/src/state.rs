@@ -25,8 +25,8 @@ use crate::frx::{Country, Decision, FrxPool, FrxVotes, Queued, RouteLeg};
 use crate::genesis::Genesis;
 use crate::merkle;
 use crate::nexus::{
-    self, sensor_approval_key, ConsentGateReceipt, EntityKind, EntityRecord, IsolationRecord, KnowledgeEntry, LigiRecord, LigiTelemetry,
-    SensorApproval, VSha3946Validator,
+    self, sensor_approval_key, BigiRecord, BigiTelemetry, ConsentGateReceipt, EntityKind, EntityRecord, IsolationRecord, KnowledgeEntry,
+    LigiRecord, LigiTelemetry, M13HybridRecord, SensorApproval, SpreadingRisk, VSha3946Validator,
 };
 use crate::recogniser::{self, FieldAssessment};
 use crate::smt::Smt;
@@ -389,13 +389,15 @@ pub struct State {
     pub ligi_telemetry: Tracked<LigiRecord>,
     pub knowledge_records: Tracked<KnowledgeEntry>,
     pub isolated_nodes: Tracked<IsolationRecord>,
+    pub bigi_telemetry: Tracked<BigiRecord>,
+    pub m13_hybrids: Tracked<M13HybridRecord>,
     /// Authenticated index of the entry maps, kept in step after every transaction.
     tree: Smt,
 }
 
 const SNAPSHOT_MAGIC: &[u8; 8] = b"TSRQSNAP";
 /// Raise whenever `State`'s snapshot body changes; nodes then fall back to replaying the log.
-pub const SNAPSHOT_FORMAT: u32 = 5;
+pub const SNAPSHOT_FORMAT: u32 = 6;
 const SNAPSHOT_DOMAIN: &[u8] = b"civ1/snapshot/v1";
 const SNAPSHOT_HEADER_LEN: usize = 8 + 4 + 32;
 
@@ -425,6 +427,8 @@ const TAG_SENSOR_APPROVAL: u8 = 22;
 const TAG_LIGI_TELEMETRY: u8 = 23;
 const TAG_KNOWLEDGE: u8 = 24;
 const TAG_ISOLATED_NODE: u8 = 25;
+const TAG_BIGI_TELEMETRY: u8 = 26;
+const TAG_M13_HYBRID: u8 = 27;
 
 pub fn state_leaf<V: BorshSerialize>(tag: u8, key: &[u8], value: &V) -> Hash32 {
     merkle::leaf_hash(&borsh::to_vec(&(tag, key, value)).unwrap())
@@ -506,6 +510,8 @@ impl State {
             ligi_telemetry: Tracked::default(),
             knowledge_records: Tracked::default(),
             isolated_nodes: Tracked::default(),
+            bigi_telemetry: Tracked::default(),
+            m13_hybrids: Tracked::default(),
             tree,
         })
     }
@@ -633,6 +639,8 @@ impl State {
         sync(&mut self.tree, TAG_LIGI_TELEMETRY, &mut self.ligi_telemetry);
         sync(&mut self.tree, TAG_KNOWLEDGE, &mut self.knowledge_records);
         sync(&mut self.tree, TAG_ISOLATED_NODE, &mut self.isolated_nodes);
+        sync(&mut self.tree, TAG_BIGI_TELEMETRY, &mut self.bigi_telemetry);
+        sync(&mut self.tree, TAG_M13_HYBRID, &mut self.m13_hybrids);
     }
 
     fn is_flushed(&self) -> bool {
@@ -661,6 +669,8 @@ impl State {
             && self.ligi_telemetry.dirty.is_empty()
             && self.knowledge_records.dirty.is_empty()
             && self.isolated_nodes.dirty.is_empty()
+            && self.bigi_telemetry.dirty.is_empty()
+            && self.m13_hybrids.dirty.is_empty()
     }
 
     /// Every (tree key, leaf) pair of the state, for rebuilding the tree from the maps.
@@ -694,6 +704,8 @@ impl State {
         leaves(&mut entries, TAG_LIGI_TELEMETRY, &self.ligi_telemetry);
         leaves(&mut entries, TAG_KNOWLEDGE, &self.knowledge_records);
         leaves(&mut entries, TAG_ISOLATED_NODE, &self.isolated_nodes);
+        leaves(&mut entries, TAG_BIGI_TELEMETRY, &self.bigi_telemetry);
+        leaves(&mut entries, TAG_M13_HYBRID, &self.m13_hybrids);
         entries
     }
 
@@ -743,6 +755,7 @@ impl State {
                 &self.knowledge_records.map,
                 &self.isolated_nodes.map,
             ),
+            (&self.bigi_telemetry.map, &self.m13_hybrids.map),
         ))
         .expect("borsh encoding into Vec cannot fail");
         let mut out = Vec::with_capacity(SNAPSHOT_HEADER_LEN + body.len());
@@ -787,6 +800,7 @@ impl State {
                 BTreeMap<Hash32, KnowledgeEntry>,
                 BTreeMap<Hash32, IsolationRecord>,
             ),
+            (BTreeMap<Hash32, BigiRecord>, BTreeMap<Hash32, M13HybridRecord>),
         );
         let (
             (chain_id, height, last_block_hash, last_time_ms, params, validators),
@@ -796,6 +810,7 @@ impl State {
             (pools, lp_positions),
             ((frx_pools, countries, route_legs), (frx_proposals, frx_queue, frx_decided)),
             (entities, sensor_approvals, ligi_telemetry, knowledge_records, isolated_nodes),
+            (bigi_telemetry, m13_hybrids),
         ): Body = borsh::from_slice(body).map_err(|e| format!("corrupt snapshot: {e}"))?;
         let mut s = State {
             chain_id,
@@ -836,6 +851,8 @@ impl State {
             ligi_telemetry: Tracked::from(ligi_telemetry),
             knowledge_records: Tracked::from(knowledge_records),
             isolated_nodes: Tracked::from(isolated_nodes),
+            bigi_telemetry: Tracked::from(bigi_telemetry),
+            m13_hybrids: Tracked::from(m13_hybrids),
             tree: Smt::default(),
         };
         s.rebuild_tree();
@@ -1010,6 +1027,9 @@ impl State {
             }
             TxPayload::UnisolateNode { node_id, reason, gate } => {
                 self.unisolate_node(sender, *node_id, reason, gate.as_ref(), now, height)
+            }
+            TxPayload::SubmitBigiTelemetry { node_id, telemetry, ligi_record_id, gate_receipt_id, node_signature } => {
+                self.submit_bigi_telemetry(*node_id, telemetry, *ligi_record_id, *gate_receipt_id, node_signature, height)
             }
         }
     }
@@ -1204,6 +1224,85 @@ impl State {
                 active: false,
             },
         );
+        Ok(())
+    }
+
+    fn submit_bigi_telemetry(
+        &mut self,
+        node_id: Address,
+        telemetry: &BigiTelemetry,
+        ligi_record_id: Option<Hash32>,
+        gate_receipt_id: Hash32,
+        node_signature: &crate::crypto::Signature,
+        height: u64,
+    ) -> Result<(), TxError> {
+        if self.isolated_nodes.get(&node_id).is_some_and(|r| r.active) {
+            return Err(Rejected("node is isolated by AegisNet ImmuneOS"));
+        }
+        let node = self.nodes.get(&node_id).ok_or(Rejected("unknown node"))?;
+        if node.revoked {
+            return Err(Rejected("node is revoked"));
+        }
+        let approval_id = sensor_approval_key(&node_id, &telemetry.device_id);
+        let approval = self.sensor_approvals.get(&approval_id).ok_or(Rejected("sensor connection not pre-approved"))?;
+        if approval.revoked {
+            return Err(Rejected("sensor connection approval revoked"));
+        }
+        if approval.gate_receipt_id != gate_receipt_id {
+            return Err(Rejected("consent gate receipt mismatch for approved sensor"));
+        }
+        if telemetry.state_hash != telemetry.compute_state_hash() {
+            return Err(Rejected("BiGi telemetry state_hash mismatch"));
+        }
+        if !telemetry.verify_signature(&node.public_key, node_signature) {
+            return Err(Rejected("invalid node signature on BiGi telemetry"));
+        }
+        let assessment = nexus::evaluate_bigi_tolerance(telemetry).map_err(Rejected)?;
+        let ligi_rec = match ligi_record_id {
+            Some(lid) => {
+                let lr = self.ligi_telemetry.get(&lid).ok_or(Rejected("referenced LIGI record not found"))?;
+                if lr.node_id != node_id || !lr.physics_valid {
+                    return Err(Rejected("referenced LIGI record must belong to this node and pass physics check"));
+                }
+                Some(lr.telemetry.clone())
+            }
+            None => None,
+        };
+
+        let m13_hybrid_id = ligi_rec.map(|ligi| {
+            let m13 = nexus::hybridize_m13(node_id, telemetry, &assessment, &ligi, height);
+            let mid = m13.id;
+            self.m13_hybrids.insert(mid, m13);
+            mid
+        });
+
+        let id = crypto::hash_borsh(b"civ1/bigi/record/v1", &(&node_id, &telemetry.state_hash, height));
+        self.bigi_telemetry.insert(
+            id,
+            BigiRecord {
+                id,
+                node_id,
+                approval_id,
+                telemetry: telemetry.clone(),
+                assessment: assessment.clone(),
+                m13_hybrid_id,
+                height,
+            },
+        );
+
+        // Epitope Spreading + VFE spike triggers AegisNet ImmuneOS quarantine isolation
+        if assessment.spreading_risk == SpreadingRisk::High && telemetry.vfe_micro > 50_000 {
+            self.isolated_nodes.insert(
+                node_id,
+                IsolationRecord {
+                    node_id,
+                    reason: "BIGI_EPITOPE_SPREADING_AND_VFE_SPIKE".to_string(),
+                    height,
+                    evidence_hash: telemetry.state_hash,
+                    active: true,
+                },
+            );
+        }
         Ok(())
     }
 

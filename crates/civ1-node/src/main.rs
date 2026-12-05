@@ -11,7 +11,7 @@ use civ1_core::crypto::{address_of, ctx, Address, Hash32, Keypair, PublicKey, Si
 use civ1_core::economics::{self, Economics, UNIT};
 use civ1_core::frx::{FrxProposal, Token};
 use civ1_core::genesis::{Genesis, GenesisValidator};
-use civ1_core::nexus::{ConsentGateReceipt, EntityKind, InterfaceDirection, LigiTelemetry};
+use civ1_core::nexus::{BigiTelemetry, ConsentGateReceipt, EntityKind, InterfaceDirection, LigiTelemetry};
 use civ1_core::recogniser::FieldObservation;
 use civ1_core::state::{Account, ChainParams, NodeView};
 use civ1_core::thinline::{EvidenceLabel, ExperimentRecord};
@@ -476,6 +476,19 @@ enum Cmd {
         node_id: String,
         #[arg(long)]
         reason: String,
+    },
+    /// BiGi v8.0.3 + M13: submit post-quantum signed BiGi telemetry (optionally hybridized with a LIGI record).
+    SubmitBigi {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        node_key: PathBuf,
+        #[arg(long)]
+        telemetry_file: PathBuf,
+        #[arg(long)]
+        gate_receipt: String,
+        #[arg(long)]
+        ligi_record: Option<String>,
     },
 }
 
@@ -1013,6 +1026,32 @@ async fn real_main() -> Result<(), String> {
             println!(
                 "{}",
                 send(&tx, TxPayload::UnisolateNode { node_id: node_addr, reason, gate: Some(gate) }).await?
+            );
+        }
+        Cmd::SubmitBigi { tx, node_key, telemetry_file, gate_receipt, ligi_record } => {
+            let node = KeyFile::load(&node_key)?;
+            let mut telemetry: BigiTelemetry =
+                serde_json::from_str(&std::fs::read_to_string(&telemetry_file).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            telemetry.state_hash = telemetry.compute_state_hash();
+            let node_signature = telemetry.sign(&node);
+            let gate_receipt_id = Hash32::from_hex(&gate_receipt)?;
+            let ligi_record_id = match ligi_record {
+                Some(h) => Some(Hash32::from_hex(&h)?),
+                None => None,
+            };
+            println!(
+                "{}",
+                send(
+                    &tx,
+                    TxPayload::SubmitBigiTelemetry {
+                        node_id: node.address(),
+                        telemetry,
+                        ligi_record_id,
+                        gate_receipt_id,
+                        node_signature,
+                    },
+                )
+                .await?
             );
         }
     }

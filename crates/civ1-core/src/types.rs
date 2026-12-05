@@ -9,7 +9,7 @@ use crate::consensus::CommitCertificate;
 use crate::crypto::{self, address_of, ctx, hash_borsh, Address, Hash32, Keypair, PublicKey, Signature};
 use crate::frx::{FrxProposal, Token};
 use crate::merkle;
-use crate::nexus::{ConsentGateReceipt, EntityKind, LigiTelemetry};
+use crate::nexus::{BigiTelemetry, ConsentGateReceipt, EntityKind, LigiTelemetry};
 use crate::recogniser::FieldObservation;
 use crate::thinline::{EvidenceLabel, ExperimentRecord};
 
@@ -300,6 +300,14 @@ pub enum TxPayload {
         node_id: Address,
         reason: String,
         gate: Option<ConsentGateReceipt>,
+    },
+    /// BiGi v8.0.3 + M13 Hybridization: submit post-quantum signed BiGi telemetry (optionally hybridized with a LIGI record).
+    SubmitBigiTelemetry {
+        node_id: Address,
+        telemetry: BigiTelemetry,
+        ligi_record_id: Option<Hash32>,
+        gate_receipt_id: Hash32,
+        node_signature: Signature,
     },
 }
 

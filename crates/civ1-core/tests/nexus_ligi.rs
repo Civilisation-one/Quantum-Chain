@@ -2,7 +2,7 @@ mod common;
 
 use civ1_core::crypto::{hash, hash_borsh, Hash32, Keypair};
 use civ1_core::nexus::{
-    sensor_approval_key, ConsentGateReceipt, Envelope, EntityKind, InterfaceDirection, LigiTelemetry,
+    sensor_approval_key, BigiTelemetry, ConsentGateReceipt, Envelope, EntityKind, InterfaceDirection, LigiTelemetry,
 };
 use civ1_core::state::{State, TxError};
 use civ1_core::thinline::EvidenceLabel;
@@ -239,6 +239,40 @@ fn nexus_consent_gate_ligi_preapproval_immuneos_and_knowledge_ledger() {
     );
     state.apply_tx(&tx8, now, 4).unwrap();
     assert!(!state.isolated_nodes.get(&node.address()).unwrap().active);
+
+    // 7c. Submit Post-Quantum BiGi v8.0.3 telemetry hybridized with the accepted LIGI record (M13)
+    let ligi_id = state.ligi_telemetry.values().find(|r| r.physics_valid).unwrap().id;
+    let mut bigi = BigiTelemetry {
+        stream_id: "cardiac_ion_voltage_3946".into(),
+        device_id: "SUPER_NODE_0_S25_ULTRA".into(),
+        eeg_mode: "PROXY_NO_BCI".into(),
+        timestamp_ms: now,
+        raw_channels_micro: [11_330_000, 24_110_000, 1_004_300, -724_000, 310_000, 120_000],
+        channel_anomalies: [false, false, false, false, false, false],
+        provenance_ppm: 870_000,
+        corroborated_channels: 2,
+        volatility_high: false,
+        temp_milli_c: 44_000,
+        vfe_micro: 32_400,
+        state_hash: Hash32::ZERO,
+    };
+    bigi.state_hash = bigi.compute_state_hash();
+    let bigi_sig = bigi.sign(&node);
+    let tx9 = make_tx(
+        &chain_id,
+        &operator,
+        7,
+        TxPayload::SubmitBigiTelemetry {
+            node_id: node.address(),
+            telemetry: bigi,
+            ligi_record_id: Some(ligi_id),
+            gate_receipt_id: gate_id,
+            node_signature: bigi_sig,
+        },
+    );
+    state.apply_tx(&tx9, now, 4).unwrap();
+    assert_eq!(state.bigi_telemetry.len(), 1);
+    assert_eq!(state.m13_hybrids.len(), 1);
 
     // 8. State root & snapshot round-trip integrity (snapshots are taken between blocks)
     state.finish_block(4, now, common::validator_key(0).address(), None);
