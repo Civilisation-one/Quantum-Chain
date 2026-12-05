@@ -5,8 +5,8 @@
 mod common;
 use common::{genesis, user_key, validator_key, Sim, CHAIN_ID};
 
-use tessarq_core::chain::Chain;
-use tessarq_core::consensus::Proposal;
+use civ1_core::chain::Chain;
+use civ1_core::consensus::Proposal;
 
 #[test]
 fn four_validators_finalize_and_agree() {

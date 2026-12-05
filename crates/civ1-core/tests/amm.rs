@@ -1,4 +1,4 @@
-use tessarq_core::amm::{add_liquidity, initial_liquidity, remove_liquidity, swap_exact_in, AmmError, PoolReserves, SwapDirection, MINIMUM_LIQUIDITY};
+use civ1_core::amm::{add_liquidity, initial_liquidity, remove_liquidity, swap_exact_in, AmmError, PoolReserves, SwapDirection, MINIMUM_LIQUIDITY};
 
 #[test]
 fn first_deposit_mints_geometric_mean_and_locks_minimum() {

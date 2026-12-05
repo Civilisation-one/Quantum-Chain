@@ -6,14 +6,14 @@
 mod common;
 use common::*;
 
-use tessarq_core::amm::{SwapDirection, MINIMUM_LIQUIDITY};
-use tessarq_core::bridge::{self, AssetId, BridgeAction, BridgeCommittee, BridgeProposal, EthAddress};
-use tessarq_core::crypto::Keypair;
-use tessarq_core::economics::{self, UNIT};
-use tessarq_core::exchange::{self, HOUR_MS};
-use tessarq_core::genesis::{Genesis, GenesisAccount};
-use tessarq_core::state::{State, TxError};
-use tessarq_core::types::{Transaction, TxPayload};
+use civ1_core::amm::{SwapDirection, MINIMUM_LIQUIDITY};
+use civ1_core::bridge::{self, AssetId, BridgeAction, BridgeCommittee, BridgeProposal, EthAddress};
+use civ1_core::crypto::Keypair;
+use civ1_core::economics::{self, UNIT};
+use civ1_core::exchange::{self, HOUR_MS};
+use civ1_core::genesis::{Genesis, GenesisAccount};
+use civ1_core::state::{State, TxError};
+use civ1_core::types::{Transaction, TxPayload};
 
 use SwapDirection::*;
 
@@ -216,7 +216,7 @@ fn every_swap_in_a_block_fills_at_one_price() {
     assert!((buyer_rate - seller_rate).abs() / seller_rate < 1e-6, "buyer {buyer_rate} vs seller {seller_rate}");
     // Nobody does worse than trading alone against the pool: the clearing price is the curve's
     // price for the net imbalance only, and the opposing side gets that same price.
-    let alone = |d, amount| tessarq_core::amm::swap_exact_in(reserves, d, amount, 0).unwrap().amount_out;
+    let alone = |d, amount| civ1_core::amm::swap_exact_in(reserves, d, amount, 0).unwrap().amount_out;
     assert!(bought >= alone(TsrqForAsset, 2 * UNIT), "buyer {bought} vs alone {}", alone(TsrqForAsset, 2 * UNIT));
     assert!(sold_for > alone(AssetForTsrq, USDC), "seller {sold_for} vs alone {}", alone(AssetForTsrq, USDC));
 }

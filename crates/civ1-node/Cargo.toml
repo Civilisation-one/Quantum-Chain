@@ -41,3 +41,4 @@ tracing-subscriber.workspace = true
 getrandom.workspace = true
 k256.workspace = true
 sha3.workspace = true
+aegisnet-hsm.workspace = true

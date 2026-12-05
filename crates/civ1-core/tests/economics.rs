@@ -4,12 +4,12 @@
 mod common;
 use common::*;
 
-use tessarq_core::chain::{Chain, FinalizedBlock};
-use tessarq_core::consensus::{CommitCertificate, Vote, VoteKind};
-use tessarq_core::crypto::{Address, Keypair};
-use tessarq_core::economics::{self, split_fees, Economics, TOTAL_SUPPLY, UNIT, YEAR_MS};
-use tessarq_core::state::{State, TxError};
-use tessarq_core::types::{Block, SignedTx, Transaction, TxPayload};
+use civ1_core::chain::{Chain, FinalizedBlock};
+use civ1_core::consensus::{CommitCertificate, Vote, VoteKind};
+use civ1_core::crypto::{Address, Keypair};
+use civ1_core::economics::{self, split_fees, Economics, TOTAL_SUPPLY, UNIT, YEAR_MS};
+use civ1_core::state::{State, TxError};
+use civ1_core::types::{Block, SignedTx, Transaction, TxPayload};
 
 fn tx(key: &Keypair, nonce: u64, fee: u64, payload: TxPayload) -> SignedTx {
     Transaction { chain_id: CHAIN_ID.into(), sender_public_key: key.public().clone(), nonce, fee, payload }.sign(key)
@@ -35,7 +35,7 @@ fn genesis_must_allocate_exactly_the_supply() {
     let mut dup = g.clone();
     let first = dup.accounts[0].clone();
     dup.accounts[0].balance -= 5;
-    dup.accounts.push(tessarq_core::genesis::GenesisAccount { balance: 5, ..first });
+    dup.accounts.push(civ1_core::genesis::GenesisAccount { balance: 5, ..first });
     assert!(State::from_genesis(&dup).unwrap_err().contains("twice"));
     let mut bad = g;
     bad.params.economics.supply_floor = 1;

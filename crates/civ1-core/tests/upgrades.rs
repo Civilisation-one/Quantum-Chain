@@ -5,12 +5,12 @@
 mod common;
 use common::*;
 
-use tessarq_core::chain::{Chain, FinalizedBlock, PROTOCOL_VERSION};
-use tessarq_core::consensus::{CommitCertificate, Vote, VoteKind};
-use tessarq_core::crypto::Keypair;
-use tessarq_core::genesis::Genesis;
-use tessarq_core::state::{State, TxError, GENESIS_PROTOCOL_VERSION};
-use tessarq_core::types::{Block, SignedTx, Transaction, TxPayload, UpgradePlan};
+use civ1_core::chain::{Chain, FinalizedBlock, PROTOCOL_VERSION};
+use civ1_core::consensus::{CommitCertificate, Vote, VoteKind};
+use civ1_core::crypto::Keypair;
+use civ1_core::genesis::Genesis;
+use civ1_core::state::{State, TxError, GENESIS_PROTOCOL_VERSION};
+use civ1_core::types::{Block, SignedTx, Transaction, TxPayload, UpgradePlan};
 
 fn tx(key: &Keypair, nonce: u64, payload: TxPayload) -> SignedTx {
     Transaction { chain_id: CHAIN_ID.into(), sender_public_key: key.public().clone(), nonce, fee: 10, payload }.sign(key)
@@ -90,7 +90,7 @@ fn state_activates_at_exactly_the_scheduled_height() {
 
 #[test]
 fn version_2_prices_fees_by_transaction_size() {
-    use tessarq_core::economics::{self, UNIT};
+    use civ1_core::economics::{self, UNIT};
     // A user with enough for size-based fees (moved from the early-operators bucket).
     let mut g = genesis_with_lead(4, 2);
     let rich = user_key(0).address();
@@ -136,7 +136,7 @@ fn version_2_prices_fees_by_transaction_size() {
 
 #[test]
 fn version_3_moves_the_fee_split_to_21_13_66_at_activation() {
-    use tessarq_core::economics::{self, UNIT};
+    use civ1_core::economics::{self, UNIT};
     // A chain whose genesis still has the earlier 30% platform share (as Testnet-0 does).
     let mut g = genesis_with_lead(4, 2);
     g.params.economics.platform_fee_bps = 3000;

@@ -4,13 +4,13 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashSet};
 
-use tessarq_core::chain::Chain;
-use tessarq_core::consensus::{Engine, Message, Output, Proposal, Step, Timeouts, Vote};
-use tessarq_core::crypto::{Hash32, Keypair};
-use tessarq_core::economics;
-use tessarq_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
-use tessarq_core::state::ChainParams;
-use tessarq_core::types::SignedTx;
+use civ1_core::chain::Chain;
+use civ1_core::consensus::{Engine, Message, Output, Proposal, Step, Timeouts, Vote};
+use civ1_core::crypto::{Hash32, Keypair};
+use civ1_core::economics;
+use civ1_core::genesis::{Genesis, GenesisAccount, GenesisValidator};
+use civ1_core::state::ChainParams;
+use civ1_core::types::SignedTx;
 
 pub const GENESIS_TIME: u64 = 1_750_000_000_000;
 pub const CHAIN_ID: &str = "tessarq-sim";

@@ -131,6 +131,49 @@ async fn experiment(State(s): S, Path(id): Path<String>) -> Response {
     }
 }
 
+async fn entity(State(s): S, Path(addr): Path<String>) -> Response {
+    match hash_arg(&addr) {
+        Ok(addr) => found(s.chain.read().unwrap().state.entities.get(&addr).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn sensor_approval(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.sensor_approvals.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn knowledge_record(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.knowledge_records.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn isolated_node(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.isolated_nodes.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn immune_status(State(s): S) -> Json<Value> {
+    let c = s.chain.read().unwrap();
+    let active_isolated = c.state.isolated_nodes.values().filter(|r| r.active).count();
+    Json(json!({
+        "version": crate::immune::IMMUNEOS_VERSION,
+        "loki_sync_token": crate::immune::LOKI_SYNC_TOKEN,
+        "vfe_target_micro": crate::immune::VFE_TARGET_MICRO,
+        "vfe_max_micro": crate::immune::VFE_MAX_MICRO,
+        "isolated_nodes": active_isolated,
+        "enrolled_nodes": c.state.nodes.len(),
+        "approved_sensors": c.state.sensor_approvals.len(),
+        "knowledge_records": c.state.knowledge_records.len(),
+    }))
+}
+
 /// Bridged assets (protocol v3): every listed asset with its supply, caps and limits.
 async fn assets(State(s): S) -> Json<Value> {
     Json(json!(s.chain.read().unwrap().state.assets.values().collect::<Vec<_>>()))
@@ -398,6 +441,23 @@ async fn genesis(State(s): S) -> Response {
     Json(s.chain.read().unwrap().genesis.clone()).into_response()
 }
 
+#[derive(serde::Deserialize)]
+struct EnvelopeSubmission {
+    envelope: civ1_core::nexus::Envelope,
+    tx: SignedTx,
+}
+
+async fn submit_envelope(State(s): S, Json(req): Json<EnvelopeSubmission>) -> Response {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let payload_hash = req.tx.hash();
+    if let Err(e) = req.envelope.verify(&payload_hash, now_ms) {
+        return err(StatusCode::FORBIDDEN, format!("ConsentGate Null-Policy reject: {e}"));
+    }
+    submit(State(s), Json(req.tx)).await
+}
+
 async fn submit(State(s): S, Json(tx): Json<SignedTx>) -> Response {
     let (reply, rx) = oneshot::channel();
     if s.events.send(Event::SubmitTx { tx, reply }).is_err() {
@@ -482,6 +542,11 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
         .route("/contribution/{id}", get(contribution))
         .route("/receipt/{id}", get(receipt))
         .route("/experiment/{id}", get(experiment))
+        .route("/entity/{addr}", get(entity))
+        .route("/sensor-approval/{id}", get(sensor_approval))
+        .route("/knowledge/{id}", get(knowledge_record))
+        .route("/isolated/{id}", get(isolated_node))
+        .route("/immune/status", get(immune_status))
         .route("/validators", get(validators))
         .route("/genesis", get(genesis))
         .route("/assets", get(assets))
@@ -505,6 +570,7 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
         .route("/civ1/country/{iso}", get(civ1_country))
         .route("/civ1/dex", get(civ1_dex))
         .route("/tx", post(submit))
+        .route("/envelope", post(submit_envelope))
         .with_state(shared)
         .layer(middleware::from_fn_with_state(limits, rate_limit))
         .layer(middleware::from_fn(cors));

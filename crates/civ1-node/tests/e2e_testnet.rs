@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-const BIN: &str = env!("CARGO_BIN_EXE_tessarq");
-const AGENT: &str = env!("CARGO_BIN_EXE_tessarq-agent");
-const FAUCET: &str = env!("CARGO_BIN_EXE_tessarq-faucet");
+const BIN: &str = env!("CARGO_BIN_EXE_civ1");
+const AGENT: &str = env!("CARGO_BIN_EXE_civ1-agent");
+const FAUCET: &str = env!("CARGO_BIN_EXE_civ1-faucet");
 
 struct Net {
     dir: PathBuf,
@@ -867,7 +867,7 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
         cli(&["signal-upgrade", "--rpc", &net.rpc(i), "--key", &format!("{d}/node{i}/key.json"), "--version", "4", "--height", &at.to_string()], &dir);
     }
     net.wait("protocol 4 active", 120, || status("protocol_version") == 4);
-    let bucket = tessarq_core::economics::liquidity_bridge().to_string();
+    let bucket = civ1_core::economics::liquidity_bridge().to_string();
     cli(&["asset-transfer", "--rpc", &rpc, "--key", &format!("{d}/alice.json"), "--asset", &usdc, "--to", &bucket, "--amount", "2000000"], &dir);
     net.wait("bucket funded", 30, || balance(&bucket) == 2_000_000);
     vote(
@@ -953,7 +953,7 @@ fn run_tool(tool: &Path, args: &[&str], dir: &Path) -> String {
 /// relayers pause the vault and the asset. Skipped when Foundry isn't installed.
 #[test]
 fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
-    const BRIDGE: &str = env!("CARGO_BIN_EXE_tessarq-bridge");
+    const BRIDGE: &str = env!("CARGO_BIN_EXE_civ1-bridge");
     let (Some(anvil), Some(forge), Some(cast)) = (foundry("anvil"), foundry("forge"), foundry("cast")) else {
         eprintln!("skipped: Foundry (anvil, forge, cast) not found");
         return;

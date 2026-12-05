@@ -8,11 +8,11 @@ use common::*;
 
 use std::collections::BTreeSet;
 
-use tessarq_core::crypto::{Hash32, Keypair};
-use tessarq_core::economics;
-use tessarq_core::state::{State, TxError};
-use tessarq_core::thinline::{EvidenceLabel, ExperimentRecord};
-use tessarq_core::types::{
+use civ1_core::crypto::{Hash32, Keypair};
+use civ1_core::economics;
+use civ1_core::state::{State, TxError};
+use civ1_core::thinline::{EvidenceLabel, ExperimentRecord};
+use civ1_core::types::{
     evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, SignedTx, Transaction, TxPayload, UpgradePlan,
     Verdict,
 };

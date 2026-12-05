@@ -6,12 +6,12 @@
 mod common;
 use common::*;
 
-use tessarq_core::bridge::{self, AssetId, BridgeAction, BridgeCommittee, BridgeProposal, EthAddress, DAY_MS};
-use tessarq_core::crypto::Keypair;
-use tessarq_core::economics::{self, UNIT};
-use tessarq_core::genesis::Genesis;
-use tessarq_core::state::{State, TxError};
-use tessarq_core::types::{Transaction, TxPayload};
+use civ1_core::bridge::{self, AssetId, BridgeAction, BridgeCommittee, BridgeProposal, EthAddress, DAY_MS};
+use civ1_core::crypto::Keypair;
+use civ1_core::economics::{self, UNIT};
+use civ1_core::genesis::Genesis;
+use civ1_core::state::{State, TxError};
+use civ1_core::types::{Transaction, TxPayload};
 
 const T: u64 = GENESIS_TIME + 10_000;
 const USDC_TOKEN: EthAddress = EthAddress([0x1c; 20]);
@@ -31,7 +31,7 @@ fn funded_genesis() -> Genesis {
     let bucket = g.accounts.iter_mut().find(|a| a.address == economics::early_operators()).unwrap();
     bucket.balance -= 8 * 10 * UNIT + 5 * 10 * UNIT;
     for i in 0..5 {
-        g.accounts.push(tessarq_core::genesis::GenesisAccount { address: member(i).address(), balance: 10 * UNIT, vesting: None });
+        g.accounts.push(civ1_core::genesis::GenesisAccount { address: member(i).address(), balance: 10 * UNIT, vesting: None });
     }
     g
 }

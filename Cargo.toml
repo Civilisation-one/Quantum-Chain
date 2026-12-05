@@ -24,6 +24,7 @@ clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+aegisnet-hsm = "0.3.2"
 
 # ML-DSA is slow unoptimised; keep dependency code fast in debug/test builds.
 [profile.dev.package."*"]
