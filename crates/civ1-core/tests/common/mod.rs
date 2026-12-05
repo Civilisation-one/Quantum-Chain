@@ -178,7 +178,7 @@ impl Sim {
     }
 
     pub fn start(&mut self) {
-        self.push(self.now + 250, 0, Ev::Gossip);
+        self.push(self.now + 25, 0, Ev::Gossip);
         self.push(self.now + 2000, 0, Ev::Sync);
         for i in 0..self.nodes.len() {
             if self.offline.contains(&i) {
@@ -229,7 +229,7 @@ impl Sim {
                             self.handle(i, outs);
                         }
                     }
-                    self.push(self.now + 250, 0, Ev::Gossip);
+                    self.push(self.now + 25, 0, Ev::Gossip);
                     continue;
                 }
                 Ev::Sync => {
