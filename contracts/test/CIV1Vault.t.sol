@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 import {Test} from "forge-std/Test.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {Civ1Vault} from "../src/Civ1Vault.sol";
+import {Civ1Vault} from "../src/CIV1Vault.sol";
 
 /// USDC stand-in: 6 decimals, and a blacklist like Circle's.
 contract MockUSDC is ERC20 {
