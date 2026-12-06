@@ -60,9 +60,20 @@ def read_sensors(device_platform: str, allow_sandbox_fallback: bool = True) -> d
             check=True,
         )
         raw = json.loads(res.stdout)
-        lux = raw.get("Light", {}).get("values", [0.0])[0]
-        accel = raw.get("Accelerometer", {}).get("values", [0.0, 0.0, 9.81])
-        gyro = raw.get("Gyroscope", {}).get("values", [0.0, 0.0, 0.0])
+
+        def pick(name: str):
+            # termux-sensor keys are full hardware names (e.g. "lsm6dsv_0 Accelerometer Non-wakeup").
+            # Match by substring and never fall back to made-up values: fail closed instead.
+            for key, val in raw.items():
+                if name.lower() in key.lower() and "uncalibrated" not in key.lower():
+                    vals = val.get("values")
+                    if vals:
+                        return vals
+            raise RuntimeError(f"termux-sensor returned no real reading for {name}")
+
+        lux = pick("Light")[0]
+        accel = pick("Accelerometer")
+        gyro = pick("Gyroscope")
         return {
             "photonic_lux_milli": int(round(lux * 1000)),
             "accel_micro": [int(round(v * 1_000_000)) for v in accel[:3]],
