@@ -34,6 +34,10 @@ A sovereign, post-quantum Layer-1 blockchain and global immutable knowledge ledg
 
 ![Quantum-Chain logical topology](assets/diagrams/readme-01-topology.svg)
 
+![CIV1 P2P peer authentication handshake sequence](assets/diagrams/readme-02-handshake-sequence.svg)
+
+The handshake exchanges fresh nonces and public keys, signs a chain- and genesis-bound transcript with the `civ1/p2p/handshake/v1` context, verifies the peer signature, then applies identity pinning and peer-admission policy. **Important limitation:** the current handshake authenticates peers but does not encrypt or integrity-protect the subsequent stream; validator traffic must remain on a private network/VPN until secure transport is implemented.
+
 The diagram is a logical overview, not a deployment map or security certification. It distinguishes the validator/state-machine boundary from cryptographic services, persistent storage, encrypted off-chain evidence, and external EVM bridge custody. See the repository's security review and mainnet-readiness documentation for known limitations and release gates.
 
 ---
