@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120" role="img" aria-labelledby="title desc">
+<title id="title">CIV1 P2P peer authentication handshake sequence</title>
+<desc id="desc">Sequence diagram for two peers exchanging fresh nonces and public keys, signing a chain and genesis bound transcript with ML-DSA under a domain-separated context, verifying signatures, applying peer admission policy, then opening a stream that remains unencrypted and without transport integrity protection.</desc>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#101827"/><stop offset="1" stop-color="#172b3b"/></linearGradient>
+ <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0 L9 3 L0 6Z" fill="#9bc4d2"/></marker>
+ <style>
+ text{font-family:Inter,Segoe UI,Arial,sans-serif;fill:#e8f1f5}.title{font-size:30px;font-weight:700}.sub{font-size:16px;fill:#a9c0cb}
+ .lane{fill:#1b3445;stroke:#5b8294;stroke-width:2;rx:14}.laneText{font-size:21px;font-weight:700}
+ .life{stroke:#688b9b;stroke-width:2;stroke-dasharray:8 8}.msg{stroke:#9bc4d2;stroke-width:3;fill:none;marker-end:url(#arr)}
+ .reply{stroke:#d7b36b;stroke-width:3;fill:none;marker-end:url(#arr)}.label{font-size:16px;font-weight:600}.detail{font-size:14px;fill:#c2d4dc}
+ .note{fill:#253b49;stroke:#d7b36b;stroke-width:2;rx:12}.danger{fill:#492f2a;stroke:#e18c70;stroke-width:2;rx:12}.good{fill:#16483f;stroke:#61c5a5;stroke-width:2;rx:12}
+ </style>
+</defs>
+<rect width="1600" height="1120" fill="url(#bg)"/>
+<text x="70" y="62" class="title">CIV1 · P2P PEER AUTHENTICATION HANDSHAKE</text>
+<text x="70" y="94" class="sub">Protocol version 2 · ML-DSA-65 signatures · fresh 32-byte nonces · chain/genesis binding</text>
+<rect x="140" y="130" width="340" height="86" class="lane"/><text x="310" y="166" text-anchor="middle" class="laneText">Peer A · initiator</text><text x="310" y="192" text-anchor="middle" class="detail">local keypair + fresh nonce A</text>
+<rect x="1120" y="130" width="340" height="86" class="lane"/><text x="1290" y="166" text-anchor="middle" class="laneText">Peer B · responder</text><text x="1290" y="192" text-anchor="middle" class="detail">local keypair + fresh nonce B</text>
+<path d="M310 216 V1010 M1290 216 V1010" class="life"/>
+<rect x="620" y="130" width="360" height="86" class="lane"/><text x="800" y="166" text-anchor="middle" class="laneText">Identity &amp; admission checks</text><text x="800" y="192" text-anchor="middle" class="detail">local policy / configured peer pin</text>
+<!-- 1 hello -->
+<path d="M310 270 H1290" class="msg"/><text x="800" y="250" text-anchor="middle" class="label">1 · HELLO A → B</text>
+<text x="800" y="294" text-anchor="middle" class="detail">P2P_VERSION · chain_id · genesis_hash · nonce_A · public_key_A (if authenticated)</text>
+<!-- 2 hello -->
+<path d="M1290 355 H310" class="reply"/><text x="800" y="335" text-anchor="middle" class="label">2 · HELLO B → A</text>
+<text x="800" y="379" text-anchor="middle" class="detail">P2P_VERSION · chain_id · genesis_hash · nonce_B · public_key_B (if authenticated)</text>
+<!-- transcript notes -->
+<rect x="475" y="415" width="650" height="100" class="note"/>
+<text x="800" y="449" text-anchor="middle" class="label">3 · Each side builds its own signed transcript</text>
+<text x="800" y="478" text-anchor="middle" class="detail">transcript = (chain_id, genesis_hash, signer_nonce, peer_nonce, signer_public_key)</text>
+<text x="800" y="500" text-anchor="middle" class="detail">Context: civ1/p2p/handshake/v1 · Borsh-encoded transcript</text>
+<!-- signatures -->
+<path d="M310 570 H1290" class="msg"/><text x="800" y="550" text-anchor="middle" class="label">4 · SIGNATURE A → B</text>
+<text x="800" y="594" text-anchor="middle" class="detail">ML-DSA-65 signature over (nonce_A, nonce_B, chain_id, genesis_hash, public_key_A)</text>
+<path d="M1290 660 H310" class="reply"/><text x="800" y="640" text-anchor="middle" class="label">5 · SIGNATURE B → A</text>
+<text x="800" y="684" text-anchor="middle" class="detail">ML-DSA-65 signature over (nonce_B, nonce_A, chain_id, genesis_hash, public_key_B)</text>
+<!-- verify -->
+<rect x="475" y="720" width="650" height="104" class="good"/>
+<text x="800" y="754" text-anchor="middle" class="label">6 · Mutual transcript verification</text>
+<text x="800" y="782" text-anchor="middle" class="detail">Each verifies the peer key/signature, both session nonces, chain ID, genesis hash,</text>
+<text x="800" y="805" text-anchor="middle" class="detail">and domain context. A changed nonce / chain / genesis / key must fail verification.</text>
+<!-- policy -->
+<path d="M310 855 H800 V885" class="msg"/><path d="M1290 855 H800" class="reply"/>
+<rect x="475" y="885" width="650" height="96" class="note"/>
+<text x="800" y="920" text-anchor="middle" class="label">7 · Peer admission policy</text>
+<text x="800" y="948" text-anchor="middle" class="detail">Check expected node ID pin; ValidatorsOnly requires validator/trusted-peer identity.</text>
+<text x="800" y="970" text-anchor="middle" class="detail">Open policy may admit anonymous peers unless an identity pin is configured.</text>
+<!-- established -->
+<rect x="190" y="1010" width="1220" height="68" class="danger"/>
+<text x="800" y="1038" text-anchor="middle" class="label">8 · Authenticated peer connection accepted — NOT a secure transport channel</text>
+<text x="800" y="1063" text-anchor="middle" class="detail">Current stream is not encrypted or transport-integrity-protected. Use private network / VPN (e.g. WireGuard) until secure transport ships.</text>
+<text x="70" y="1102" class="detail">Authentication proves possession of the peer signing key for this fresh session; it does not provide confidentiality or protect all subsequent stream bytes.</text>
+</svg>
