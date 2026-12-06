@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+<title id="title">Quantum-Chain topology</title>
+<desc id="desc">Logical architecture showing clients, RPC edge, validator network, state execution, cryptography, persistence, encrypted evidence vault, and external EVM bridge.</desc>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#101827"/><stop offset="1" stop-color="#172b3b"/></linearGradient>
+  <linearGradient id="core" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#164e63"/><stop offset="1" stop-color="#155e75"/></linearGradient>
+  <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0 L9 3 L0 6Z" fill="#8bb8c9"/></marker>
+  <style>
+    text{font-family:Inter,Segoe UI,Arial,sans-serif;fill:#e8f1f5}
+    .h{font-size:30px;font-weight:700}.sub{font-size:16px;fill:#a9c0cb}.box{fill:#1d3344;stroke:#527386;stroke-width:2;rx:16}
+    .core{fill:url(#core);stroke:#67c5d5;stroke-width:2;rx:18}.head{font-size:20px;font-weight:700}
+    .body{font-size:15px;fill:#d2e0e6}.small{font-size:13px;fill:#a9c0cb}
+    .line{fill:none;stroke:#8bb8c9;stroke-width:3;marker-end:url(#arrow)}
+    .dash{fill:none;stroke:#d4a85c;stroke-width:2.5;stroke-dasharray:9 8;marker-end:url(#arrow)}
+  </style>
+</defs>
+<rect width="1600" height="1000" fill="url(#bg)"/>
+<text x="70" y="66" class="h">QUANTUM-CHAIN · LOGICAL TOPOLOGY</text>
+<text x="70" y="98" class="sub">CIV1 · Layer-1 ledger · architecture overview (not a deployment map)</text>
+<rect x="70" y="140" width="270" height="150" class="box"/>
+<text x="95" y="178" class="head">Clients &amp; operators</text>
+<text x="95" y="210" class="body">• CLI / civ1 wallet</text><text x="95" y="237" class="body">• Browser WASM wallet / DEX</text><text x="95" y="264" class="body">• Member and node operators</text>
+<rect x="420" y="140" width="300" height="150" class="box"/>
+<text x="445" y="178" class="head">RPC / admission edge</text>
+<text x="445" y="210" class="body">HTTP API · rate limiting</text><text x="445" y="237" class="body">Transaction &amp; envelope checks</text><text x="445" y="264" class="small">Trust proxy boundary must be explicit</text>
+<path d="M340 215 H420" class="line"/>
+<rect x="800" y="125" width="730" height="510" fill="#132b3a" stroke="#4d8294" stroke-width="2" rx="24"/>
+<text x="835" y="168" class="head">Validator network · authenticated P2P</text>
+<text x="835" y="195" class="small">BFT consensus · proposal → prevote / precommit → commit</text>
+<rect x="840" y="225" width="195" height="120" class="core"/><text x="865" y="260" class="head">Validator A</text><text x="865" y="291" class="body">Consensus + execution</text><text x="865" y="318" class="small">Local signing key</text>
+<rect x="1065" y="225" width="195" height="120" class="core"/><text x="1090" y="260" class="head">Validator B</text><text x="1090" y="291" class="body">Consensus + execution</text><text x="1090" y="318" class="small">Local signing key</text>
+<rect x="1290" y="225" width="195" height="120" class="core"/><text x="1315" y="260" class="head">Validator N</text><text x="1315" y="291" class="body">Consensus + execution</text><text x="1315" y="318" class="small">Local signing key</text>
+<path d="M1035 285 H1065 M1260 285 H1290 M935 345 V385 H1385 V345" class="line"/>
+<rect x="840" y="405" width="645" height="190" class="core"/>
+<text x="870" y="445" class="head">Deterministic state machine</text>
+<text x="870" y="480" class="body">Accounts · transactions · validator state · protocol upgrades</text>
+<text x="870" y="512" class="body">ConsentGate receipts · entities · knowledge commitments</text>
+<text x="870" y="544" class="body">Approved sensor records · M13 commitments · AMM / FRX state</text>
+<text x="870" y="574" class="small">Consensus orders transactions; state transition rules determine resulting state.</text>
+<path d="M720 215 H780 V285 H840" class="line"/>
+<rect x="70" y="390" width="300" height="220" class="box"/>
+<text x="95" y="430" class="head">Cryptographic services</text>
+<text x="95" y="466" class="body">ML-DSA-65 signatures</text><text x="95" y="495" class="body">ML-KEM-768 key encapsulation</text><text x="95" y="524" class="body">SHA3-256 commitments / proofs</text><text x="95" y="553" class="body">HSM integration (where configured)</text><text x="95" y="582" class="small">Implementation assurance requires independent review.</text>
+<path d="M370 500 H800" class="line"/>
+<rect x="420" y="700" width="300" height="160" class="box"/>
+<text x="445" y="740" class="head">Persistent chain data</text><text x="445" y="775" class="body">Blocks · state · snapshots</text><text x="445" y="805" class="body">Receipts · validator metadata</text><text x="445" y="835" class="small">Backup / restore and snapshot trust</text>
+<path d="M980 595 V670 H720 V780" class="line"/>
+<rect x="800" y="700" width="330" height="160" class="box"/>
+<text x="825" y="740" class="head">Encrypted evidence vault</text><text x="825" y="775" class="body">Off-chain payload ciphertext</text><text x="825" y="805" class="body">Recipient key · AAD · hash anchor</text><text x="825" y="835" class="small">Availability is external to the ledger</text>
+<path d="M1110 595 V660 H965 V700" class="line"/>
+<rect x="1210" y="700" width="320" height="160" class="box"/>
+<text x="1235" y="740" class="head">External networks</text><text x="1235" y="775" class="body">EVM bridge / committee</text><text x="1235" y="805" class="body">AMM pools · relayers · external assets</text><text x="1235" y="835" class="small">Separate ECDSA / custody trust boundary</text>
+<path d="M1380 595 V650 H1370 V700" class="dash"/>
+<path d="M370 500 H390 V780 H420" class="dash"/>
+<text x="70" y="925" class="small">Security boundary note: native post-quantum signing does not automatically secure P2P transport, off-chain storage, browser environments, or EVM bridge custody.</text>
+<text x="70" y="952" class="small">Conceptual topology based on repository README; validate each component against source, CI and live deployment before claiming production status.</text>
+</svg>
