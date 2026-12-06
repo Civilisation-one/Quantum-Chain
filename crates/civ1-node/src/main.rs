@@ -2,8 +2,6 @@
 
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
-use serde_json::Value;
 use civ1_core::amm::SwapDirection;
 use civ1_core::bridge::{BridgeProposal, EthAddress};
 use civ1_core::chain::{NodeProof, ReceiptProof};
@@ -19,6 +17,8 @@ use civ1_core::thinline::{EvidenceLabel, ExperimentRecord};
 use civ1_core::types::{
     evidence_hash, ContributionEvent, EnrollmentPayload, HeartbeatPayload, NodeClass, NodeHealth, ResourceClass, Transaction, TxPayload, UpgradePlan, Verdict,
 };
+use clap::{Parser, Subcommand};
+use serde_json::Value;
 
 use civ1_node::config::{self, load_genesis, KeyFile, NodeConfig, TimeoutConfig};
 use civ1_node::node;
@@ -991,20 +991,7 @@ async fn real_main() -> Result<(), String> {
             let gate = ConsentGateReceipt::issue(&operator, interface, node_addr, scope, 0, root_grant_hash);
             let receipt_id = gate.receipt_hash;
             let sensor_types: Vec<String> = sensors.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-            println!(
-                "{}",
-                send(
-                    &tx,
-                    TxPayload::ApproveSensorConnection {
-                        node_id: node_addr,
-                        device_id,
-                        device_platform,
-                        sensor_types,
-                        gate,
-                    },
-                )
-                .await?
-            );
+            println!("{}", send(&tx, TxPayload::ApproveSensorConnection { node_id: node_addr, device_id, device_platform, sensor_types, gate },).await?);
             println!("gate_receipt_id {receipt_id}");
         }
         Cmd::SubmitLigi { tx, node_key, telemetry_file, gate_receipt } => {
@@ -1014,19 +1001,7 @@ async fn real_main() -> Result<(), String> {
             telemetry.state_hash = telemetry.compute_state_hash();
             let node_signature = telemetry.sign(&node);
             let gate_receipt_id = Hash32::from_hex(&gate_receipt)?;
-            println!(
-                "{}",
-                send(
-                    &tx,
-                    TxPayload::SubmitLigiTelemetry {
-                        node_id: node.address(),
-                        telemetry,
-                        gate_receipt_id,
-                        node_signature,
-                    },
-                )
-                .await?
-            );
+            println!("{}", send(&tx, TxPayload::SubmitLigiTelemetry { node_id: node.address(), telemetry, gate_receipt_id, node_signature },).await?);
         }
         Cmd::RecordKnowledge { tx, domain, title, content_file, label, gate_receipt } => {
             let bytes = std::fs::read(&content_file).map_err(|e| format!("{}: {e}", content_file.display()))?;
@@ -1037,10 +1012,7 @@ async fn real_main() -> Result<(), String> {
                 Some(h) => Some(Hash32::from_hex(&h)?),
                 None => None,
             };
-            println!(
-                "{}",
-                send(&tx, TxPayload::RecordKnowledge { record_id, content_hash, domain, title, label, gate_receipt_id }).await?
-            );
+            println!("{}", send(&tx, TxPayload::RecordKnowledge { record_id, content_hash, domain, title, label, gate_receipt_id }).await?);
             println!("record_id {record_id}");
         }
         Cmd::HsmTest { pkcs11_lib, pin, key_label } => {
@@ -1053,10 +1025,7 @@ async fn real_main() -> Result<(), String> {
             let operator = KeyFile::load(&tx.key)?;
             let node_addr = Hash32::from_hex(&node_id)?;
             let gate = ConsentGateReceipt::issue(&operator, InterfaceDirection::H2M, node_addr, "immune:unisolate", 0, None);
-            println!(
-                "{}",
-                send(&tx, TxPayload::UnisolateNode { node_id: node_addr, reason, gate: Some(gate) }).await?
-            );
+            println!("{}", send(&tx, TxPayload::UnisolateNode { node_id: node_addr, reason, gate: Some(gate) }).await?);
         }
         Cmd::SubmitBigi { tx, node_key, telemetry_file, gate_receipt, ligi_record } => {
             let node = KeyFile::load(&node_key)?;
@@ -1071,30 +1040,18 @@ async fn real_main() -> Result<(), String> {
             };
             println!(
                 "{}",
-                send(
-                    &tx,
-                    TxPayload::SubmitBigiTelemetry {
-                        node_id: node.address(),
-                        telemetry,
-                        ligi_record_id,
-                        gate_receipt_id,
-                        node_signature,
-                    },
-                )
-                .await?
+                send(&tx, TxPayload::SubmitBigiTelemetry { node_id: node.address(), telemetry, ligi_record_id, gate_receipt_id, node_signature },).await?
             );
         }
         Cmd::KemKeygen { out } => {
             let kp = PqKemKeypair::generate()?;
             let kf = PqKemKeyFile::from_keypair(&kp);
-            std::fs::write(&out, serde_json::to_string_pretty(&kf).map_err(|e| e.to_string())?)
-                .map_err(|e| format!("{}: {e}", out.display()))?;
+            std::fs::write(&out, serde_json::to_string_pretty(&kf).map_err(|e| e.to_string())?).map_err(|e| format!("{}: {e}", out.display()))?;
             println!("{}", kf.encapsulation_key_hex);
         }
         Cmd::SealEvidence { recipient, aad, input, out } => {
             let ek_bytes = if std::path::Path::new(&recipient).exists() {
-                let kf: PqKemKeyFile =
-                    serde_json::from_str(&std::fs::read_to_string(&recipient).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                let kf: PqKemKeyFile = serde_json::from_str(&std::fs::read_to_string(&recipient).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
                 hex::decode(kf.encapsulation_key_hex.trim()).map_err(|e| format!("invalid ek hex: {e}"))?
             } else {
                 hex::decode(recipient.trim()).map_err(|e| format!("invalid recipient ek hex: {e}"))?
@@ -1103,17 +1060,14 @@ async fn real_main() -> Result<(), String> {
             let env = pq_vault::seal_evidence(&ek_bytes, aad.as_bytes(), &plaintext)?;
             let pc = env.plaintext_commitment;
             let ec = env.envelope_commitment();
-            std::fs::write(&out, serde_json::to_string_pretty(&env).map_err(|e| e.to_string())?)
-                .map_err(|e| format!("{}: {e}", out.display()))?;
+            std::fs::write(&out, serde_json::to_string_pretty(&env).map_err(|e| e.to_string())?).map_err(|e| format!("{}: {e}", out.display()))?;
             println!("plaintext_commitment {pc}");
             println!("envelope_commitment {ec}");
         }
         Cmd::OpenEvidence { kem_key, aad, input, out } => {
-            let kf: PqKemKeyFile =
-                serde_json::from_str(&std::fs::read_to_string(&kem_key).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let kf: PqKemKeyFile = serde_json::from_str(&std::fs::read_to_string(&kem_key).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
             let kp = kf.to_keypair()?;
-            let env: PqSealedEnvelope =
-                serde_json::from_str(&std::fs::read_to_string(&input).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let env: PqSealedEnvelope = serde_json::from_str(&std::fs::read_to_string(&input).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
             let plaintext = pq_vault::open_evidence(&kp, aad.as_bytes(), &env)?;
             std::fs::write(&out, &plaintext).map_err(|e| format!("{}: {e}", out.display()))?;
             println!("verified plaintext_commitment {}", env.plaintext_commitment);

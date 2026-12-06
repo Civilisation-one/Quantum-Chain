@@ -14,9 +14,9 @@ pub mod keyfile;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
-use serde::{Deserialize, Serialize};
 use civ1_core::crypto::Keypair;
 use civ1_core::types::{SignedTx, Transaction, TxPayload};
+use serde::{Deserialize, Serialize};
 
 /// What to sign: everything a transaction needs besides the key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

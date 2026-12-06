@@ -12,9 +12,9 @@ use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde_json::{json, Value};
 use civ1_core::crypto::Hash32;
 use civ1_core::types::SignedTx;
+use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
 use crate::node::{Event, Shared};
@@ -170,6 +170,22 @@ async fn bigi_record(State(s): S, Path(id): Path<String>) -> Response {
         Ok(id) => found(s.chain.read().unwrap().state.bigi_telemetry.get(&id).cloned()),
         Err(e) => e,
     }
+}
+
+async fn ligi_record(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.ligi_telemetry.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+/// Lists LIGI record ids (newest heights last) with their physics verdict, so clients can reference
+/// a record, e.g. for M13 hybridization.
+async fn ligi_list(State(s): S) -> Json<Value> {
+    let c = s.chain.read().unwrap();
+    let mut rows: Vec<_> = c.state.ligi_telemetry.values().map(|r| (r.height, hex::encode(r.id.0), hex::encode(r.node_id.0), r.physics_valid)).collect();
+    rows.sort();
+    Json(Value::Array(rows.into_iter().map(|(height, id, node, ok)| json!({ "id": id, "node_id": node, "height": height, "physics_valid": ok })).collect()))
 }
 
 async fn m13_hybrid(State(s): S, Path(id): Path<String>) -> Response {
@@ -471,9 +487,7 @@ struct EnvelopeSubmission {
 }
 
 async fn submit_envelope(State(s): S, Json(req): Json<EnvelopeSubmission>) -> Response {
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as u64);
+    let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
     let payload_hash = req.tx.hash();
     if let Err(e) = req.envelope.verify(&payload_hash, now_ms) {
         return err(StatusCode::FORBIDDEN, format!("ConsentGate Null-Policy reject: {e}"));
@@ -569,6 +583,8 @@ pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
         .route("/sensor-approval/{id}", get(sensor_approval))
         .route("/knowledge/{id}", get(knowledge_record))
         .route("/isolated/{id}", get(isolated_node))
+        .route("/ligi", get(ligi_list))
+        .route("/ligi/{id}", get(ligi_record))
         .route("/bigi/{id}", get(bigi_record))
         .route("/m13/{id}", get(m13_hybrid))
         .route("/immune/status", get(immune_status))

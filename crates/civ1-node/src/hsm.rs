@@ -5,9 +5,7 @@
 
 use std::path::Path;
 
-use aegisnet_hsm::{
-    atomic_sign_hybrid, verify_json, Channel, HsmAtomicSigner, SignedTimeline, SoftwareMlDsa65,
-};
+use aegisnet_hsm::{atomic_sign_hybrid, verify_json, Channel, HsmAtomicSigner, SignedTimeline, SoftwareMlDsa65};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,12 +37,7 @@ impl HsmAuditBridge {
             (None, None, None) => None,
             _ => return Err("HSM requires pkcs11_lib, pin, and key_label together".into()),
         };
-        Ok(Self {
-            hsm,
-            pq: SoftwareMlDsa65::generate(),
-            timeline: SignedTimeline::generate(),
-            software_counter: 0,
-        })
+        Ok(Self { hsm, pq: SoftwareMlDsa65::generate(), timeline: SignedTimeline::generate(), software_counter: 0 })
     }
 
     pub fn has_hsm(&self) -> bool {
@@ -64,26 +57,14 @@ impl HsmAuditBridge {
     pub fn sign_and_record(&mut self, channel: Channel, payload: &[u8]) -> Result<HsmSignedEvent, String> {
         let (state_counter, classical_sig_hex, ml_dsa_sig_hex) = if let Some(hsm) = self.hsm.as_mut() {
             let hybrid = atomic_sign_hybrid(hsm, &self.pq, payload).map_err(|e| format!("hybrid sign failed: {e}"))?;
-            (
-                hybrid.classical.state_counter,
-                Some(hex::encode(&hybrid.classical.signature)),
-                hex::encode(&hybrid.ml_dsa.signature),
-            )
+            (hybrid.classical.state_counter, Some(hex::encode(&hybrid.classical.signature)), hex::encode(&hybrid.ml_dsa.signature))
         } else {
-            self.software_counter = self
-                .software_counter
-                .checked_add(1)
-                .ok_or_else(|| "software counter exhausted".to_string())?;
-            let pq_sig = self
-                .pq
-                .sign_bound(self.software_counter, payload)
-                .map_err(|e| format!("ML-DSA sign failed: {e}"))?;
+            self.software_counter = self.software_counter.checked_add(1).ok_or_else(|| "software counter exhausted".to_string())?;
+            let pq_sig = self.pq.sign_bound(self.software_counter, payload).map_err(|e| format!("ML-DSA sign failed: {e}"))?;
             (self.software_counter, None, hex::encode(&pq_sig.signature))
         };
 
-        self.timeline
-            .append(channel, payload)
-            .map_err(|e| format!("timeline append failed: {e}"))?;
+        self.timeline.append(channel, payload).map_err(|e| format!("timeline append failed: {e}"))?;
 
         Ok(HsmSignedEvent {
             state_counter,

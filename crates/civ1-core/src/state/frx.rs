@@ -411,11 +411,8 @@ impl State {
     /// account holds LP shares. A country record alone implies no pool (registry README).
     pub fn dex_listings(&self) -> Vec<DexListing> {
         let admin = format!("civ1-validators>2/3:{}", self.validators.hash());
-        let upgrade = format!(
-            "civ1-protocol-upgrade:>2/3-validators,lead>={}-blocks;frx-timelock={}-blocks",
-            self.params.min_upgrade_lead_blocks,
-            frx::TIMELOCK_BLOCKS
-        );
+        let upgrade =
+            format!("civ1-protocol-upgrade:>2/3-validators,lead>={}-blocks;frx-timelock={}-blocks", self.params.min_upgrade_lead_blocks, frx::TIMELOCK_BLOCKS);
         let mut out = Vec::new();
         for c in self.countries.values() {
             for (asset, p) in self.frx_pools.iter() {

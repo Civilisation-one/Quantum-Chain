@@ -23,10 +23,6 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use clap::{Parser, Subcommand};
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use civ1_core::bridge::{self, AssetInfo, BridgeCommittee, DepositRecord, EthAddress, Withdrawal};
 use civ1_core::crypto::{address_of, Address, Hash32, Keypair};
 use civ1_core::state::Account;
@@ -35,6 +31,10 @@ use civ1_node::config::{password_from_env, read_password_file, KeyFile};
 use civ1_node::eth::{
     self, call_data, keccak, revert_reason, word, word_address, word_to_address, word_to_u64, word_u64, Eip1559Tx, EthKey, EthKeyFile, EthRpc,
 };
+use clap::{Parser, Subcommand};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tracing::{error, info, warn};
 
 #[derive(Parser)]
@@ -494,11 +494,8 @@ impl Relayer {
         if ok {
             info!(id, %recipient, "withdrawal released on Base");
         } else {
-            self.alarm(
-                asset,
-                format!("the vault released withdrawal {id} ({amount:?} to {recipient}), which doesn't match Civ1's record {:?}", rows.first()),
-            )
-            .await;
+            self.alarm(asset, format!("the vault released withdrawal {id} ({amount:?} to {recipient}), which doesn't match Civ1's record {:?}", rows.first()))
+                .await;
         }
         Ok(())
     }

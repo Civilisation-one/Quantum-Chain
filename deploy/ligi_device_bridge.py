@@ -132,8 +132,11 @@ def build_telemetry(device_id: str, device_platform: str, sensors: dict) -> dict
 
 
 def validate_physics(telemetry: dict) -> tuple[bool, str]:
-    z = telemetry["accel_micro"][2]
-    if abs(z - GRAVITY_Z_MICRO) <= GRAVITY_TOLERANCE_MICRO:
+    # Orientation-independent, integer-only; mirrors civ1-core `validate_ligi_physics`.
+    sq = sum(int(v) * int(v) for v in telemetry["accel_micro"])
+    lo = GRAVITY_Z_MICRO - GRAVITY_TOLERANCE_MICRO
+    hi = GRAVITY_Z_MICRO + GRAVITY_TOLERANCE_MICRO
+    if lo * lo <= sq <= hi * hi:
         return True, "STABLE_REALITY"
     return False, "PHYSICS_ANOMALY_DETECTED"
 

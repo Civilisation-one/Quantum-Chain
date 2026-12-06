@@ -1,22 +1,13 @@
 mod common;
 
 use civ1_core::crypto::{hash, hash_borsh, Hash32, Keypair};
-use civ1_core::nexus::{
-    sensor_approval_key, BigiTelemetry, ConsentGateReceipt, Envelope, EntityKind, InterfaceDirection, LigiTelemetry,
-};
+use civ1_core::nexus::{sensor_approval_key, BigiTelemetry, ConsentGateReceipt, EntityKind, Envelope, InterfaceDirection, LigiTelemetry};
 use civ1_core::state::{State, TxError};
 use civ1_core::thinline::EvidenceLabel;
 use civ1_core::types::{EnrollmentPayload, NodeClass, ResourceClass, Transaction, TxPayload};
 
 fn make_tx(chain_id: &str, sender: &Keypair, nonce: u64, payload: TxPayload) -> civ1_core::types::SignedTx {
-    Transaction {
-        chain_id: chain_id.to_string(),
-        sender_public_key: sender.public().clone(),
-        nonce,
-        fee: 0,
-        payload,
-    }
-    .sign_with_min_fee(sender, 10, 1)
+    Transaction { chain_id: chain_id.to_string(), sender_public_key: sender.public().clone(), nonce, fee: 0, payload }.sign_with_min_fee(sender, 10, 1)
 }
 
 #[test]
@@ -29,12 +20,7 @@ fn nexus_consent_gate_ligi_preapproval_immuneos_and_knowledge_ledger() {
     let now = common::GENESIS_TIME;
 
     // 1. Register H/A/M/S entity
-    let tx0 = make_tx(
-        &chain_id,
-        &operator,
-        0,
-        TxPayload::RegisterEntity { kind: EntityKind::Human, metadata_hash: Hash32([9; 32]) },
-    );
+    let tx0 = make_tx(&chain_id, &operator, 0, TxPayload::RegisterEntity { kind: EntityKind::Human, metadata_hash: Hash32([9; 32]) });
     state.apply_tx(&tx0, now, 1).unwrap();
     assert_eq!(state.entities.get(&operator.address()).unwrap().kind, EntityKind::Human);
 
@@ -87,20 +73,10 @@ fn nexus_consent_gate_ligi_preapproval_immuneos_and_knowledge_ledger() {
             node_signature: sig_before,
         },
     );
-    assert_eq!(
-        state.apply_tx(&tx_unapproved, now, 1),
-        Err(TxError::Rejected("sensor connection not pre-approved"))
-    );
+    assert_eq!(state.apply_tx(&tx_unapproved, now, 1), Err(TxError::Rejected("sensor connection not pre-approved")));
 
     // 4. Approve sensor connection via ConsentGate (H2M)
-    let gate = ConsentGateReceipt::issue(
-        &operator,
-        InterfaceDirection::H2M,
-        node.address(),
-        "sensor:connect",
-        0,
-        None,
-    );
+    let gate = ConsentGateReceipt::issue(&operator, InterfaceDirection::H2M, node.address(), "sensor:connect", 0, None);
     let gate_id = gate.receipt_hash;
     let tx2 = make_tx(
         &chain_id,
@@ -124,21 +100,9 @@ fn nexus_consent_gate_ligi_preapproval_immuneos_and_knowledge_ledger() {
         &chain_id,
         &operator,
         3,
-        TxPayload::SubmitLigiTelemetry {
-            node_id: node.address(),
-            telemetry: good_telemetry.clone(),
-            gate_receipt_id: gate_id,
-            node_signature: sig_good,
-        },
+        TxPayload::SubmitLigiTelemetry { node_id: node.address(), telemetry: good_telemetry.clone(), gate_receipt_id: gate_id, node_signature: sig_good },
     );
-    let env = Envelope::sign(
-        &operator,
-        InterfaceDirection::H2M,
-        3,
-        "2026-12-05T21:45:00Z",
-        gate,
-        tx3.hash(),
-    );
+    let env = Envelope::sign(&operator, InterfaceDirection::H2M, 3, "2026-12-05T21:45:00Z", gate, tx3.hash());
     env.verify(&tx3.hash(), now).unwrap();
     state.apply_tx(&tx3, now, 2).unwrap();
     assert_eq!(state.ligi_telemetry.len(), 1);
@@ -178,10 +142,7 @@ fn nexus_consent_gate_ligi_preapproval_immuneos_and_knowledge_ledger() {
             node_signature: good_telemetry.sign(&node), // note: wrong sig rejected first; sign bad_telemetry properly:
         },
     );
-    assert_eq!(
-        state.apply_tx(&tx5, now, 3),
-        Err(TxError::Rejected("invalid node signature on LIGI telemetry"))
-    );
+    assert_eq!(state.apply_tx(&tx5, now, 3), Err(TxError::Rejected("invalid node signature on LIGI telemetry")));
 
     let mut anomaly = good_telemetry;
     anomaly.accel_micro[2] = 15_000_000;
@@ -191,12 +152,7 @@ fn nexus_consent_gate_ligi_preapproval_immuneos_and_knowledge_ledger() {
         &chain_id,
         &operator,
         5,
-        TxPayload::SubmitLigiTelemetry {
-            node_id: node.address(),
-            telemetry: anomaly.clone(),
-            gate_receipt_id: gate_id,
-            node_signature: sig_anomaly.clone(),
-        },
+        TxPayload::SubmitLigiTelemetry { node_id: node.address(), telemetry: anomaly.clone(), gate_receipt_id: gate_id, node_signature: sig_anomaly.clone() },
     );
     state.apply_tx(&tx6, now, 3).unwrap();
     assert!(state.isolated_nodes.get(&node.address()).unwrap().active);
@@ -206,36 +162,17 @@ fn nexus_consent_gate_ligi_preapproval_immuneos_and_knowledge_ledger() {
         &chain_id,
         &operator,
         6,
-        TxPayload::SubmitLigiTelemetry {
-            node_id: node.address(),
-            telemetry: anomaly,
-            gate_receipt_id: gate_id,
-            node_signature: sig_anomaly,
-        },
+        TxPayload::SubmitLigiTelemetry { node_id: node.address(), telemetry: anomaly, gate_receipt_id: gate_id, node_signature: sig_anomaly },
     );
-    assert_eq!(
-        state.apply_tx(&tx7, now, 4),
-        Err(TxError::Rejected("node is isolated by AegisNet ImmuneOS"))
-    );
+    assert_eq!(state.apply_tx(&tx7, now, 4), Err(TxError::Rejected("node is isolated by AegisNet ImmuneOS")));
 
     // 7b. Operator unisolates node with valid ConsentGate (`immune:unisolate`)
-    let unisolate_gate = ConsentGateReceipt::issue(
-        &operator,
-        InterfaceDirection::H2M,
-        node.address(),
-        "immune:unisolate",
-        0,
-        None,
-    );
+    let unisolate_gate = ConsentGateReceipt::issue(&operator, InterfaceDirection::H2M, node.address(), "immune:unisolate", 0, None);
     let tx8 = make_tx(
         &chain_id,
         &operator,
         6,
-        TxPayload::UnisolateNode {
-            node_id: node.address(),
-            reason: "sensor recalibrated".into(),
-            gate: Some(unisolate_gate),
-        },
+        TxPayload::UnisolateNode { node_id: node.address(), reason: "sensor recalibrated".into(), gate: Some(unisolate_gate) },
     );
     state.apply_tx(&tx8, now, 4).unwrap();
     assert!(!state.isolated_nodes.get(&node.address()).unwrap().active);

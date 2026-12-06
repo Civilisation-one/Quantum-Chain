@@ -69,10 +69,7 @@ impl Default for ImmuneAgent {
 
 impl ImmuneAgent {
     pub fn new() -> Self {
-        Self {
-            sentinels: BTreeMap::new(),
-            ringbuffer: VecDeque::with_capacity(256),
-        }
+        Self { sentinels: BTreeMap::new(), ringbuffer: VecDeque::with_capacity(256) }
     }
 
     /// Register or refresh a sentinel heartbeat, evaluating VFE bounds (`vfe_guard_3946`).
@@ -92,15 +89,7 @@ impl ImmuneAgent {
             SentinelStatus::Online
         };
 
-        self.sentinels.insert(
-            node_id.clone(),
-            SentinelRecord {
-                node_id: node_id.clone(),
-                last_seen_ms: now_ms,
-                vfe_micro,
-                status,
-            },
-        );
+        self.sentinels.insert(node_id.clone(), SentinelRecord { node_id: node_id.clone(), last_seen_ms: now_ms, vfe_micro, status });
 
         if status == SentinelStatus::Isolated {
             let msg = format!("IMMUNEOS_ISOLATE:{node_id}:vfe_micro={vfe_micro}");
@@ -115,14 +104,8 @@ impl ImmuneAgent {
     /// Execute LOKI Horizontal Gene Transfer across measured active sentinels within TTL.
     pub fn execute_hgt_sync(&mut self, payload: impl Into<String>, now_ms: u64) -> HgtSyncResult {
         self.push_ring(payload.into());
-        let online = self
-            .sentinels
-            .values()
-            .filter(|s| {
-                s.status != SentinelStatus::Isolated
-                    && now_ms.saturating_sub(s.last_seen_ms) <= SENTINEL_TTL_MS
-            })
-            .count();
+        let online =
+            self.sentinels.values().filter(|s| s.status != SentinelStatus::Isolated && now_ms.saturating_sub(s.last_seen_ms) <= SENTINEL_TTL_MS).count();
 
         HgtSyncResult {
             status: if online > 0 { "HGT_SYNC_COMPLETE" } else { "HGT_SYNC_UNVERIFIED" },
@@ -133,19 +116,9 @@ impl ImmuneAgent {
     }
 
     pub fn status(&self, now_ms: u64) -> ImmuneStatus {
-        let online_sentinels = self
-            .sentinels
-            .values()
-            .filter(|s| {
-                s.status != SentinelStatus::Isolated
-                    && now_ms.saturating_sub(s.last_seen_ms) <= SENTINEL_TTL_MS
-            })
-            .count();
-        let isolated_sentinels = self
-            .sentinels
-            .values()
-            .filter(|s| s.status == SentinelStatus::Isolated)
-            .count();
+        let online_sentinels =
+            self.sentinels.values().filter(|s| s.status != SentinelStatus::Isolated && now_ms.saturating_sub(s.last_seen_ms) <= SENTINEL_TTL_MS).count();
+        let isolated_sentinels = self.sentinels.values().filter(|s| s.status == SentinelStatus::Isolated).count();
         ImmuneStatus {
             version: IMMUNEOS_VERSION,
             loki_sync_token: LOKI_SYNC_TOKEN,

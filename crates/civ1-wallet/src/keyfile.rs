@@ -4,8 +4,8 @@
 //! encrypted with Argon2id (64 MiB, 3 passes) and XChaCha20-Poly1305, with the public key as the
 //! associated data so a ciphertext can't be moved to a different key file.
 
-use serde::{Deserialize, Serialize};
 use civ1_core::crypto::{random_bytes, Keypair, PublicKey};
+use serde::{Deserialize, Serialize};
 
 /// Argon2id cost: 64 MiB, 3 passes (OWASP-recommended range).
 pub const KDF_M_COST_KIB: u32 = 64 * 1024;

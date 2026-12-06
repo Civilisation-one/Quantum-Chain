@@ -8,7 +8,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use chacha20poly1305::aead::{AeadInPlace, KeyInit};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce, Tag};
 use ml_kem::kem::{Decapsulate, KeyExport};
-use ml_kem::{B32, Ciphertext, DecapsulationKey, EncapsulationKey, MlKem768, Seed};
+use ml_kem::{Ciphertext, DecapsulationKey, EncapsulationKey, MlKem768, Seed, B32};
 use serde::{Deserialize, Serialize};
 
 use crate::crypto::{self, Hash32};
@@ -63,11 +63,7 @@ pub struct PqKemKeyFile {
 
 impl PqKemKeyFile {
     pub fn from_keypair(kp: &PqKemKeypair) -> Self {
-        Self {
-            algorithm: "ML-KEM-768".to_string(),
-            encapsulation_key_hex: hex::encode(kp.encapsulation_key_bytes()),
-            seed_hex: hex::encode(kp.seed_bytes()),
-        }
+        Self { algorithm: "ML-KEM-768".to_string(), encapsulation_key_hex: hex::encode(kp.encapsulation_key_bytes()), seed_hex: hex::encode(kp.seed_bytes()) }
     }
 
     pub fn to_keypair(&self) -> Result<PqKemKeypair, String> {
@@ -140,17 +136,11 @@ pub fn seal_evidence_deterministic(
     let cipher = ChaCha20Poly1305::new(Key::from_slice(&key_bytes));
 
     let mut buffer = plaintext.to_vec();
-    let tag = cipher
-        .encrypt_in_place_detached(Nonce::from_slice(&aead_nonce), aad, &mut buffer)
-        .map_err(|_| "ChaCha20-Poly1305 encryption failed".to_string())?;
+    let tag =
+        cipher.encrypt_in_place_detached(Nonce::from_slice(&aead_nonce), aad, &mut buffer).map_err(|_| "ChaCha20-Poly1305 encryption failed".to_string())?;
     buffer.extend_from_slice(tag.as_slice());
 
-    Ok(PqSealedEnvelope {
-        kem_ciphertext,
-        aead_nonce,
-        ciphertext: buffer,
-        plaintext_commitment: plaintext_commitment(plaintext),
-    })
+    Ok(PqSealedEnvelope { kem_ciphertext, aead_nonce, ciphertext: buffer, plaintext_commitment: plaintext_commitment(plaintext) })
 }
 
 /// Open and authenticate a [`PqSealedEnvelope`] using the recipient's [`PqKemKeypair`].
@@ -162,11 +152,7 @@ pub fn open_evidence(recipient: &PqKemKeypair, aad: &[u8], env: &PqSealedEnvelop
     if env.ciphertext.len() < AEAD_TAG_LEN {
         return Err("AEAD ciphertext shorter than authentication tag".to_string());
     }
-    let ct_arr: &Ciphertext<MlKem768> = env
-        .kem_ciphertext
-        .as_slice()
-        .try_into()
-        .map_err(|_| "invalid ML-KEM-768 ciphertext length".to_string())?;
+    let ct_arr: &Ciphertext<MlKem768> = env.kem_ciphertext.as_slice().try_into().map_err(|_| "invalid ML-KEM-768 ciphertext length".to_string())?;
     let shared_secret = recipient.dk.decapsulate(ct_arr);
 
     let key_bytes = derive_aead_key(shared_secret.as_slice(), &env.kem_ciphertext, &env.aead_nonce, aad);

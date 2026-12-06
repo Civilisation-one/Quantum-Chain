@@ -6,12 +6,12 @@ use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
+use civ1_core::bridge::EthAddress;
+use civ1_core::crypto::random_bytes;
 use k256::ecdsa::SigningKey;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha3::{Digest, Keccak256};
-use civ1_core::bridge::EthAddress;
-use civ1_core::crypto::random_bytes;
 
 use crate::config::{decrypt_secret, encrypt_secret, write_secret_file, EncryptedSeed};
 

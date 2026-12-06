@@ -141,10 +141,7 @@ impl ConsentGateReceipt {
         expires_at_ms: u64,
         root_authority_grant: &Option<Hash32>,
     ) -> Hash32 {
-        hash_borsh(
-            nexus_ctx::CONSENT_GATE,
-            &(interface, granter, grantee, scope, expires_at_ms, root_authority_grant),
-        )
+        hash_borsh(nexus_ctx::CONSENT_GATE, &(interface, granter, grantee, scope, expires_at_ms, root_authority_grant))
     }
 
     pub fn issue(
@@ -159,16 +156,7 @@ impl ConsentGateReceipt {
         let granter_addr = granter.address();
         let receipt_hash = Self::compute_hash(interface, &granter_addr, &grantee, &scope, expires_at_ms, &root_authority_grant);
         let signature = granter.sign(nexus_ctx::CONSENT_GATE, &receipt_hash.0);
-        Self {
-            receipt_hash,
-            interface,
-            granter_public_key: granter.public().clone(),
-            grantee,
-            scope,
-            expires_at_ms,
-            root_authority_grant,
-            signature,
-        }
+        Self { receipt_hash, interface, granter_public_key: granter.public().clone(), grantee, scope, expires_at_ms, root_authority_grant, signature }
     }
 
     pub fn granter_address(&self) -> Address {
@@ -186,14 +174,7 @@ impl ConsentGateReceipt {
         if self.interface.requires_root_authority_grant() && self.root_authority_grant.is_none() {
             return Err("root authority grant required for autonomous interface");
         }
-        let expected = Self::compute_hash(
-            self.interface,
-            &self.granter_address(),
-            &self.grantee,
-            &self.scope,
-            self.expires_at_ms,
-            &self.root_authority_grant,
-        );
+        let expected = Self::compute_hash(self.interface, &self.granter_address(), &self.grantee, &self.scope, self.expires_at_ms, &self.root_authority_grant);
         if self.receipt_hash != expected {
             return Err("consent gate receipt hash mismatch");
         }
@@ -227,15 +208,7 @@ impl Envelope {
         payload_hash: Hash32,
     ) -> Self {
         let timestamp = timestamp.into();
-        let body = borsh::to_vec(&(
-            ENVELOPE_SCHEMA_VERSION,
-            interface,
-            nonce,
-            &timestamp,
-            &gate.receipt_hash,
-            &payload_hash,
-        ))
-        .unwrap();
+        let body = borsh::to_vec(&(ENVELOPE_SCHEMA_VERSION, interface, nonce, &timestamp, &gate.receipt_hash, &payload_hash)).unwrap();
         let signature = sender.sign(nexus_ctx::ENVELOPE, &body);
         Self {
             version: ENVELOPE_SCHEMA_VERSION.to_string(),
@@ -263,15 +236,8 @@ impl Envelope {
             return Err("envelope interface does not match consent gate");
         }
         self.gate.verify(now_ms)?;
-        let body = borsh::to_vec(&(
-            &self.version,
-            self.interface,
-            self.nonce,
-            &self.timestamp,
-            &self.gate.receipt_hash,
-            &self.payload_hash,
-        ))
-        .map_err(|_| "envelope encode error")?;
+        let body = borsh::to_vec(&(&self.version, self.interface, self.nonce, &self.timestamp, &self.gate.receipt_hash, &self.payload_hash))
+            .map_err(|_| "envelope encode error")?;
         if !crypto::verify(&self.sender_public_key, nexus_ctx::ENVELOPE, &body, &self.signature) {
             return Err("invalid envelope signature");
         }
@@ -316,15 +282,7 @@ impl LigiTelemetry {
     pub fn compute_state_hash(&self) -> Hash32 {
         hash_borsh(
             nexus_ctx::LIGI_TELEMETRY,
-            &(
-                &self.device_id,
-                &self.device_platform,
-                self.timestamp_ms,
-                self.photonic_lux_milli,
-                self.accel_micro,
-                self.gyro_micro,
-                self.qml_vector,
-            ),
+            &(&self.device_id, &self.device_platform, self.timestamp_ms, self.photonic_lux_milli, self.accel_micro, self.gyro_micro, self.qml_vector),
         )
     }
 
@@ -351,9 +309,12 @@ pub struct LigiRecord {
 
 /// Deterministic integer fixed-point physics check (`MOD-ASI-005`).
 pub fn validate_ligi_physics(telemetry: &LigiTelemetry) -> (bool, &'static str) {
-    let z = telemetry.accel_micro[2];
-    let dev = z.abs_diff(GRAVITY_Z_MICRO);
-    if dev <= GRAVITY_TOLERANCE_MICRO as u64 {
+    // Orientation-independent: a device at rest measures |a| ~ g whatever its tilt, so compare the
+    // acceleration magnitude with g. Pure i128 integer math (no floats) keeps this deterministic.
+    let sq: i128 = telemetry.accel_micro.iter().map(|&v| (v as i128) * (v as i128)).sum();
+    let lo = (GRAVITY_Z_MICRO - GRAVITY_TOLERANCE_MICRO) as i128;
+    let hi = (GRAVITY_Z_MICRO + GRAVITY_TOLERANCE_MICRO) as i128;
+    if sq >= lo * lo && sq <= hi * hi {
         (true, "STABLE_REALITY")
     } else {
         (false, "PHYSICS_ANOMALY_DETECTED")
@@ -519,11 +480,7 @@ pub fn evaluate_bigi_tolerance(t: &BigiTelemetry) -> Result<BigiAssessment, &'st
     let needs_dampening = t.volatility_high || effective_provenance_ppm < BIGI_DAMPEN_PROVENANCE_PPM;
     let mut tanh_activated_micro = [0i64; 6];
     for (i, &raw) in t.raw_channels_micro.iter().enumerate() {
-        let pre_tanh = if needs_dampening {
-            ((raw as i128 * BIGI_CYTOKINE_DAMPENER_PPM as i128) / BIGI_SCALE as i128) as i64
-        } else {
-            raw
-        };
+        let pre_tanh = if needs_dampening { ((raw as i128 * BIGI_CYTOKINE_DAMPENER_PPM as i128) / BIGI_SCALE as i128) as i64 } else { raw };
         tanh_activated_micro[i] = fixed_tanh_micro(pre_tanh);
     }
 
@@ -576,31 +533,9 @@ pub struct M13HybridRecord {
     pub height: u64,
 }
 
-pub fn hybridize_m13(
-    node_id: Address,
-    bigi: &BigiTelemetry,
-    bigi_eval: &BigiAssessment,
-    ligi: &LigiTelemetry,
-    height: u64,
-) -> M13HybridRecord {
-    let ligi_channels = [
-        ligi.accel_micro[0],
-        ligi.accel_micro[1],
-        ligi.accel_micro[2],
-        ligi.gyro_micro[0],
-        ligi.gyro_micro[1],
-        ligi.photonic_lux_milli,
-    ];
-    let m13_commitment = hash_borsh(
-        nexus_ctx::M13_HYBRID,
-        &(
-            &node_id,
-            &bigi.state_hash,
-            &ligi.state_hash,
-            bigi_eval.tanh_activated_micro,
-            ligi_channels,
-        ),
-    );
+pub fn hybridize_m13(node_id: Address, bigi: &BigiTelemetry, bigi_eval: &BigiAssessment, ligi: &LigiTelemetry, height: u64) -> M13HybridRecord {
+    let ligi_channels = [ligi.accel_micro[0], ligi.accel_micro[1], ligi.accel_micro[2], ligi.gyro_micro[0], ligi.gyro_micro[1], ligi.photonic_lux_milli];
+    let m13_commitment = hash_borsh(nexus_ctx::M13_HYBRID, &(&node_id, &bigi.state_hash, &ligi.state_hash, bigi_eval.tanh_activated_micro, ligi_channels));
     let id = hash_borsh(b"civ1/m13/record/v1", &(&node_id, &m13_commitment, height));
     M13HybridRecord {
         id,
@@ -618,12 +553,7 @@ pub fn hybridize_m13(
 pub struct VSha3946Validator;
 
 impl VSha3946Validator {
-    pub fn validate_sensor_approval(
-        gate: &ConsentGateReceipt,
-        operator: &Address,
-        node_id: &Address,
-        now_ms: u64,
-    ) -> Result<(), &'static str> {
+    pub fn validate_sensor_approval(gate: &ConsentGateReceipt, operator: &Address, node_id: &Address, now_ms: u64) -> Result<(), &'static str> {
         gate.verify(now_ms)?;
         if gate.granter_address() != *operator {
             return Err("VSha-3946: consent gate granter must be node operator");
@@ -646,38 +576,17 @@ mod tests {
     fn consent_gate_and_envelope_roundtrip_and_null_policy() {
         let operator = Keypair::from_seed([1; 32]);
         let node = Keypair::from_seed([2; 32]);
-        let gate = ConsentGateReceipt::issue(
-            &operator,
-            InterfaceDirection::H2M,
-            node.address(),
-            "sensor:connect",
-            2_000_000,
-            None,
-        );
+        let gate = ConsentGateReceipt::issue(&operator, InterfaceDirection::H2M, node.address(), "sensor:connect", 2_000_000, None);
         assert!(gate.verify(1_000_000).is_ok());
         assert!(gate.verify(3_000_000).is_err(), "expired gate rejected");
 
         let payload_hash = Hash32([7; 32]);
-        let env = Envelope::sign(
-            &operator,
-            InterfaceDirection::H2M,
-            1,
-            "2026-12-05T21:00:00Z",
-            gate.clone(),
-            payload_hash,
-        );
+        let env = Envelope::sign(&operator, InterfaceDirection::H2M, 1, "2026-12-05T21:00:00Z", gate.clone(), payload_hash);
         assert!(env.verify(&payload_hash, 1_000_000).is_ok());
         assert!(env.verify(&Hash32([8; 32]), 1_000_000).is_err(), "payload mismatch rejected");
 
         // Autonomous A2M without Root Authority Grant must fail-closed.
-        let bad_a2m = ConsentGateReceipt::issue(
-            &operator,
-            InterfaceDirection::A2M,
-            node.address(),
-            "sensor:connect",
-            0,
-            None,
-        );
+        let bad_a2m = ConsentGateReceipt::issue(&operator, InterfaceDirection::A2M, node.address(), "sensor:connect", 0, None);
         assert!(bad_a2m.verify(1_000_000).is_err());
     }
 
@@ -697,6 +606,12 @@ mod tests {
         assert_eq!(validate_ligi_physics(&t), (true, "STABLE_REALITY"));
 
         t.accel_micro[2] = 12_000_000;
+        assert_eq!(validate_ligi_physics(&t), (false, "PHYSICS_ANOMALY_DETECTED"));
+
+        // A tilted device at rest is valid when |a| ~ g, e.g. 9.35 reads too low and fails, 9.81 passes.
+        t.accel_micro = [-956_531, 7_305_886, 6_476_500];
+        assert_eq!(validate_ligi_physics(&t), (true, "STABLE_REALITY"));
+        t.accel_micro = [-956_531, 7_305_886, 5_760_721];
         assert_eq!(validate_ligi_physics(&t), (false, "PHYSICS_ANOMALY_DETECTED"));
     }
 

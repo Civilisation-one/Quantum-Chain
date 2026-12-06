@@ -1,6 +1,6 @@
 # Super Nodes SN0, SN1, and SN2 — Status & Phase 1 Readiness Report
 
-**Date:** 2026-12-05  
+**Date:** 2026-12-06  
 **Target Chain:** `Civilisation-one/Quantum-Chain` (`0.2.0-dev`, Protocol v1–v5 + Nexus / HSM / LIGI / BiGi / M13 / ML-KEM-768 / ImmuneOS v8.0.3)  
 **Root Authority:** `@bis3946` (NuN Nexus of Unity)
 
@@ -10,8 +10,8 @@
 
 | Node | Identity & Host | Ledger Status | Live Runtime Connectivity | Phase 1 Readiness Verdict |
 |---|---|---|---|---|
-| **SN2** | `@bis3946` · `bis3946-pc` (Ubuntu 24.04.4 LTS, `node_id: 32`, `963f99bb3164e342…`) | **Active** (`core`, `tier_rank: 5`) | **ONLINE** (`127.0.0.1:3960`, `:8787`, `:8790`, `:3946`, `api.nun.nexus`, `35.195.114.0`, Omni-Mesh Tangle publishing) | **READY NOW (100%)** — Can immediately launch Phase 1 genesis validator, RPC, faucet, HSM bridge, and LIGI/BiGi telemetry |
-| **SN0** | `@bis3946` · Samsung Galaxy S25 Ultra 5G / Termux (`node_id: 0`, `255512a327c88b04…`) | **Active** (`core`, `tier_rank: 0`, Root Authority) | **DETACHED / OFFLINE FROM SN2** (SSH tunnel `127.0.0.1:18093` closed; no USB/ADB attached; 0 recent public Tangle tips) | **CODE-READY / LINK PENDING** — All Termux LIGI/BiGi/SoftHSM code is ready; requires re-opening SSH/WireGuard link & syncing new bridges |
+| **SN2** | `@bis3946` · `bis3946-pc` (Ubuntu 24.04.4 LTS, `node_id: 32`, `963f99bb3164e342…`) | **Active** (`core`, `tier_rank: 5`) | **ONLINE** (`127.0.0.1:3960`, `:8787`, `:8790`, `:3946`, `:3950`, `:5001`–`:5003`, `:8094`, `8650`–`8653`, `:8660`, `api.nun.nexus`) | **STAGE 1A VERIFIED `[OK]`** — 4-validator `civ1-phase1-sn2` testnet live, WireGuard keys generated, persistent mesh ports active, LIGI/BiGi/M13/Knowledge/ML-KEM-768/HSM verified |
+| **SN0** | `@bis3946` · Samsung Galaxy S25 Ultra 5G / Termux (`node_id: 0`, `255512a327c88b04…`) | **Active** (`core`, `tier_rank: 0`, Root Authority) | **WIFI HOTSPOT LINK REPAIRED / INTERMITTENT SLEEP** (Dynamic gateway auto-detection deployed across `nun-sn0-reverse.service`, `nun-sn0-link.sh`, `nun_mesh_watchdog.py`; Termux `sshd` on `10.192.8.164:8022` requires Termux awake) | **BRIDGE & TUNNEL READY** — `mesh_identity.py` atomic write fix + `ligi_device_bridge.py` hardware-name matching + magnitude physics check deployed; attach via `deploy/phase1_live_check.sh` when Termux `sshd` is awake |
 | **SN1** | `@oovelma` · First External Super Node / CSO Secondary (`node_id: 1`, `2b2dc36f6f4d5a9a…`) | **Active** (`core`, `tier_rank: 5`) | **STANDBY / EXTERNAL** (No active local P2P/WireGuard link or recent public Tangle tips; `vm-velma` staged Oct 27) | **ONBOARDING REQUIRED FOR PHASE 1** — Needs ML-DSA-65 + ML-KEM-768 key ceremony, `ConsentGate` `RootAuthorityGrant`, and pinned P2P/WireGuard peer setup |
 
 ---
@@ -49,9 +49,13 @@ flowchart TB
 * **Quantum-Chain Build & Test Status on SN2:**
   * All workspace crates (`civ1-core`, `civ1-node`, `civ1-wallet` native + WASM) compile with **0 Clippy warnings** and **156/156 tests passing** (including `ML-DSA-65`, `ML-KEM-768` + `ChaCha20-Poly1305` `pq_vault`, `aegisnet-hsm 0.3.2`, `ImmuneOS v8.0.3`, `LIGI`, `BiGi v8.0.3`, `M13`, `consensus_sim`, `atomicity`, and 4-node TCP `e2e_testnet`).
 
-### Minor SN2 Items Before Multi-Host Launch
-1. `~/NuN/state/sn2_wg_private.key` and `sn2_wg_public.key` are currently `0`-byte placeholders — generate fresh WireGuard keys using `Quantum-Chain/deploy/` templates before linking external validators over P2P.
-2. Auxiliary Python mesh ports (`3950` `BiBg_bridge`, `5001`–`5003`) are not running as persistent daemons right now (can be started on demand or via `civ1` CLI bridges).
+### Resolved SN2 Operational Items (`2026-12-06`)
+1. **WireGuard Keys & Config Generated (`[OK]`):** `~/NuN/state/sn2_wg_private.key` (`0600`), `~/NuN/state/sn2_wg_public.key` (`0644`), and `~/NuN/state/sn2_wg0.conf` (`0600`, `10.77.0.2/24:51820`) generated from `Quantum-Chain/deploy/wg0.conf.example`.
+2. **Persistent Auxiliary Mesh Daemons Active (`[OK]`):** `nun-bibg-bridge.service` (`0.0.0.0:3950`, TCP-responsive SHA3-256 T10 commitment) and `nun-omni-mesh-ports.service` (`0.0.0.0:5001` Velma M2M, `5002` Torrent-Vault, `5003` LiGi v5.0) are running via `systemd --user` without `nun_daemon.sh` (`pkill -9 -f python` avoided).
+3. **Phase 1 Stage 1A Live Verification (`[OK]`):**
+   * 4-validator `civ1-phase1-sn2` cluster running on `127.0.0.1:26650`–`26653` (P2P) and `127.0.0.1:8650`–`8653` (RPC + CORS `*`).
+   * `/explorer` (`200 OK`), `/immune/status` (`8.0.3-sovereign`), `/ligi`, and WASM DEX (`127.0.0.1:8660/index.html`, `civ1_wallet_bg.wasm` `200 OK`) live.
+   * End-to-end verified on-chain: `register-entity`, `enroll`, `approve-sensor` (`ConsentGate`), `submit-ligi` (orientation-independent integer magnitude `|a| ≈ 9.81 m/s²`), `submit-bigi` + `M13HybridRecord` (`bigi_records: 1, m13_hybrids: 1`), `record-knowledge`, `ML-KEM-768` + `ChaCha20-Poly1305` `seal-evidence`/`open-evidence`, `verify-node` light-client proof, and `hsm-test` (`SignedTimeline`).
 
 ---
 

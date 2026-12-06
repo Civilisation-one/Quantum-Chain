@@ -25,8 +25,8 @@ use crate::frx::{Country, Decision, FrxPool, FrxVotes, Queued, RouteLeg};
 use crate::genesis::Genesis;
 use crate::merkle;
 use crate::nexus::{
-    self, sensor_approval_key, BigiRecord, BigiTelemetry, ConsentGateReceipt, EntityKind, EntityRecord, IsolationRecord, KnowledgeEntry,
-    LigiRecord, LigiTelemetry, M13HybridRecord, SensorApproval, SpreadingRisk, VSha3946Validator,
+    self, sensor_approval_key, BigiRecord, BigiTelemetry, ConsentGateReceipt, EntityKind, EntityRecord, IsolationRecord, KnowledgeEntry, LigiRecord,
+    LigiTelemetry, M13HybridRecord, SensorApproval, SpreadingRisk, VSha3946Validator,
 };
 use crate::recogniser::{self, FieldAssessment};
 use crate::smt::Smt;
@@ -748,13 +748,7 @@ impl State {
             ),
             (&self.pools.map, &self.lp_positions.map),
             ((&self.frx_pools.map, &self.countries.map, &self.route_legs.map), (&self.frx_proposals.map, &self.frx_queue.map, &self.frx_decided.map)),
-            (
-                &self.entities.map,
-                &self.sensor_approvals.map,
-                &self.ligi_telemetry.map,
-                &self.knowledge_records.map,
-                &self.isolated_nodes.map,
-            ),
+            (&self.entities.map, &self.sensor_approvals.map, &self.ligi_telemetry.map, &self.knowledge_records.map, &self.isolated_nodes.map),
             (&self.bigi_telemetry.map, &self.m13_hybrids.map),
         ))
         .expect("borsh encoding into Vec cannot fail");
@@ -1025,9 +1019,7 @@ impl State {
             TxPayload::RecordKnowledge { record_id, content_hash, domain, title, label, gate_receipt_id } => {
                 self.record_knowledge(sender, *record_id, *content_hash, domain, title, *label, *gate_receipt_id, height)
             }
-            TxPayload::UnisolateNode { node_id, reason, gate } => {
-                self.unisolate_node(sender, *node_id, reason, gate.as_ref(), now, height)
-            }
+            TxPayload::UnisolateNode { node_id, reason, gate } => self.unisolate_node(sender, *node_id, reason, gate.as_ref(), now, height),
             TxPayload::SubmitBigiTelemetry { node_id, telemetry, ligi_record_id, gate_receipt_id, node_signature } => {
                 self.submit_bigi_telemetry(*node_id, telemetry, *ligi_record_id, *gate_receipt_id, node_signature, height)
             }
@@ -1035,10 +1027,7 @@ impl State {
     }
 
     fn register_entity(&mut self, sender: Address, kind: EntityKind, metadata_hash: Hash32, height: u64) -> Result<(), TxError> {
-        self.entities.insert(
-            sender,
-            EntityRecord { address: sender, kind, metadata_hash, registered_height: height, active: true },
-        );
+        self.entities.insert(sender, EntityRecord { address: sender, kind, metadata_hash, registered_height: height, active: true });
         Ok(())
     }
 
@@ -1122,26 +1111,12 @@ impl State {
         let id = crypto::hash_borsh(b"civ1/ligi/record/v1", &(&node_id, &telemetry.state_hash, height));
         self.ligi_telemetry.insert(
             id,
-            LigiRecord {
-                id,
-                node_id,
-                approval_id,
-                telemetry: telemetry.clone(),
-                physics_valid,
-                validation_state: validation_state.to_string(),
-                height,
-            },
+            LigiRecord { id, node_id, approval_id, telemetry: telemetry.clone(), physics_valid, validation_state: validation_state.to_string(), height },
         );
         if !physics_valid {
             self.isolated_nodes.insert(
                 node_id,
-                IsolationRecord {
-                    node_id,
-                    reason: "PHYSICS_ANOMALY_DETECTED".to_string(),
-                    height,
-                    evidence_hash: telemetry.state_hash,
-                    active: true,
-                },
+                IsolationRecord { node_id, reason: "PHYSICS_ANOMALY_DETECTED".to_string(), height, evidence_hash: telemetry.state_hash, active: true },
             );
         }
         Ok(())
@@ -1214,16 +1189,7 @@ impl State {
                 return Err(Rejected("invalid unisolation ConsentGate scope or parties"));
             }
         }
-        self.isolated_nodes.insert(
-            node_id,
-            IsolationRecord {
-                node_id,
-                reason: reason.to_string(),
-                height,
-                evidence_hash: rec.evidence_hash,
-                active: false,
-            },
-        );
+        self.isolated_nodes.insert(node_id, IsolationRecord { node_id, reason: reason.to_string(), height, evidence_hash: rec.evidence_hash, active: false });
         Ok(())
     }
 
@@ -1277,18 +1243,8 @@ impl State {
         });
 
         let id = crypto::hash_borsh(b"civ1/bigi/record/v1", &(&node_id, &telemetry.state_hash, height));
-        self.bigi_telemetry.insert(
-            id,
-            BigiRecord {
-                id,
-                node_id,
-                approval_id,
-                telemetry: telemetry.clone(),
-                assessment: assessment.clone(),
-                m13_hybrid_id,
-                height,
-            },
-        );
+        self.bigi_telemetry
+            .insert(id, BigiRecord { id, node_id, approval_id, telemetry: telemetry.clone(), assessment: assessment.clone(), m13_hybrid_id, height });
 
         // Epitope Spreading + VFE spike triggers AegisNet ImmuneOS quarantine isolation
         if assessment.spreading_risk == SpreadingRisk::High && telemetry.vfe_micro > 50_000 {
