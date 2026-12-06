@@ -29,6 +29,13 @@ A sovereign, post-quantum Layer-1 blockchain and global immutable knowledge ledg
   - Protocol versions `1`–`5` implement the EVM committee bridge (v3), batch-cleared constant-product pools (v4), and the FRX router/factory with the 137-country Civilisation.One registry (v5).
   - `web/dex` compiles `civ1-wallet` + `civ1-core` directly to WebAssembly (`./web/build.sh`), keeping encrypted `ML-DSA-65` seeds strictly client-side.
 
+
+## Architecture diagram
+
+![Quantum-Chain logical topology](assets/diagrams/readme-01-topology.svg)
+
+The diagram is a logical overview, not a deployment map or security certification. It distinguishes the validator/state-machine boundary from cryptographic services, persistent storage, encrypted off-chain evidence, and external EVM bridge custody. See the [security and architecture review](docs/SECURITY_AND_ARCHITECTURE_REVIEW.md) for known limitations and release gates.
+
 ---
 
 ## Quick Start
