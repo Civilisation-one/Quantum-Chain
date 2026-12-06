@@ -507,6 +507,9 @@ async fn submit(State(s): S, Json(tx): Json<SignedTx>) -> Response {
     }
 }
 
+/// Maximum number of client IP buckets retained by one limiter.
+const MAX_CLIENT_BUCKETS: usize = 10_000;
+
 /// Token bucket per client IP.
 struct Limiter {
     per_sec: f64,
@@ -521,11 +524,15 @@ impl Limiter {
 
     fn allow(&self, ip: IpAddr) -> bool {
         let mut b = self.buckets.lock().unwrap();
-        if b.len() > 10_000 {
-            let burst = self.burst;
-            b.retain(|_, (tokens, _)| *tokens < burst); // forget idle clients
-        }
         let now = Instant::now();
+        if !b.contains_key(&ip) && b.len() >= MAX_CLIENT_BUCKETS {
+            // Refill timestamps are updated only when a client is seen, so elapsed idle time
+            // cannot be inferred from token counts alone. Evict the least recently seen bucket
+            // to keep memory bounded even when many one-shot client IPs connect.
+            if let Some(oldest_ip) = b.iter().min_by_key(|(_, (_, last))| *last).map(|(addr, _)| *addr) {
+                b.remove(&oldest_ip);
+            }
+        }
         let (tokens, last) = b.entry(ip).or_insert((self.burst, now));
         *tokens = (*tokens + now.duration_since(*last).as_secs_f64() * self.per_sec).min(self.burst);
         *last = now;
@@ -634,5 +641,15 @@ mod tests {
         assert!((0..3).all(|_| l.allow(a)), "burst allowed");
         assert!(!l.allow(a), "then limited");
         assert!(l.allow(b), "other clients unaffected");
+    }
+
+    #[test]
+    fn token_bucket_table_is_bounded_for_unique_clients() {
+        let l = Limiter::new(1.0, 1.0);
+        for n in 0..=MAX_CLIENT_BUCKETS {
+            let ip = IpAddr::V4(std::net::Ipv4Addr::from(n as u32));
+            assert!(l.allow(ip));
+        }
+        assert_eq!(l.buckets.lock().unwrap().len(), MAX_CLIENT_BUCKETS);
     }
 }
