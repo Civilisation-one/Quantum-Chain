@@ -34,7 +34,7 @@ A sovereign, post-quantum Layer-1 blockchain and global immutable knowledge ledg
 
 ![Quantum-Chain logical topology](assets/diagrams/readme-01-topology.svg)
 
-The diagram is a logical overview, not a deployment map or security certification. It distinguishes the validator/state-machine boundary from cryptographic services, persistent storage, encrypted off-chain evidence, and external EVM bridge custody. See the [security and architecture review](docs/SECURITY_AND_ARCHITECTURE_REVIEW.md) for known limitations and release gates.
+The diagram is a logical overview, not a deployment map or security certification. It distinguishes the validator/state-machine boundary from cryptographic services, persistent storage, encrypted off-chain evidence, and external EVM bridge custody. See the repository's security review and mainnet-readiness documentation for known limitations and release gates.
 
 ---
 
