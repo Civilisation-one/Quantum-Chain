@@ -68,10 +68,10 @@ The reported `clippy::needless_range_loop` diagnostics are in `upgrades.rs` arou
 - `contracts/test/CIV1Vault.t.sol`: imports `../src/Civ1Vault.sol`
 - Actual source file in repository tree: `contracts/src/CIV1Vault.sol`
 
-The CI compiler on Linux reports `src/Civ1Vault.sol` not found. The source file exists, but its filename is `CIV1Vault.sol`; the import uses `Civ1Vault.sol`. This case mismatch is sufficient to fail on case-sensitive filesystems.
+The CI compiler on Linux first reported `src/Civ1Vault.sol` not found. The source file exists, but its filename is `CIV1Vault.sol`; the test import used `Civ1Vault.sol`. After correcting that path, the deployment script exposed a second mismatch: `contracts/script/DeployVault.s.sol` imported the symbol `CIV1Vault`, while the source declares `Civ1Vault`. Both must match exactly.
 
 **Required correction**
-- Make the import spelling exactly match the tracked filename (or rename both consistently).
+- Keep the filename `CIV1Vault.sol`, import the declared symbol `Civ1Vault` in both test and deployment script.
 - Run `forge fmt --check`, `forge build --sizes`, and `forge test -vvv` on Linux.
 - Add a CI environment that catches case-sensitive path errors.
 
@@ -88,6 +88,8 @@ When the bucket map grows above 10,000 entries, cleanup retains entries where `t
 - Make the bucket table bounded with a documented eviction policy.
 - Add deterministic tests for many one-request IPs, idle expiry, and sustained active clients.
 - Consider a sharded/concurrent limiter if contention becomes material.
+
+**Audit-branch change:** replaced the ineffective token-count cleanup with least-recently-seen eviction at a hard 10,000-entry cap and added a unique-client regression test. CI has not yet completed for this change.
 
 **Acceptance evidence:** stress test demonstrates bounded bucket count under a large number of unique source addresses.
 
@@ -221,3 +223,17 @@ Quantum-Chain should provide shared verification, ordering, consent receipts, pr
 - **Private testnet / controlled development:** conditional GO, with explicit testnet-only asset and custody limits.
 - **Changes made to application code:** none in this review.
 - **Next review stage:** remediation branch work followed by a deeper module-by-module audit and independent external review.
+
+
+## Audit-branch remediation status (2026-12-06)
+
+The following changes have been pushed to `audit/security-review-2026-12-06` and are under review in [draft PR #9](https://github.com/Civilisation-one/Quantum-Chain/pull/9):
+
+| Item | Change on branch | Validation status |
+|---|---|---|
+| QCH-001 | `u128` quorum intermediate plus maximum-total-power regression test | CI pending |
+| QCH-002 | Three Clippy range loops rewritten using iterators | CI pending |
+| QCH-003 | Test import path corrected; deployment-script symbol import corrected after CI exposed the second mismatch | CI pending |
+| QCH-004 | Rate-limit bucket table hard-capped at 10,000 with least-recently-seen eviction and regression test | CI pending |
+
+The first PR workflow run was triggered before the final deployment-script correction and RPC limiter commit had both been included in the tested head. It exposed the second Solidity import defect. A fresh workflow run for the latest branch head is required before these fixes can be called validated.
