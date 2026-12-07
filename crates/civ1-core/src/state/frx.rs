@@ -165,10 +165,10 @@ impl State {
             return;
         }
         let vault = exchange::vault();
-        let owed_tsrq = self.pools.values().map(|p| p.tsrq_reserve as u128).sum::<u128>() + self.route_legs.values().map(|l| l.tsrq_in as u128).sum::<u128>();
-        let tsrq_short = (self.account(&vault).balance as u128) < owed_tsrq;
+        let owed_civ1 = self.pools.values().map(|p| p.civ1_reserve as u128).sum::<u128>() + self.route_legs.values().map(|l| l.civ1_in as u128).sum::<u128>();
+        let civ1_short = (self.account(&vault).balance as u128) < owed_civ1;
         let short: Vec<AssetId> =
-            self.pools.values().filter(|p| tsrq_short || self.asset_balance(&vault, &p.asset) < p.asset_reserve).map(|p| p.asset).collect();
+            self.pools.values().filter(|p| civ1_short || self.asset_balance(&vault, &p.asset) < p.asset_reserve).map(|p| p.asset).collect();
         for asset in short {
             if self.frx_pools.get(&asset).is_some_and(|p| p.status.is_open()) {
                 let p = self.frx_pools.get_mut(&asset).unwrap();
@@ -192,8 +192,8 @@ impl State {
     ) -> Result<(), TxError> {
         self.require_protocol(frx::PROTOCOL)?;
         match (input, output) {
-            (Token::Tsrq, Token::Asset(b)) => self.swap(sender, spendable, &b, SwapDirection::TsrqForAsset, amount_in, min_out, expires_at_height, height),
-            (Token::Asset(a), Token::Tsrq) => self.swap(sender, spendable, &a, SwapDirection::AssetForTsrq, amount_in, min_out, expires_at_height, height),
+            (Token::Civ1, Token::Asset(b)) => self.swap(sender, spendable, &b, SwapDirection::Civ1ForAsset, amount_in, min_out, expires_at_height, height),
+            (Token::Asset(a), Token::Civ1) => self.swap(sender, spendable, &a, SwapDirection::AssetForCiv1, amount_in, min_out, expires_at_height, height),
             (Token::Asset(a), Token::Asset(b)) if a != b => {
                 self.open_pool(&a)?;
                 self.open_pool(&b)?;
@@ -209,7 +209,7 @@ impl State {
                 self.move_asset(sender, exchange::vault(), a, amount_in);
                 // The first leg only needs to buy something: the route's minimum applies to the
                 // second, and a first leg over its pool's bounds is refunded in full.
-                let order = Order { owner: sender, direction: SwapDirection::AssetForTsrq, amount_in, min_out: 0 };
+                let order = Order { owner: sender, direction: SwapDirection::AssetForCiv1, amount_in, min_out: 0 };
                 self.pending_orders.push(PendingOrder { asset: a, order, then: Some((b, min_out)) });
                 Ok(())
             }
@@ -292,14 +292,14 @@ impl State {
         self.frx_pools.get(asset).ok_or(Rejected("no such pool"))
     }
 
-    fn treasury_provide_plan(&self, country: u16, asset: &AssetId, tsrq: u64, asset_amount: u64) -> Result<AddLiquidityQuote, TxError> {
+    fn treasury_provide_plan(&self, country: u16, asset: &AssetId, civ1: u64, asset_amount: u64) -> Result<AddLiquidityQuote, TxError> {
         let c = self.country_checked(country)?;
         if !c.status.is_open() {
             return Err(Rejected("country is paused or deprecated"));
         }
         let pool = self.open_pool(asset)?;
-        let q = amm::add_liquidity(pool.reserves(), pool.total_shares, tsrq, asset_amount, 0).map_err(|_| Rejected("the pool can't take that deposit"))?;
-        if self.account(&c.treasury).balance < q.tsrq_used || self.asset_balance(&c.treasury, asset) < q.asset_used {
+        let q = amm::add_liquidity(pool.reserves(), pool.total_shares, civ1, asset_amount, 0).map_err(|_| Rejected("the pool can't take that deposit"))?;
+        if self.account(&c.treasury).balance < q.civ1_used || self.asset_balance(&c.treasury, asset) < q.asset_used {
             return Err(Rejected("the country treasury doesn't hold that much"));
         }
         if q.new_reserves.asset > pool.max_asset_reserve {
@@ -331,7 +331,7 @@ impl State {
                 false => Ok(()),
             },
             FrxAction::SetAiPresident { country, .. } => self.country_checked(*country).map(|_| ()),
-            FrxAction::TreasuryProvide { country, asset, tsrq, asset_amount } => self.treasury_provide_plan(*country, asset, *tsrq, *asset_amount).map(|_| ()),
+            FrxAction::TreasuryProvide { country, asset, civ1, asset_amount } => self.treasury_provide_plan(*country, asset, *civ1, *asset_amount).map(|_| ()),
             FrxAction::TreasuryWithdraw { country, asset, shares } => self.treasury_withdraw_plan(*country, asset, *shares).map(|_| ()),
             FrxAction::Cancel { proposal } => match self.frx_queue.contains_key(proposal) {
                 true => Ok(()),
@@ -361,23 +361,23 @@ impl State {
                 let c = self.countries.get_mut(&frx::country_key(*country)).expect("checked");
                 (c.ai_president, c.version, c.updated_height) = (*qid, c.version + 1, height);
             }
-            FrxAction::TreasuryProvide { country, asset, tsrq, asset_amount } => {
-                let q = self.treasury_provide_plan(*country, asset, *tsrq, *asset_amount).expect("checked");
+            FrxAction::TreasuryProvide { country, asset, civ1, asset_amount } => {
+                let q = self.treasury_provide_plan(*country, asset, *civ1, *asset_amount).expect("checked");
                 let (treasury, liquidity) = self.country(*country).map(|c| (c.treasury, c.liquidity)).expect("checked");
-                self.move_tsrq(treasury, exchange::vault(), q.tsrq_used);
+                self.move_civ1(treasury, exchange::vault(), q.civ1_used);
                 self.move_asset(treasury, exchange::vault(), *asset, q.asset_used);
                 let p = self.pools.get_mut(asset).expect("checked");
-                (p.tsrq_reserve, p.asset_reserve, p.total_shares) = (q.new_reserves.tsrq, q.new_reserves.asset, q.new_total_shares);
+                (p.civ1_reserve, p.asset_reserve, p.total_shares) = (q.new_reserves.civ1, q.new_reserves.asset, q.new_total_shares);
                 let held = self.lp_shares(&liquidity, asset);
                 self.set_lp_shares(liquidity, *asset, held + q.shares_minted);
             }
             FrxAction::TreasuryWithdraw { country, asset, shares } => {
                 let q = self.treasury_withdraw_plan(*country, asset, *shares).expect("checked");
                 let (treasury, liquidity) = self.country(*country).map(|c| (c.treasury, c.liquidity)).expect("checked");
-                self.move_tsrq(exchange::vault(), treasury, q.tsrq_out);
+                self.move_civ1(exchange::vault(), treasury, q.civ1_out);
                 self.move_asset(exchange::vault(), treasury, *asset, q.asset_out);
                 let p = self.pools.get_mut(asset).expect("checked");
-                (p.tsrq_reserve, p.asset_reserve, p.total_shares) = (q.new_reserves.tsrq, q.new_reserves.asset, q.new_total_shares);
+                (p.civ1_reserve, p.asset_reserve, p.total_shares) = (q.new_reserves.civ1, q.new_reserves.asset, q.new_total_shares);
                 let held = self.lp_shares(&liquidity, asset);
                 self.set_lp_shares(liquidity, *asset, held - shares);
             }
@@ -391,9 +391,9 @@ impl State {
     /// Quote a route at the pools' current reserves (the router's `RouteSwap`).
     pub fn route_quote(&self, input: Token, output: Token, amount_in: u64) -> Result<RouteQuote, String> {
         let hops = match (input, output) {
-            (Token::Tsrq, Token::Asset(b)) => vec![(b, SwapDirection::TsrqForAsset)],
-            (Token::Asset(a), Token::Tsrq) => vec![(a, SwapDirection::AssetForTsrq)],
-            (Token::Asset(a), Token::Asset(b)) if a != b => vec![(a, SwapDirection::AssetForTsrq), (b, SwapDirection::TsrqForAsset)],
+            (Token::Civ1, Token::Asset(b)) => vec![(b, SwapDirection::Civ1ForAsset)],
+            (Token::Asset(a), Token::Civ1) => vec![(a, SwapDirection::AssetForCiv1)],
+            (Token::Asset(a), Token::Asset(b)) if a != b => vec![(a, SwapDirection::AssetForCiv1), (b, SwapDirection::Civ1ForAsset)],
             _ => return Err("a route needs two different tokens".into()),
         };
         let mut legs = Vec::new();
@@ -435,7 +435,7 @@ impl State {
                     dex_router: frx::router(),
                     factory: frx::factory(),
                     router_version: frx::ROUTER_VERSION,
-                    base_asset: "TSRQ".into(),
+                    base_asset: "CIV1".into(),
                     quote_asset: *asset,
                     pool_address: p.pool_id,
                     treasury_address: c.treasury,

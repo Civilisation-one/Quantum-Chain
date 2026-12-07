@@ -60,8 +60,8 @@ wait_for "200,000 test USDC minted to the user" bash -c "'$Q' get --rpc $RPC ass
 BUCKET_ADDRESS=$(get status | grep -o '"liquidity_bucket": *"[0-9a-f]*"' | grep -o '[0-9a-f]\{64\}')
 "$Q" asset-transfer --rpc "$RPC" --key "$DIR/user.json" --asset "$usdc" --to "$BUCKET_ADDRESS" --amount 100000000000 >/dev/null
 wait_for "100,000 USDC in the liquidity bucket" bash -c "'$Q' get --rpc $RPC asset/$usdc/balance/$BUCKET_ADDRESS | grep -q '\"amount\": *100000000000'"
-vote seed "{\"nonce\":0,\"action\":{\"type\":\"seed_pool\",\"asset\":\"$usdc\",\"tsrq\":1000000000000000,\"asset_amount\":100000000000,\"max_asset_reserve\":1000000000000}}"
-wait_for "pool seeded: 1,000,000 TSRQ : 100,000 USDC" bash -c "'$Q' get --rpc $RPC pool/$usdc | grep -q asset_reserve"
+vote seed "{\"nonce\":0,\"action\":{\"type\":\"seed_pool\",\"asset\":\"$usdc\",\"civ1\":1000000000000000,\"asset_amount\":100000000000,\"max_asset_reserve\":1000000000000}}"
+wait_for "pool seeded: 1,000,000 CIV1 : 100,000 USDC" bash -c "'$Q' get --rpc $RPC pool/$usdc | grep -q asset_reserve"
 
 echo
 echo "ready: $RPC, protocol 5, USDC $usdc"

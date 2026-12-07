@@ -1,5 +1,10 @@
 # Owner's guide: from the fee market to a live exchange on Testnet-0
 
+> **Record of Testnet-0.** This is how the bridge and exchange were rolled out on Testnet-0, the
+> network that ran before the rename to CIV1. The procedure for a new network, in order and with
+> the check after each step, is [deploy/LAUNCH.md](../../deploy/LAUNCH.md). The release loop and
+> the reasoning below still apply; the addresses, host names and step 0 belong to that network.
+
 What **you** do at each step, in order. Claude builds the code for each step; you roll it out,
 supply keys and money, and make the calls only you can make. The design is
 [native-exchange.md](../design/native-exchange.md).
@@ -62,7 +67,7 @@ chain to move. `signal` now refuses while any VM's build doesn't support the ver
 
 1. **Release** with `signal 2`.
 2. **Test** after the switch: claim from the faucet and send a transfer with the CLI. Both should
-   work, and the explorer should show fees of about 0.005 TSRQ.
+   work, and the explorer should show fees of about 0.005 CIV1.
 
 This also completes mainnet gate A3 (an upgrade rehearsed on real machines).
 
@@ -82,7 +87,7 @@ Testnet-0 the 5 members are our 5 VMs (v1–v4 and civ1-rpc), one each.
    encrypted, plus `member.pub.json`. Paste each VM's two printed addresses and its
    `member.pub.json` to Claude, **in VM order** (v1, v2, v3, v4, rpc). That order is the signer
    order on both chains.
-3. **Fund them.** Send each member address 10 TSRQ with `civ1 transfer` from a funded account
+3. **Fund them.** Send each member address 10 CIV1 with `civ1 transfer` from a funded account
    (the faucet allows one claim per IP a day). Send each Ethereum address about 0.01 Base Sepolia ETH
    from a Base Sepolia faucet.
 
@@ -129,9 +134,9 @@ Testnet-0 the 5 members are our 5 VMs (v1–v4 and civ1-rpc), one each.
 2. **Seed the first pool.** Send the test USDC to the liquidity bucket's address
    (`civ1 asset-transfer … --to <bucket>`; the address is `protocol_accounts.liquidity_bucket`
    in `civ1 get status`), then each validator votes
-   for a `seed_pool` proposal naming how much TSRQ from the bucket goes against it and the pool's
+   for a `seed_pool` proposal naming how much CIV1 from the bucket goes against it and the pool's
    size cap. The ratio sets the starting price (X5).
-3. **Test:** `civ1 swap --asset <id> --direction tsrq-for-asset --amount-in …` (it sets
+3. **Test:** `civ1 swap --asset <id> --direction civ1-for-asset --amount-in …` (it sets
    `min_out` from `GET /pool/<id>/quote` less 0.5%), swap back, then `add-liquidity` and
    `remove-liquidity`.
 
@@ -141,13 +146,13 @@ The browser app in `web/dex`: wallet, swap through the FRX router, pools and liq
 deposit and withdrawal, and the country registry ([deploy/dex/README.md](../../deploy/dex/README.md)).
 **Your part:**
 
-1. Once, on v1: `rustup target add wasm32-unknown-unknown && cargo install wasm-pack`.
+1. Once, on v1: install `wasm-bindgen-cli` at the version `web/build.sh` asks for ([deploy/dex/README.md](../../deploy/dex/README.md)).
 2. With each release, after `cargo build`: `web/build.sh`.
 3. Once, on civ1-rpc: `sudo ~/civ1/deploy/dex/install-dex.sh ~/civ1/web/dex` (after the
    release loop has copied `web/dex` there, or copy it yourself), then add the DEX site to Caddy
    (the block is in the README) and reload Caddy. Later releases update it through
    `gcp-rollout.sh install`.
-4. Use it end to end at `https://dex.34-27-178-146.sslip.io`: create a wallet, get TSRQ from the
+4. Use it end to end at `https://dex.34-27-178-146.sslip.io`: create a wallet, get CIV1 from the
    faucet, deposit test USDC, swap, add liquidity, withdraw.
 
 ## After Testnet-0: the road to mainnet

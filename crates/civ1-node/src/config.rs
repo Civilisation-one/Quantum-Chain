@@ -67,6 +67,13 @@ pub struct NodeConfig {
     /// memory doesn't grow with the chain's age.
     #[serde(default = "default_blocks_in_memory")]
     pub blocks_in_memory: usize,
+    /// Take a client's address for the RPC rate limits from the last `X-Forwarded-For` entry
+    /// instead of from the connection. Set it on a node whose RPC is reached only through a
+    /// reverse proxy (Caddy) that sets the header: otherwise every client shares the proxy's
+    /// address and one limit. Leave it off anywhere a client can connect directly, where the
+    /// header would let it pick its own address.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trust_forwarded_for: bool,
 }
 
 pub const DEFAULT_BLOCKS_IN_MEMORY: usize = 1000;
@@ -92,7 +99,7 @@ impl NodeConfig {
 
 /// Argon2id + XChaCha20-Poly1305 protection of key seeds, shared with the browser wallet so
 /// key files move between them.
-pub use civ1_wallet::keyfile::{decrypt_secret, encrypt_secret, EncryptedSeed};
+pub use civ1_wallet::keyfile::{check_address, decrypt_secret, encrypt_secret, EncryptedSeed};
 
 /// Password source for encrypted key files outside the node (CLI): a file named by
 /// `CIV1_KEY_PASSWORD_FILE`, else `CIV1_KEY_PASSWORD`.
@@ -145,9 +152,24 @@ impl KeyFile {
         })
     }
 
+    /// Read a key file, refusing one that names another address than its key's (`check_address`):
+    /// every command and the node go through here, so a file from before the rename can't be used
+    /// until `civ1 key-upgrade` has corrected it.
     pub fn read(path: &Path) -> Result<KeyFile, String> {
+        let kf = KeyFile::read_unchecked(path)?;
+        check_address(&kf.public_key, &kf.address).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(kf)
+    }
+
+    /// Read without the address check: only for `civ1 key-upgrade`.
+    pub fn read_unchecked(path: &Path) -> Result<KeyFile, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// The address of this key, derived from its public key.
+    pub fn derived_address(&self) -> Address {
+        civ1_core::crypto::address_of(&self.public_key)
     }
 
     /// The key pair, decrypting with `password` if the file is encrypted.

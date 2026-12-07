@@ -7,7 +7,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
 use crate::consensus::{BlockApp, CommitCertificate, ValidatorSet};
-use crate::crypto::{Address, Hash32};
+use crate::crypto::{self, Address, Hash32};
 use crate::genesis::Genesis;
 use crate::smt;
 use crate::state::{contribution_key, contribution_leaf, node_key, node_leaf, state_root_from, ContributionRecord, NodeRecord, State, StateProof, TxError};
@@ -67,6 +67,19 @@ pub struct Chain {
     /// Highest protocol version this node may execute (normally `PROTOCOL_VERSION`).
     pub max_protocol_version: u32,
     validated: HashMap<Hash32, bool>,
+    /// The state the most recently validated block leads to, so that applying that block once
+    /// it is certified does not execute it a second time. See `Executed`.
+    executed: Option<Executed>,
+}
+
+/// What executing a valid block on top of the current state gave. It is reused only for the same
+/// block (`block_hash`) on the same state (`parent_root`, taken when the block was validated and
+/// compared again before use), so anything that changes the chain's state in between simply
+/// makes it unused, and the block is executed again.
+struct Executed {
+    block_hash: Hash32,
+    parent_root: Hash32,
+    next: State,
 }
 
 impl Chain {
@@ -85,6 +98,7 @@ impl Chain {
             proposer,
             max_protocol_version: PROTOCOL_VERSION,
             validated: HashMap::new(),
+            executed: None,
         })
     }
 
@@ -135,6 +149,7 @@ impl Chain {
         self.mempool.clear();
         self.pending = None;
         self.validated.clear();
+        self.executed = None;
         Ok(())
     }
 
@@ -202,7 +217,8 @@ impl Chain {
             return Err(TxError::Signature);
         }
         let (height, time_ms) = self.next_block_slot();
-        self.pending_state().apply_tx(&tx, time_ms, height)?; // atomic: unchanged on Err
+        // Nothing reads a root or a proof from the pending state, so its tree is never updated.
+        self.pending_state().apply_tx_deferred(&tx, time_ms, height)?; // atomic: unchanged on Err
         self.mempool.push(Pooled { hash, sender, tx });
         Ok(hash)
     }
@@ -220,7 +236,7 @@ impl Chain {
             let (height, time_ms) = self.next_block_slot();
             let mut pending = self.state.clone();
             pending.begin_block(height);
-            self.mempool.retain(|p| pending.apply_tx(&p.tx, time_ms, height).is_ok());
+            self.mempool.retain(|p| pending.apply_tx_deferred(&p.tx, time_ms, height).is_ok());
             self.pending = Some(pending);
         }
         self.pending.as_mut().unwrap()
@@ -231,8 +247,9 @@ impl Chain {
         let mut s = base.clone();
         s.begin_block(h.height);
         for tx in &block.txs {
-            s.apply_tx(tx, h.time_ms, h.height)?;
+            s.apply_tx_deferred(tx, h.time_ms, h.height)?;
         }
+        // Brings the state tree up to date, once for everything the block wrote.
         s.finish_block(h.height, h.time_ms, h.proposer, block.last_commit.as_ref());
         Ok(s)
     }
@@ -275,6 +292,10 @@ impl Chain {
             }
             _ => return Err("missing or unexpected last commit".into()),
         }
+        // Signatures this node has not checked yet (a block from a peer while catching up, or
+        // from its own log at start-up) are checked on all cores first; `execute` then finds
+        // them remembered. Nothing is decided here: `execute` makes every check itself.
+        crypto::verify_all(&s.signature_jobs(&block.txs));
         let next = self.execute(s, block).map_err(|e| format!("tx failed: {e}"))?;
         if next.state_root() != h.state_root {
             return Err("state root mismatch".into());
@@ -294,8 +315,16 @@ impl Chain {
             return Err("certificate does not match block".into());
         }
         fb.cert.verify(&self.state.chain_id, &self.state.validators).map_err(|e| e.to_string())?;
-        let mut next = self.check_block(&fb.block, false)?;
-        next.last_block_hash = fb.block.hash(); // not part of the state root
+        let hash = fb.block.hash();
+        // A block this node validated as a proposal was executed then, on this same state, and
+        // passed every check `check_block` makes here. Its result is used instead of executing
+        // it again. Any other block (one received while catching up, or read from the log) is
+        // checked and executed now.
+        let mut next = match self.executed.take() {
+            Some(e) if e.block_hash == hash && e.parent_root == self.state.state_root() => e.next,
+            _ => self.check_block(&fb.block, false)?,
+        };
+        next.last_block_hash = hash; // not part of the state root
         self.state = next;
         let included: std::collections::HashSet<Hash32> = fb.block.txs.iter().map(|t| t.hash()).collect();
         let state = &self.state;
@@ -324,7 +353,7 @@ impl Chain {
             if txs.len() >= self.state.params.max_txs_per_block as usize {
                 break;
             }
-            if state.apply_tx(&p.tx, time_ms, height).is_ok() {
+            if state.apply_tx_deferred(&p.tx, time_ms, height).is_ok() {
                 txs.push(p.tx.clone());
             }
         }
@@ -373,7 +402,13 @@ impl BlockApp for Chain {
         if let Some(v) = self.validated.get(&hash) {
             return *v;
         }
-        let ok = self.validate(block).is_ok();
+        let ok = match self.check_block(block, true) {
+            Ok(next) => {
+                self.executed = Some(Executed { block_hash: hash, parent_root: self.state.state_root(), next });
+                true
+            }
+            Err(_) => false,
+        };
         self.validated.insert(hash, ok);
         ok
     }

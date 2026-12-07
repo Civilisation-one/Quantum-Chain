@@ -114,7 +114,7 @@ fn version_2_prices_fees_by_transaction_size() {
     s.begin_block(5);
     assert_eq!(s.protocol_version, 2);
 
-    // Version 2: ~0.001 TSRQ per KiB, so a ~5.3 KB transfer needs ~0.0052 TSRQ.
+    // Version 2: ~0.001 CIV1 per KiB, so a ~5.3 KB transfer needs ~0.0052 CIV1.
     let cheap = pay(1, 10).sign(&user_key(0));
     let size = borsh::object_length(&cheap).unwrap();
     let need = economics::min_fee(s.params.min_fee, 2, size);

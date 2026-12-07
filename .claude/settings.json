@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)",
+      "Write(**/.env)",
+      "Write(**/.env.*)",
+      "Read(**/*.seed)",
+      "Read(**/key.json)",
+      "Read(**/*keystore*)",
+      "Read(**/*password*)",
+      "Edit(**/*.seed)",
+      "Edit(**/key.json)",
+      "Edit(**/*keystore*)",
+      "Edit(**/*password*)",
+      "Read(**/.secrets/**)",
+      "Edit(**/.secrets/**)",
+      "Write(**/.secrets/**)",
+      "Bash(cat *.seed)",
+      "Bash(cat */key.json)",
+      "Bash(cat .env*)",
+      "Bash(cat */.env*)",
+      "Bash(git push --force*)",
+      "Bash(git push * --force*)",
+      "Bash(git tag *)",
+      "Bash(forge script * --broadcast*)",
+      "Bash(cast send *)"
+    ]
+  }
+}

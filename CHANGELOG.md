@@ -28,6 +28,55 @@ and `Civ1Vault` on Base; the browser wallet and DEX (`web/dex`, with `crates/civ
 compiled to WebAssembly, sharing the CLI's key-file format), cross-origin access to the RPC, and
 the protocol accounts in `GET /status`. Details are in the git history.
 
+**Breaking: the rename to CIV1 (2026-11-29) starts a new chain.** Every signing context and hash
+domain now begins with `civ1/`, so the same key has a different
+address, and no signature, block hash, genesis hash or state root carries over. A build from this
+point cannot join a network started by an earlier build (Testnet-0 included) or read its block
+log or snapshot. Addresses written down before the rename, including the placeholder recipients
+that were in `genesis/economics.placeholder.json` (now removed), no longer belong to their keys.
+A key file written by an earlier build holds a good key but names its old address: every command
+and the browser wallet refuse it until `civ1 key-upgrade` has corrected the file (the browser
+corrects a stored wallet itself, and says so). `civ1 genesis` takes fee recipients by exported
+public key and derives their addresses, and refuses bare addresses unless told
+`--unverified-recipients`. The crates and binaries are `civ1-*`, the token
+is CIV1 in the CLI and RPC (`civ1`, `civ1_for_asset`, `civ1_reserve`), and the snapshot magic is
+`CIV1SNAP`. The protocol, P2P and snapshot version numbers are unchanged, because there is no
+earlier `civ1` network to tell apart.
+
+**Monitoring (2026-11-30).** Every node serves `GET /metrics` in the Prometheus format, and
+`deploy/monitoring/` has alert rules (a stalled chain, a validator that stopped signing, a thin
+quorum, lost peers, an upgrade this binary can't follow), tests for those rules, and what to do
+when each fires. A node behind a reverse proxy can limit each client separately
+(`trust_forwarded_for`), instead of all clients sharing the proxy's address.
+
+**One name everywhere (2026-11-30).** The wrapped token contract is `WrappedCIV1`, symbol
+`wCIV1`, and no earlier name of the project is left in the code, tests or docs. No contract is
+deployed for CIV1 yet: the Sepolia test deployments made under earlier names are retired
+([DEPLOYMENTS.md](docs/DEPLOYMENTS.md)), except the name-neutral D10 registry.
+
+**Faster, with the same results (2026-11-30).** A node used to verify each transaction's signature
+four or five times, and to execute each block twice. Signatures that verified are now remembered,
+a block's signatures are checked on all cores when the node hasn't seen them, a block validated as
+a proposal isn't executed again at commit, and the state tree is updated once per block. A
+validator's work for a block of 500 transfers falls from 229–404 ms to 47–153 ms, depending on
+state size ([measurements](docs/ROADMAP-LAUNCH.md#measured-feasibility-release-build-this-machine-2026-09-25)).
+No rule, encoding, hash or state root changes: it is not a protocol change.
+
+**Launch kit (2026-11-30).** [deploy/LAUNCH.md](deploy/LAUNCH.md) is a whole launch in order, with
+the check after each step: servers, keys, genesis, the protocol upgrades, the bridge committee
+and vault, the first pool, the contracts, the public services. `deploy/rehearsal.sh` runs all of
+it on one machine in about five minutes, and CI runs it on every change. The rehearsal found
+that the "validator not signing" alert would have fired on a healthy network (a block is final
+at three signatures of four, so one certificate rarely holds all four): the metric is now
+`civ1_validator_last_signed_height` and the alert fires on a validator absent from a hundred
+blocks.
+
+**Dependencies (2026-11-30).** Twelve dependencies with published advisories are updated, and CI
+checks the lockfile against the advisory database every week. A new test pins what a key, a
+signature, a transaction hash and a genesis come out as, so that a dependency which changed
+any of them (and so started a new chain) cannot be merged unnoticed; it gives the same values
+before and after this update.
+
 ### 0.1.0 (2026-09-24)
 
 The QMC baseline, imported as-is: post-quantum Tendermint-style BFT with a fixed validator set,
@@ -38,7 +87,7 @@ the native DePIN lifecycle and 26 tests.
 | Version | Built | Adds | Design |
 |---|---|---|---|
 | **1** | 2026-09-25 (`e0bbe57`) | The genesis rules: transfers, the DePIN lifecycle, ThinLine records, and `SignalUpgrade` with validator-scheduled upgrades and a clean halt for old binaries | [ARCHITECTURE.md §4.1](docs/ARCHITECTURE.md) |
-| **2** | 2026-09-27 (`4e7da49`) | Size-based minimum fee: `max(min_fee, ⌈size × 0.001 TSRQ / 1024⌉)` | [TOKENOMICS.md](docs/TOKENOMICS.md) |
+| **2** | 2026-09-27 (`4e7da49`) | Size-based minimum fee: `max(min_fee, ⌈size × 0.001 CIV1 / 1024⌉)` | [TOKENOMICS.md](docs/TOKENOMICS.md) |
 | **3** | 2026-09-28 (`dcd36d6`, `b05e7a5`) | Bridged assets and the committee bridge (`TransferAsset`, `ConfirmDeposit`, `Withdraw`, `PauseAsset`, `VoteBridge`); the fee split moves from 30/13/57 to 21/13/66 at activation | [native-exchange.md §1–2](docs/design/native-exchange.md) |
 | **4** | 2026-09-28 (`82a04de`) | Exchange pools with one clearing price per block (`Swap`, `AddLiquidity`, `RemoveLiquidity`; `SeedPool`, `UnseedPool`, `SetPoolLimits` by validator decision) | [native-exchange.md §3–4](docs/design/native-exchange.md), [amm-security.md](docs/design/amm-security.md) |
 | **5** | 2026-09-29 (`783ed67`) | FRX: the native router (`RouteSwap`) and factory, pool oracles, `PausePool`, timelocked `VoteFrx` governance, the 137 Civilisation.One countries with their treasuries, and DEX-standard listings | [frx.md](docs/design/frx.md) |

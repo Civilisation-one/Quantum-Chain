@@ -80,17 +80,34 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
-    /// Build a multi-machine genesis from validators' public keys (the canonical 1B TSRQ allocation).
+    /// Correct a key file written by an earlier build, so it names the address its key has now.
+    /// Addresses changed with the rename of 2026-11-29; the key itself is unchanged, and no
+    /// password is needed.
+    KeyUpgrade {
+        #[arg(long)]
+        key: PathBuf,
+    },
+    /// Build a multi-machine genesis from validators' public keys (the canonical 1B CIV1 allocation).
     Genesis {
         #[arg(long)]
         chain_id: String,
         /// `NAME=FILE`, repeated: a validator and its exported public key (or key) file.
         #[arg(long = "validator", required = true)]
         validators: Vec<String>,
-        /// Fee recipients JSON (`{"platform": .., "developers": [13]}`).
+        /// Fee recipients JSON: `{"platform": R, "developers": [13 × R]}`, where each R is the
+        /// file `export-pubkey` wrote for that recipient (`{"address": .., "public_key": ..}`).
+        #[arg(long, required_unless_present = "generate_recipients", conflicts_with = "generate_recipients")]
+        economics: Option<PathBuf>,
+        /// Testnets only: generate the fee recipients' keys into this directory instead of taking
+        /// them from `--economics`. Whoever holds the directory holds those accounts.
         #[arg(long)]
-        economics: PathBuf,
-        /// Optional faucet address funded with the rest of the early-operators bucket (testnets).
+        generate_recipients: Option<PathBuf>,
+        /// Accept recipients given as bare addresses in `--economics`. Nothing can check that a
+        /// bare address belongs to a key, and a genesis allocation is permanent.
+        #[arg(long)]
+        unverified_recipients: bool,
+        /// Optional faucet funded with the rest of the early-operators bucket (testnets): its
+        /// exported public key or key file, or its address.
         #[arg(long)]
         faucet: Option<String>,
         #[arg(long, default_value_t = 3600)]
@@ -114,10 +131,13 @@ enum Cmd {
         /// short lead so upgrades can be rehearsed; production genesis uses the default (3600).
         #[arg(long, default_value_t = 20)]
         min_upgrade_lead_blocks: u64,
-        /// JSON `{"platform": addr, "developers": [13 addrs]}` for the fee recipients. Omit to
-        /// generate fresh local keys under `<dir>/economics/`.
+        /// Fee recipients JSON, as for `genesis --economics`. Omit to generate fresh local keys
+        /// under `<dir>/economics/`.
         #[arg(long)]
         economics: Option<PathBuf>,
+        /// Accept recipients given as bare addresses in `--economics`.
+        #[arg(long)]
+        unverified_recipients: bool,
     },
     /// Run a node.
     Run {
@@ -194,7 +214,7 @@ enum Cmd {
         tx: TxArgs,
         #[arg(long)]
         asset: String,
-        /// `tsrq-for-asset` or `asset-for-tsrq`.
+        /// `civ1-for-asset` or `asset-for-civ1`.
         #[arg(long, value_parser = parse_direction)]
         direction: SwapDirection,
         #[arg(long)]
@@ -212,7 +232,7 @@ enum Cmd {
         #[arg(long)]
         asset: String,
         #[arg(long)]
-        tsrq: u64,
+        civ1: u64,
         #[arg(long)]
         asset_amount: u64,
         #[arg(long, default_value_t = 0)]
@@ -227,20 +247,20 @@ enum Cmd {
         #[arg(long)]
         shares: u64,
         #[arg(long, default_value_t = 0)]
-        min_tsrq: u64,
+        min_civ1: u64,
         #[arg(long, default_value_t = 0)]
         min_asset: u64,
     },
-    /// Trade any token for any other through the FRX router (protocol v5). TSRQ to an asset or back
-    /// is one pool; asset to asset goes through TSRQ, one leg per block. If the second leg can't
-    /// fill, you receive the TSRQ from the first.
+    /// Trade any token for any other through the FRX router (protocol v5). CIV1 to an asset or back
+    /// is one pool; asset to asset goes through CIV1, one leg per block. If the second leg can't
+    /// fill, you receive the CIV1 from the first.
     RouteSwap {
         #[command(flatten)]
         tx: TxArgs,
-        /// `tsrq` or an asset id.
+        /// `civ1` or an asset id.
         #[arg(long)]
         input: Token,
-        /// `tsrq` or an asset id.
+        /// `civ1` or an asset id.
         #[arg(long)]
         output: Token,
         #[arg(long)]
@@ -528,9 +548,9 @@ fn parse_enum<T: serde::de::DeserializeOwned>(s: &str, what: &str) -> Result<T, 
 
 fn parse_direction(s: &str) -> Result<SwapDirection, String> {
     match s {
-        "tsrq-for-asset" => Ok(SwapDirection::TsrqForAsset),
-        "asset-for-tsrq" => Ok(SwapDirection::AssetForTsrq),
-        _ => Err("use tsrq-for-asset or asset-for-tsrq".into()),
+        "civ1-for-asset" => Ok(SwapDirection::Civ1ForAsset),
+        "asset-for-civ1" => Ok(SwapDirection::AssetForCiv1),
+        _ => Err("use civ1-for-asset or asset-for-civ1".into()),
     }
 }
 
@@ -583,11 +603,88 @@ struct Recipients {
 /// Each local validator gets this much for transaction fees, carved from the early-operators bucket.
 const VALIDATOR_FEE_BALANCE: u64 = 1_000 * UNIT;
 
-fn load_recipients(path: &std::path::Path) -> Result<Recipients, String> {
-    serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?).map_err(|e| format!("{}: {e}", path.display()))
+/// A recipient as written in the recipients file: what `export-pubkey` wrote for it, or a bare
+/// address.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum RecipientEntry {
+    Exported { address: Address, public_key: civ1_core::crypto::PublicKey },
+    Bare(Address),
 }
 
-/// The canonical 1B TSRQ genesis: validators get fee balances from the early-operators bucket, and
+#[derive(serde::Deserialize)]
+struct RecipientsFile {
+    platform: RecipientEntry,
+    developers: Vec<RecipientEntry>,
+}
+
+/// The fee recipients of a genesis. A genesis allocation can't be corrected afterwards, and an
+/// address is only a hash: a mistyped one, or one derived before the address domain changed
+/// (2026-11-29), belongs to no key, and what it is given is lost. So each recipient is given
+/// with its public key, and its address must be the one derived from it. Bare addresses are
+/// accepted only when `allow_unverified` says so.
+fn load_recipients(path: &std::path::Path, allow_unverified: bool) -> Result<Recipients, String> {
+    let at = |e: String| format!("{}: {e}", path.display());
+    let file: RecipientsFile = serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| at(e.to_string()))?).map_err(|e| at(e.to_string()))?;
+    let resolve = |who: String, entry: RecipientEntry| -> Result<Address, String> {
+        match entry {
+            RecipientEntry::Exported { address, public_key } => {
+                let derived = civ1_core::crypto::address_of(&public_key);
+                if derived != address {
+                    return Err(at(format!(
+                        "{who}: address {address} is not the address of its public key ({derived}). Export it again with this build (`civ1 export-pubkey`)"
+                    )));
+                }
+                Ok(derived)
+            }
+            RecipientEntry::Bare(address) if allow_unverified => Ok(address),
+            RecipientEntry::Bare(address) => Err(at(format!(
+                "{who} is given as a bare address ({address}), which can't be checked against a key, and a genesis allocation is permanent. \
+                 Give each recipient as the file `civ1 export-pubkey` wrote for it, or pass --unverified-recipients to take the addresses as they are"
+            ))),
+        }
+    };
+    let platform = resolve("platform".into(), file.platform)?;
+    let developers = file.developers.into_iter().enumerate().map(|(i, d)| resolve(format!("developer {}", i + 1), d)).collect::<Result<_, _>>()?;
+    Ok(Recipients { platform, developers })
+}
+
+/// Fresh keys for the fee recipients, written as plaintext key files into `dir`: local networks
+/// and testnets. The public halves are written as `economics.json`, in the form `--economics` takes.
+fn generate_recipients(dir: &std::path::Path) -> Result<Recipients, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let export = |k: &Keypair| serde_json::json!({ "address": k.address(), "public_key": k.public() });
+    let platform = Keypair::generate();
+    KeyFile::save(&platform, &dir.join("platform.json"))?;
+    let mut developers = Vec::new();
+    let mut exported = Vec::new();
+    for i in 1..=economics::DEVELOPER_COUNT {
+        let k = Keypair::generate();
+        KeyFile::save(&k, &dir.join(format!("developer-{i:02}.json")))?;
+        developers.push(k.address());
+        exported.push(export(&k));
+    }
+    let file = serde_json::json!({ "platform": export(&platform), "developers": exported });
+    std::fs::write(dir.join("economics.json"), serde_json::to_string_pretty(&file).unwrap()).map_err(|e| e.to_string())?;
+    Ok(Recipients { platform: platform.address(), developers })
+}
+
+/// A faucet named on the command line: an exported public key or key file (the address is derived
+/// from the key), or an address, taken as it is.
+fn faucet_address(arg: &str) -> Result<Address, String> {
+    if arg.len() == 64 && arg.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Hash32::from_hex(arg);
+    }
+    #[derive(serde::Deserialize)]
+    struct Public {
+        public_key: civ1_core::crypto::PublicKey,
+    }
+    let text = std::fs::read_to_string(arg).map_err(|e| format!("--faucet {arg}: not an address, and not a readable file ({e})"))?;
+    let p: Public = serde_json::from_str(&text).map_err(|e| format!("--faucet {arg}: {e}"))?;
+    Ok(civ1_core::crypto::address_of(&p.public_key))
+}
+
+/// The canonical 1B CIV1 genesis: validators get fee balances from the early-operators bucket, and
 /// an optional faucet gets the rest of that bucket (testnets). Returns the faucet's balance.
 fn build_genesis(
     chain_id: String,
@@ -630,26 +727,15 @@ fn testnet(
     base_rpc: u16,
     min_upgrade_lead_blocks: u64,
     economics_file: Option<PathBuf>,
+    unverified_recipients: bool,
 ) -> Result<(), String> {
     if n == 0 {
         return Err("need at least one validator".into());
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let recipients: Recipients = match economics_file {
-        Some(p) => load_recipients(&p)?,
-        None => {
-            let ed = dir.join("economics");
-            std::fs::create_dir_all(&ed).map_err(|e| e.to_string())?;
-            let platform = Keypair::generate();
-            KeyFile::save(&platform, &ed.join("platform.json"))?;
-            let mut developers = Vec::new();
-            for i in 1..=economics::DEVELOPER_COUNT {
-                let k = Keypair::generate();
-                KeyFile::save(&k, &ed.join(format!("developer-{i:02}.json")))?;
-                developers.push(k.address());
-            }
-            Recipients { platform: platform.address(), developers }
-        }
+        Some(p) => load_recipients(&p, unverified_recipients)?,
+        None => generate_recipients(&dir.join("economics"))?,
     };
     let keys: Vec<Keypair> = (0..n).map(|_| Keypair::generate()).collect();
     let faucet = Keypair::generate();
@@ -678,12 +764,13 @@ fn testnet(
             key_password_file: None,
             snapshot_interval_blocks: config::DEFAULT_SNAPSHOT_INTERVAL,
             blocks_in_memory: config::DEFAULT_BLOCKS_IN_MEMORY,
+            trust_forwarded_for: false,
         };
         std::fs::write(nd.join("config.json"), serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
     }
     println!("testnet `{}` with {n} validators written to {}", genesis.chain_id, dir.display());
     println!("genesis hash {}", genesis.hash());
-    println!("faucet {} ({} TSRQ)", faucet.address(), rest / UNIT);
+    println!("faucet {} ({} CIV1)", faucet.address(), rest / UNIT);
     Ok(())
 }
 
@@ -707,12 +794,26 @@ async fn real_main() -> Result<(), String> {
             println!("encrypted key for {} written to {}; now securely delete {}", k.address(), out.display(), key.display());
         }
         Cmd::ExportPubkey { key, out } => {
+            // The address is derived here, not copied from the key file.
             let kf = KeyFile::read(&key)?;
-            let public = serde_json::json!({ "address": kf.address, "public_key": kf.public_key });
+            let address = kf.derived_address();
+            let public = serde_json::json!({ "address": address, "public_key": kf.public_key });
             std::fs::write(&out, serde_json::to_string_pretty(&public).unwrap()).map_err(|e| e.to_string())?;
-            println!("{}", kf.address);
+            println!("{address}");
         }
-        Cmd::Genesis { chain_id, validators, economics, faucet, min_upgrade_lead_blocks, out } => {
+        Cmd::KeyUpgrade { key } => {
+            let mut kf = KeyFile::read_unchecked(&key)?;
+            let current = kf.derived_address().to_hex();
+            if kf.address == current {
+                println!("{current}  (already current; {} is unchanged)", key.display());
+            } else {
+                let was = std::mem::replace(&mut kf.address, current.clone());
+                kf.write(&key)?;
+                KeyFile::read(&key)?; // what was written passes the check every command makes
+                println!("{current}  (was {was}: that address belongs to no key on this chain, so send nothing to it)");
+            }
+        }
+        Cmd::Genesis { chain_id, validators, economics, generate_recipients: generate_dir, unverified_recipients, faucet, min_upgrade_lead_blocks, out } => {
             let mut vals = Vec::new();
             for v in &validators {
                 let (name, file) = v.split_once('=').ok_or(format!("--validator `{v}`: expected NAME=FILE"))?;
@@ -724,18 +825,25 @@ async fn real_main() -> Result<(), String> {
                     serde_json::from_str(&std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?).map_err(|e| format!("{file}: {e}"))?;
                 vals.push((name.to_string(), p.public_key));
             }
-            let recipients = load_recipients(&economics)?;
-            let faucet = faucet.map(|f| Hash32::from_hex(&f)).transpose()?;
+            let recipients = match (&economics, &generate_dir) {
+                (Some(file), _) => load_recipients(file, unverified_recipients)?,
+                (None, Some(dir)) => generate_recipients(dir)?,
+                (None, None) => unreachable!("clap requires one of them"),
+            };
+            let faucet = faucet.as_deref().map(faucet_address).transpose()?;
             let (genesis, faucet_balance) = build_genesis(chain_id, node::now_ms(), &vals, recipients, faucet, min_upgrade_lead_blocks)?;
             std::fs::write(&out, serde_json::to_string_pretty(&genesis).unwrap()).map_err(|e| e.to_string())?;
             println!("genesis `{}` with {} validators written to {}", genesis.chain_id, vals.len(), out.display());
             println!("genesis hash {}  (every operator must verify this)", genesis.hash());
             if let Some(f) = faucet {
-                println!("faucet {f} ({} TSRQ)", faucet_balance / UNIT);
+                println!("faucet {f} ({} CIV1)", faucet_balance / UNIT);
+            }
+            if let Some(dir) = generate_dir {
+                println!("fee recipients' keys generated in {}: testnets only", dir.display());
             }
         }
-        Cmd::Testnet { validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks, economics } => {
-            testnet(validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks, economics)?
+        Cmd::Testnet { validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks, economics, unverified_recipients } => {
+            testnet(validators, dir, chain_id, base_p2p, base_rpc, min_upgrade_lead_blocks, economics, unverified_recipients)?
         }
         #[cfg(debug_assertions)]
         Cmd::Run { config, max_protocol_version } => node::run(config, max_protocol_version).await?,
@@ -766,8 +874,8 @@ async fn real_main() -> Result<(), String> {
                 Some(m) => m,
                 None => {
                     let d = match direction {
-                        SwapDirection::TsrqForAsset => "tsrq_for_asset",
-                        SwapDirection::AssetForTsrq => "asset_for_tsrq",
+                        SwapDirection::Civ1ForAsset => "civ1_for_asset",
+                        SwapDirection::AssetForCiv1 => "asset_for_civ1",
                     };
                     let q = get_json(&tx.rpc, &format!("pool/{asset}/quote?direction={d}&amount_in={amount_in}")).await?;
                     let out = q["amount_out"].as_u64().ok_or("quote has no amount_out")?;
@@ -779,15 +887,15 @@ async fn real_main() -> Result<(), String> {
             println!("min_out {min_out}");
             println!("{}", send(&tx, payload).await?);
         }
-        Cmd::AddLiquidity { tx, asset, tsrq, asset_amount, min_shares } => {
-            println!("{}", send(&tx, TxPayload::AddLiquidity { asset: Hash32::from_hex(&asset)?, tsrq, asset_amount, min_shares }).await?);
+        Cmd::AddLiquidity { tx, asset, civ1, asset_amount, min_shares } => {
+            println!("{}", send(&tx, TxPayload::AddLiquidity { asset: Hash32::from_hex(&asset)?, civ1, asset_amount, min_shares }).await?);
         }
-        Cmd::RemoveLiquidity { tx, asset, shares, min_tsrq, min_asset } => {
-            println!("{}", send(&tx, TxPayload::RemoveLiquidity { asset: Hash32::from_hex(&asset)?, shares, min_tsrq, min_asset }).await?);
+        Cmd::RemoveLiquidity { tx, asset, shares, min_civ1, min_asset } => {
+            println!("{}", send(&tx, TxPayload::RemoveLiquidity { asset: Hash32::from_hex(&asset)?, shares, min_civ1, min_asset }).await?);
         }
         Cmd::RouteSwap { tx, input, output, amount_in, min_out, slippage_bps } => {
             let token = |t: &Token| match t {
-                Token::Tsrq => "tsrq".to_string(),
+                Token::Civ1 => "civ1".to_string(),
                 Token::Asset(a) => a.to_hex(),
             };
             let min_out = match min_out {

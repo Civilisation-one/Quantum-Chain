@@ -11,7 +11,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust toolchain (the version pinned in rust-toolchain.toml)
+        run: rustup toolchain install || rustup show
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
@@ -31,18 +32,18 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust toolchain (the version pinned in rust-toolchain.toml)
+        run: rustup toolchain install || rustup show
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p civ1-node --bins
       - name: Package
         run: |
           set -euo pipefail
-          name="tessarq-${GITHUB_REF_NAME}-${{ matrix.platform }}"
+          name="civ1-${GITHUB_REF_NAME}-${{ matrix.platform }}"
           mkdir -p "dist/$name"
-          for b in tessarq tessarq-agent tessarq-faucet tessarq-bridge; do cp "target/release/$b${{ matrix.exe }}" "dist/$name/"; done
+          for b in civ1 civ1-agent civ1-faucet civ1-bridge; do cp "target/release/$b${{ matrix.exe }}" "dist/$name/"; done
           cp -r deploy LICENSE README.md "dist/$name/"
-          cp genesis/economics.placeholder.json "dist/$name/"
-          "dist/$name/tessarq${{ matrix.exe }}" --version
+          "dist/$name/civ1${{ matrix.exe }}" --version
           cd dist
           if [[ "${{ matrix.exe }}" == ".exe" ]]; then 7z a -tzip "$name.zip" "$name" >/dev/null; else tar -czf "$name.tar.gz" "$name"; fi
       - uses: actions/upload-artifact@v4
@@ -72,4 +73,4 @@ jobs:
           pre=""
           [[ "$GITHUB_REF_NAME" == *-* ]] && pre="--prerelease"
           gh release create "$GITHUB_REF_NAME" * $pre --repo "$GITHUB_REPOSITORY" \
-            --title "Tessarq $GITHUB_REF_NAME" --generate-notes
+            --title "Civ1 $GITHUB_REF_NAME" --generate-notes

@@ -2,7 +2,7 @@
 
 **Level:** beginner · Come back to this page whenever a term is unfamiliar.
 
-| Term | Meaning in TSRQ |
+| Term | Meaning in CIV1 |
 |---|---|
 | **Account** | An address with a `balance` and a `nonce`. It exists as soon as it holds tokens; there's no sign-up. |
 | **Address** | A 32-byte identifier (64 hex characters) computed as `SHA3("civ1/address/v1" ‖ public key)`. Accounts, validators and DePIN nodes all have one. |
@@ -42,4 +42,4 @@
 | **Slashing** | Taking part of a misbehaving validator's stake as a penalty. *Planned for v0.2; not in the chain yet.* |
 | **State root** | One hash that commits to every account, node, contribution and experiment. It's stored in each block header. |
 | **Validator** | A node with voting power that proposes and votes on blocks. |
-| **wTSRQ** | Wrapped CIV1: an ERC-20 token on Ethereum Sepolia, meant to be minted 1:1 against TSRQ locked on the native chain. |
+| **wCIV1** | Wrapped CIV1: an ERC-20 token on Ethereum Sepolia, meant to be minted 1:1 against CIV1 locked on the native chain. |

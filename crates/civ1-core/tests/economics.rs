@@ -1,4 +1,4 @@
-//! TSRQ economics end to end: genesis supply rules, the per-block fee split, vesting, and rewards
+//! CIV1 economics end to end: genesis supply rules, the per-block fee split, vesting, and rewards
 //! paid from the pool without minting.
 
 mod common;
@@ -103,7 +103,7 @@ fn vesting_limits_spending_until_it_unlocks() {
 
     // Before the 1-year cliff nothing is spendable, not even a fee.
     assert_eq!(s.apply_tx(&pay(0, 1), GENESIS_TIME + YEAR_MS - 1, 1), Err(TxError::Balance));
-    // At the cliff a quarter of the 10M TSRQ has vested.
+    // At the cliff a quarter of the 10M CIV1 has vested.
     let t = GENESIS_TIME + YEAR_MS;
     assert_eq!(s.apply_tx(&pay(0, 2_500_000 * UNIT), t, 2), Err(TxError::Balance), "vested amount minus the fee");
     s.apply_tx(&pay(0, 2_500_000 * UNIT - 10), t, 2).unwrap();

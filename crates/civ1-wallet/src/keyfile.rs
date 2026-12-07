@@ -4,7 +4,7 @@
 //! encrypted with Argon2id (64 MiB, 3 passes) and XChaCha20-Poly1305, with the public key as the
 //! associated data so a ciphertext can't be moved to a different key file.
 
-use civ1_core::crypto::{random_bytes, Keypair, PublicKey};
+use civ1_core::crypto::{address_of, random_bytes, Keypair, PublicKey};
 use serde::{Deserialize, Serialize};
 
 /// Argon2id cost: 64 MiB, 3 passes (OWASP-recommended range).
@@ -75,6 +75,23 @@ pub fn decrypt_secret(e: &EncryptedSeed, aad: &[u8], password: &str) -> Result<[
     plain.try_into().map_err(|_| "corrupt encrypted key file".to_string())
 }
 
+/// A key file names its key's address so that people and scripts can read it. That is only safe
+/// while the name is right. An address is a hash of the public key under a domain string, and the
+/// domain changed with the rename of 2026-11-29: a file written before then names an address its
+/// key no longer has, and anything sent there is lost. So a file whose `address` isn't the one
+/// derived from its `public_key` is refused, by the CLI and the browser alike, until
+/// `KeyFile::with_current_address` (`civ1 key-upgrade`) has corrected it. The key is unaffected.
+pub fn check_address(public_key: &PublicKey, stored: &str) -> Result<(), String> {
+    let derived = address_of(public_key).to_hex();
+    if stored == derived {
+        return Ok(());
+    }
+    Err(format!(
+        "this key file names address {stored}, but its key's address is {derived}: it was written before addresses changed (2026-11-29), or was edited. \
+         The key itself is fine. Correct the file with `civ1 key-upgrade --key FILE`, or import it again in the browser wallet"
+    ))
+}
+
 /// A key file: exactly one of `seed` (plaintext) or `encrypted_seed`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyFile {
@@ -87,6 +104,25 @@ pub struct KeyFile {
 }
 
 impl KeyFile {
+    /// Parse a key file and check that it names its key's address (`check_address`).
+    pub fn parse(json: &str) -> Result<KeyFile, String> {
+        let kf = KeyFile::parse_unchecked(json)?;
+        check_address(&kf.public_key, &kf.address)?;
+        Ok(kf)
+    }
+
+    /// Parse without the address check: only for correcting a file (`with_current_address`).
+    pub fn parse_unchecked(json: &str) -> Result<KeyFile, String> {
+        serde_json::from_str(json).map_err(|e| format!("not a CIV1 key file: {e}"))
+    }
+
+    /// The same file naming the address its key has now. Needs no password: the public key is
+    /// stored in the clear, and the secret is left as it is.
+    pub fn with_current_address(mut self) -> KeyFile {
+        self.address = address_of(&self.public_key).to_hex();
+        self
+    }
+
     pub fn plaintext(k: &Keypair) -> KeyFile {
         KeyFile { seed: Some(hex::encode(k.seed())), encrypted_seed: None, public_key: k.public().clone(), address: k.address().to_hex() }
     }
@@ -145,5 +181,29 @@ mod tests {
 
         assert!(KeyFile::encrypted(&k, "short").is_err(), "minimum password length");
         assert_eq!(KeyFile::plaintext(&k).unlock(None).unwrap().public(), k.public());
+    }
+
+    /// A key file from before the rename names an address under the old hash domain. It must be
+    /// refused, not trusted, and correcting it must change nothing but the address.
+    #[test]
+    fn a_stale_address_is_refused_and_can_be_corrected() {
+        let k = Keypair::from_seed([9; 32]);
+        for fresh in [KeyFile::plaintext(&k), KeyFile::encrypted(&k, "correct horse battery").unwrap()] {
+            let json = serde_json::to_string(&fresh).unwrap();
+            assert_eq!(KeyFile::parse(&json).unwrap(), fresh, "a current file parses");
+
+            // What an earlier build would have written: the same key under another domain.
+            let mut stale = fresh.clone();
+            stale.address = civ1_core::crypto::hash(b"earlier-name/address/v1", &k.public().0).to_hex();
+            assert_ne!(stale.address, fresh.address);
+            let stale_json = serde_json::to_string(&stale).unwrap();
+            let refused = KeyFile::parse(&stale_json).unwrap_err();
+            assert!(refused.contains(&stale.address) && refused.contains(&fresh.address) && refused.contains("key-upgrade"), "{refused}");
+
+            let corrected = KeyFile::parse_unchecked(&stale_json).unwrap().with_current_address();
+            assert_eq!(corrected, fresh, "only the address changes");
+            assert_eq!(KeyFile::parse(&serde_json::to_string(&corrected).unwrap()).unwrap(), fresh);
+        }
+        assert!(KeyFile::parse("{}").unwrap_err().contains("not a CIV1 key file"));
     }
 }

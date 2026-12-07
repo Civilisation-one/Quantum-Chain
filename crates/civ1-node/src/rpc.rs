@@ -334,8 +334,8 @@ async fn frx_twap(State(s): S, Path(asset): Path<String>, Query(q): Query<TwapQu
         Some((a, t, used)) => {
             let f = |v: u128| v as f64 / (1u128 << 64) as f64;
             Json(json!({
-                "asset_per_tsrq": f(a), "tsrq_per_asset": f(t),
-                "asset_per_tsrq_q64": a.to_string(), "tsrq_per_asset_q64": t.to_string(),
+                "asset_per_civ1": f(a), "civ1_per_asset": f(t),
+                "asset_per_civ1_q64": a.to_string(), "civ1_per_asset_q64": t.to_string(),
                 "window_ms": used, "as_of_ms": c.state.last_time_ms,
             }))
             .into_response()
@@ -351,7 +351,7 @@ struct RouteQuery {
     amount_in: u64,
 }
 
-/// What a `RouteSwap` would get at the current reserves, leg by leg (`tsrq` or an asset id).
+/// What a `RouteSwap` would get at the current reserves, leg by leg (`civ1` or an asset id).
 async fn frx_quote(State(s): S, Query(q): Query<RouteQuery>) -> Response {
     let (input, output) = match (q.input.parse(), q.output.parse()) {
         (Ok(i), Ok(o)) => (i, o),
@@ -548,14 +548,34 @@ impl Limiter {
 struct Limits {
     reads: Limiter,
     writes: Limiter,
+    trust_forwarded_for: bool,
+}
+
+/// The address a request is counted against. Behind a reverse proxy every connection comes from
+/// the proxy, so with `trust_forwarded_for` the client is the last `X-Forwarded-For` entry: the
+/// one the nearest proxy appended, which a client can't forge. Earlier entries are whatever the
+/// client sent and are ignored. Without the setting, or without a usable header, it is the
+/// connection's own address.
+pub fn client_ip(trust_forwarded_for: bool, peer: SocketAddr, headers: &axum::http::HeaderMap) -> IpAddr {
+    if trust_forwarded_for {
+        let last = headers.get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(',')).next_back();
+        if let Some(ip) = last.and_then(|s| s.trim().parse().ok()) {
+            return ip;
+        }
+    }
+    peer.ip()
 }
 
 async fn rate_limit(State(l): State<Arc<Limits>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
     let limiter = if req.method() == axum::http::Method::POST { &l.writes } else { &l.reads };
-    if !limiter.allow(peer.ip()) {
+    if !limiter.allow(client_ip(l.trust_forwarded_for, peer, req.headers())) {
         return err(StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded; slow down");
     }
     next.run(req).await
+}
+
+async fn metrics(State(s): S) -> Response {
+    ([(axum::http::header::CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")], crate::metrics::render(&s)).into_response()
 }
 
 /// Cross-origin access for browser apps such as the DEX (`web/dex`) on another domain. The API
@@ -572,11 +592,12 @@ async fn cors(req: Request, next: Next) -> Response {
     resp
 }
 
-pub async fn serve(addr: String, shared: Arc<Shared>) -> Result<(), String> {
+pub async fn serve(addr: String, shared: Arc<Shared>, trust_forwarded_for: bool) -> Result<(), String> {
     // Per client IP: 20 submissions/s (burst 100) and 200 reads/s (burst 400).
-    let limits = Arc::new(Limits { reads: Limiter::new(200.0, 400.0), writes: Limiter::new(20.0, 100.0) });
+    let limits = Arc::new(Limits { reads: Limiter::new(200.0, 400.0), writes: Limiter::new(20.0, 100.0), trust_forwarded_for });
     let app = Router::new()
         .route("/status", get(status))
+        .route("/metrics", get(metrics))
         .route("/block/{height}", get(block))
         .route("/blocks", get(recent_blocks))
         .route("/explorer", get(explorer))
@@ -641,6 +662,34 @@ mod tests {
         assert!((0..3).all(|_| l.allow(a)), "burst allowed");
         assert!(!l.allow(a), "then limited");
         assert!(l.allow(b), "other clients unaffected");
+    }
+
+    #[test]
+    fn the_client_is_the_last_forwarded_entry_only_when_trusted() {
+        use axum::http::{HeaderMap, HeaderValue};
+        let peer: SocketAddr = "10.0.0.9:4000".parse().unwrap();
+        let ip = |s: &str| -> IpAddr { s.parse().unwrap() };
+        let mut h = HeaderMap::new();
+        assert_eq!(client_ip(true, peer, &h), peer.ip(), "no header: the connection");
+        // A client can put anything in the header it sends; the proxy appends the address it saw.
+        h.append("x-forwarded-for", HeaderValue::from_static("1.1.1.1, 203.0.113.7"));
+        assert_eq!(client_ip(true, peer, &h), ip("203.0.113.7"), "the entry the nearest proxy appended");
+        assert_eq!(client_ip(false, peer, &h), peer.ip(), "ignored unless the node is told to trust it");
+        h.append("x-forwarded-for", HeaderValue::from_static("2001:db8::5"));
+        assert_eq!(client_ip(true, peer, &h), ip("2001:db8::5"), "across repeated headers, still the last");
+        let mut junk = HeaderMap::new();
+        junk.append("x-forwarded-for", HeaderValue::from_static("not an address"));
+        assert_eq!(client_ip(true, peer, &junk), peer.ip(), "unparseable: the connection");
+
+        // Two clients behind one proxy are limited separately; without trust they would share.
+        let l = Limiter::new(1.0, 1.0);
+        let behind = |client: &'static str| {
+            let mut h = HeaderMap::new();
+            h.append("x-forwarded-for", HeaderValue::from_static(client));
+            client_ip(true, peer, &h)
+        };
+        assert!(l.allow(behind("198.51.100.1")) && !l.allow(behind("198.51.100.1")));
+        assert!(l.allow(behind("198.51.100.2")), "another client behind the same proxy has its own budget");
     }
 
     #[test]

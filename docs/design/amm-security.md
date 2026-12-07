@@ -45,7 +45,7 @@ construction, **as long as we keep it that way**. These are design rules, not fe
 
 ## 3. The math, specified so it can't leak value
 
-A constant-product pool holds reserves `x` (TSRQ) and `y` (the other asset), and keeps
+A constant-product pool holds reserves `x` (CIV1) and `y` (the other asset), and keeps
 `k = x · y` from ever decreasing.
 
 **Swap, exact input** (fee `f` in basis points, 30 = 0.30%):
@@ -116,7 +116,7 @@ are enforced in the state machine; none depends on anyone being awake.
 | **L1. Outflow breaker** | No more than **10% of either reserve** can leave a pool per hour (net of inflows) | A drain, whatever the cause, takes days, not one block. Legitimate large trades are split up |
 | **L2. Per-swap price impact cap** | A single swap may move the price at most **5%** | Stops a single transaction from sweeping the pool; bounds manipulation of the price history |
 | **L3. TVL caps at launch** | A maximum pool size (e.g. **$250k** of USDC side), raised in steps by protocol upgrade after each clean period | The worst case at launch is known in advance |
-| **L4. Bridge mint limits** (§6) | Per-day mint cap on bridged USDC | Fake USDC can't be minted faster than L1 lets TSRQ out |
+| **L4. Bridge mint limits** (§6) | Per-day mint cap on bridged USDC | Fake USDC can't be minted faster than L1 lets CIV1 out |
 | **L5. Exits always open** | A pause, triggered by the bridge committee or a validator quorum, halts **swaps and deposits only**. `RemoveLiquidity` and bridge withdrawals within limits always work | Nobody's funds are ever trapped by a safety mechanism |
 | **L6. Automatic halt on invariant failure** | If any end-of-block pool or supply invariant fails, the pool pauses itself (with L5 exits still open) | A detected inconsistency stops trading instead of compounding |
 
@@ -127,7 +127,7 @@ the pause has been triggered.**
 ## 6. The bridge is the real risk
 
 A perfect pool is still drained if the bridge mints unbacked USDC: the attacker sells it for the
-pool's real TSRQ. Controls, in addition to those in [native-exchange.md](native-exchange.md):
+pool's real CIV1. Controls, in addition to those in [native-exchange.md](native-exchange.md):
 
 - **Deposits count only after Ethereum finality** (two epochs, ~13 minutes), not confirmations,
   so a reorg can't un-deposit backed USDC after it's minted.

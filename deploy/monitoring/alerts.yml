@@ -1,0 +1,115 @@
+# Alert rules for a CIV1 network, read by Prometheus from every node's GET /metrics.
+# Check them after any edit:  promtool check rules deploy/monitoring/alerts.yml
+#                             promtool test rules deploy/monitoring/alerts.test.yml
+#
+# `critical` means someone should look now: the chain has stopped, or is about to.
+# `warning` means look today: the network still finalises, with less margin than it should have.
+groups:
+  - name: civ1
+    rules:
+      # No block for a minute. Blocks come about every second, also when there are no
+      # transactions, so this is the chain stopped, as this node sees it.
+      - alert: Civ1ChainStalled
+        expr: time() - civ1_last_block_time_seconds > 60
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} has seen no new block for {{ $value | humanizeDuration }}"
+          description: "If every node says this, fewer than 2/3 of the voting power is online and connected. If only this node does, it has lost its peers or fallen behind. Runbook: deploy/monitoring/README.md#the-chain-has-stopped"
+
+      # Prometheus can't reach the node at all.
+      - alert: Civ1NodeDown
+        expr: up{job="civ1"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} does not answer"
+          description: "The process is down, the machine is, or the network between it and Prometheus is. Runbook: deploy/monitoring/README.md#a-node-is-down"
+
+      # A validator that has signed none of the last 100 blocks, as seen from any node. Missing
+      # from one certificate is normal (a block is final before the slowest signatures arrive);
+      # missing from a hundred is a validator that has stopped. One costs nothing yet; the next
+      # may cost finality.
+      - alert: Civ1ValidatorNotSigning
+        expr: scalar(max(civ1_height)) - max by (validator, address) (civ1_validator_last_signed_height) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "validator {{ $labels.validator }} has signed none of the last {{ $value }} blocks"
+          description: "Address {{ $labels.address }}. Its node is down, cut off, or halted for an upgrade it does not implement. Runbook: deploy/monitoring/README.md#a-validator-has-stopped-signing"
+
+      # So few validators are signing that losing one more stops the chain. With k of n signing
+      # (equal power), finality needs k > 2n/3; this fires when k - 1 would no longer be enough.
+      - alert: Civ1ThinQuorum
+        expr: >-
+          count(scalar(max(civ1_height)) - max by (validator, address) (civ1_validator_last_signed_height) <= 100) * 3
+          <= scalar(max(civ1_validators)) * 2 + 3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "one more validator down and the chain stops"
+          description: "Only just more than 2/3 of the validators are signing. Bring back the ones named by Civ1ValidatorNotSigning before another one stops."
+
+      # Blocks keep needing several rounds: proposers are failing or the network is slow.
+      - alert: Civ1RoundsFailing
+        expr: civ1_consensus_round >= 3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} is in consensus round {{ $value }}"
+          description: "Round 0 is normal. Repeated higher rounds mean proposers that are offline, or messages arriving later than the timeouts."
+
+      # A validator with too few peers to hear the others.
+      - alert: Civ1ValidatorIsolated
+        expr: civ1_peers < (civ1_validators - 1) / 2 and on (job, instance) civ1_is_validator == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} has {{ $value }} peers"
+          description: "A validator should be connected to every other validator. Check the mesh (WireGuard), the firewall and the `peers` list."
+
+      # This node is behind the best height any node reports.
+      - alert: Civ1NodeBehind
+        expr: scalar(max(civ1_height)) - civ1_height > 30
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} is {{ $value }} blocks behind"
+          description: "It is catching up, or it can't. If the gap is not shrinking, read its log."
+
+      # An upgrade is scheduled that this binary can't follow: it will halt at that height.
+      - alert: Civ1UpgradeNotInstalled
+        expr: civ1_scheduled_upgrade_version > civ1_supported_protocol_version
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} will halt at the scheduled upgrade"
+          description: "Protocol version {{ $value }} is scheduled and this binary does not implement it. Install the release that does before the activation height (civ1_scheduled_upgrade_height). A node that halts this way stops cleanly and does not fork."
+
+      # Transactions are arriving faster than blocks take them.
+      - alert: Civ1MempoolBacklog
+        expr: civ1_mempool_transactions > 5000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} has {{ $value }} transactions waiting"
+          description: "The mempool holds at most 10,000. Either load is above what blocks carry, or someone is flooding: check the RPC rate limits and where the transactions come from."
+
+      # The DePIN rewards pool is nearly empty: accepted contributions will soon pay nothing.
+      - alert: Civ1RewardsPoolLow
+        expr: civ1_rewards_pool < 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "the rewards pool holds {{ $value }} CIV1"
+          description: "Rewards are paid from this pool and nothing mints into it."

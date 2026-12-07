@@ -16,25 +16,25 @@ pub const MINIMUM_LIQUIDITY: u64 = 1_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 pub struct PoolReserves {
-    pub tsrq: u64,
+    pub civ1: u64,
     pub asset: u64,
 }
 
 impl PoolReserves {
     pub fn product(self) -> u128 {
-        self.tsrq as u128 * self.asset as u128
+        self.civ1 as u128 * self.asset as u128
     }
 
     pub fn is_empty(self) -> bool {
-        self.tsrq == 0 || self.asset == 0
+        self.civ1 == 0 || self.asset == 0
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SwapDirection {
-    TsrqForAsset,
-    AssetForTsrq,
+    Civ1ForAsset,
+    AssetForCiv1,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,9 +47,9 @@ pub struct InitialLiquidity {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddLiquidityQuote {
-    pub tsrq_used: u64,
+    pub civ1_used: u64,
     pub asset_used: u64,
-    pub tsrq_refund: u64,
+    pub civ1_refund: u64,
     pub asset_refund: u64,
     pub shares_minted: u64,
     pub new_total_shares: u64,
@@ -58,7 +58,7 @@ pub struct AddLiquidityQuote {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RemoveLiquidityQuote {
-    pub tsrq_out: u64,
+    pub civ1_out: u64,
     pub asset_out: u64,
     pub new_total_shares: u64,
     pub new_reserves: PoolReserves,
@@ -117,13 +117,13 @@ fn integer_sqrt(n: u128) -> u128 {
 
 /// Quote the first deposit into a new pool.
 ///
-/// Total shares are `floor(sqrt(tsrq * asset))`. The first `MINIMUM_LIQUIDITY` shares are
+/// Total shares are `floor(sqrt(civ1 * asset))`. The first `MINIMUM_LIQUIDITY` shares are
 /// permanently locked; only the remainder belongs to the provider.
-pub fn initial_liquidity(tsrq: u64, asset: u64, min_provider_shares: u64) -> Result<InitialLiquidity, AmmError> {
-    if tsrq == 0 || asset == 0 {
+pub fn initial_liquidity(civ1: u64, asset: u64, min_provider_shares: u64) -> Result<InitialLiquidity, AmmError> {
+    if civ1 == 0 || asset == 0 {
         return Err(AmmError::ZeroAmount);
     }
-    let root = integer_sqrt(tsrq as u128 * asset as u128);
+    let root = integer_sqrt(civ1 as u128 * asset as u128);
     if root <= MINIMUM_LIQUIDITY as u128 {
         return Err(AmmError::InitialLiquidityTooSmall);
     }
@@ -134,35 +134,35 @@ pub fn initial_liquidity(tsrq: u64, asset: u64, min_provider_shares: u64) -> Res
         return Err(AmmError::Slippage);
     }
 
-    Ok(InitialLiquidity { provider_shares, locked_shares: MINIMUM_LIQUIDITY, total_shares, reserves: PoolReserves { tsrq, asset } })
+    Ok(InitialLiquidity { provider_shares, locked_shares: MINIMUM_LIQUIDITY, total_shares, reserves: PoolReserves { civ1, asset } })
 }
 
 /// Quote a proportional deposit into an existing pool.
 ///
 /// The quote consumes at most the desired amounts and returns the excess instead of silently
 /// donating it to existing LPs. LP shares are rounded down, always in the pool's favour.
-pub fn add_liquidity(reserves: PoolReserves, total_shares: u64, tsrq_desired: u64, asset_desired: u64, min_shares: u64) -> Result<AddLiquidityQuote, AmmError> {
+pub fn add_liquidity(reserves: PoolReserves, total_shares: u64, civ1_desired: u64, asset_desired: u64, min_shares: u64) -> Result<AddLiquidityQuote, AmmError> {
     if reserves.is_empty() || total_shares <= MINIMUM_LIQUIDITY {
         return Err(AmmError::EmptyPool);
     }
-    if tsrq_desired == 0 || asset_desired == 0 {
+    if civ1_desired == 0 || asset_desired == 0 {
         return Err(AmmError::ZeroAmount);
     }
 
-    let asset_optimal = tsrq_desired as u128 * reserves.asset as u128 / reserves.tsrq as u128;
-    let (tsrq_used, asset_used) = if asset_optimal > 0 && asset_optimal <= asset_desired as u128 {
-        (tsrq_desired, to_u64(asset_optimal)?)
+    let asset_optimal = civ1_desired as u128 * reserves.asset as u128 / reserves.civ1 as u128;
+    let (civ1_used, asset_used) = if asset_optimal > 0 && asset_optimal <= asset_desired as u128 {
+        (civ1_desired, to_u64(asset_optimal)?)
     } else {
-        let tsrq_optimal = asset_desired as u128 * reserves.tsrq as u128 / reserves.asset as u128;
-        if tsrq_optimal == 0 || tsrq_optimal > tsrq_desired as u128 {
+        let civ1_optimal = asset_desired as u128 * reserves.civ1 as u128 / reserves.asset as u128;
+        if civ1_optimal == 0 || civ1_optimal > civ1_desired as u128 {
             return Err(AmmError::Dust);
         }
-        (to_u64(tsrq_optimal)?, asset_desired)
+        (to_u64(civ1_optimal)?, asset_desired)
     };
 
-    let by_tsrq = tsrq_used as u128 * total_shares as u128 / reserves.tsrq as u128;
+    let by_civ1 = civ1_used as u128 * total_shares as u128 / reserves.civ1 as u128;
     let by_asset = asset_used as u128 * total_shares as u128 / reserves.asset as u128;
-    let shares_minted = to_u64(by_tsrq.min(by_asset))?;
+    let shares_minted = to_u64(by_civ1.min(by_asset))?;
     if shares_minted == 0 {
         return Err(AmmError::Dust);
     }
@@ -172,14 +172,14 @@ pub fn add_liquidity(reserves: PoolReserves, total_shares: u64, tsrq_desired: u6
 
     let new_total_shares = total_shares.checked_add(shares_minted).ok_or(AmmError::Overflow)?;
     let new_reserves = PoolReserves {
-        tsrq: reserves.tsrq.checked_add(tsrq_used).ok_or(AmmError::Overflow)?,
+        civ1: reserves.civ1.checked_add(civ1_used).ok_or(AmmError::Overflow)?,
         asset: reserves.asset.checked_add(asset_used).ok_or(AmmError::Overflow)?,
     };
 
     Ok(AddLiquidityQuote {
-        tsrq_used,
+        civ1_used,
         asset_used,
-        tsrq_refund: tsrq_desired - tsrq_used,
+        civ1_refund: civ1_desired - civ1_used,
         asset_refund: asset_desired - asset_used,
         shares_minted,
         new_total_shares,
@@ -190,7 +190,7 @@ pub fn add_liquidity(reserves: PoolReserves, total_shares: u64, tsrq_desired: u6
 /// Quote burning LP shares for the corresponding fraction of both reserves.
 ///
 /// The permanently locked minimum shares can never be removed through this function.
-pub fn remove_liquidity(reserves: PoolReserves, total_shares: u64, shares: u64, min_tsrq: u64, min_asset: u64) -> Result<RemoveLiquidityQuote, AmmError> {
+pub fn remove_liquidity(reserves: PoolReserves, total_shares: u64, shares: u64, min_civ1: u64, min_asset: u64) -> Result<RemoveLiquidityQuote, AmmError> {
     if reserves.is_empty() || total_shares <= MINIMUM_LIQUIDITY {
         return Err(AmmError::EmptyPool);
     }
@@ -201,20 +201,20 @@ pub fn remove_liquidity(reserves: PoolReserves, total_shares: u64, shares: u64, 
         return Err(AmmError::InvalidShares);
     }
 
-    let tsrq_out = to_u64(reserves.tsrq as u128 * shares as u128 / total_shares as u128)?;
+    let civ1_out = to_u64(reserves.civ1 as u128 * shares as u128 / total_shares as u128)?;
     let asset_out = to_u64(reserves.asset as u128 * shares as u128 / total_shares as u128)?;
-    if tsrq_out == 0 || asset_out == 0 {
+    if civ1_out == 0 || asset_out == 0 {
         return Err(AmmError::Dust);
     }
-    if tsrq_out < min_tsrq || asset_out < min_asset {
+    if civ1_out < min_civ1 || asset_out < min_asset {
         return Err(AmmError::Slippage);
     }
 
     Ok(RemoveLiquidityQuote {
-        tsrq_out,
+        civ1_out,
         asset_out,
         new_total_shares: total_shares - shares,
-        new_reserves: PoolReserves { tsrq: reserves.tsrq - tsrq_out, asset: reserves.asset - asset_out },
+        new_reserves: PoolReserves { civ1: reserves.civ1 - civ1_out, asset: reserves.asset - asset_out },
     })
 }
 
@@ -236,8 +236,8 @@ pub fn swap_exact_in(reserves: PoolReserves, direction: SwapDirection, amount_in
     }
 
     let (reserve_in, reserve_out) = match direction {
-        SwapDirection::TsrqForAsset => (reserves.tsrq, reserves.asset),
-        SwapDirection::AssetForTsrq => (reserves.asset, reserves.tsrq),
+        SwapDirection::Civ1ForAsset => (reserves.civ1, reserves.asset),
+        SwapDirection::AssetForCiv1 => (reserves.asset, reserves.civ1),
     };
 
     let numerator = reserve_out as u128 * effective;
@@ -251,11 +251,11 @@ pub fn swap_exact_in(reserves: PoolReserves, direction: SwapDirection, amount_in
     }
 
     let new_reserves = match direction {
-        SwapDirection::TsrqForAsset => {
-            PoolReserves { tsrq: reserves.tsrq.checked_add(amount_in).ok_or(AmmError::Overflow)?, asset: reserves.asset - amount_out }
+        SwapDirection::Civ1ForAsset => {
+            PoolReserves { civ1: reserves.civ1.checked_add(amount_in).ok_or(AmmError::Overflow)?, asset: reserves.asset - amount_out }
         }
-        SwapDirection::AssetForTsrq => {
-            PoolReserves { tsrq: reserves.tsrq - amount_out, asset: reserves.asset.checked_add(amount_in).ok_or(AmmError::Overflow)? }
+        SwapDirection::AssetForCiv1 => {
+            PoolReserves { civ1: reserves.civ1 - amount_out, asset: reserves.asset.checked_add(amount_in).ok_or(AmmError::Overflow)? }
         }
     };
 

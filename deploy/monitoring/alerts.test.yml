@@ -1,0 +1,187 @@
+# Unit tests for alerts.yml:  promtool test rules deploy/monitoring/alerts.test.yml
+rule_files:
+  - alerts.yml
+evaluation_interval: 30s
+tests:
+  # A healthy four-validator network: a block every second, everyone signing. Nothing fires.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="civ1", instance="v1"}'
+        values: '1x20'
+      - series: 'civ1_last_block_time_seconds{job="civ1", instance="v1"}'
+        values: '0+30x20'
+      - series: 'civ1_height{job="civ1", instance="v1"}'
+        values: '100+30x20'
+      - series: 'civ1_height{job="civ1", instance="v2"}'
+        values: '100+30x20'
+      # Four validators. v4 is the slowest: its signature misses the certificates v1 holds, but it
+      # still signs, and v2 sees it. That must not raise anything.
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v1", address="a1"}'
+        values: '100+30x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v2", address="a2"}'
+        values: '100+30x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v3", address="a3"}'
+        values: '99+30x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v4", address="a4"}'
+        values: '0x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v2", validator="v4", address="a4"}'
+        values: '98+30x20'
+      - series: 'civ1_last_commit_power{job="civ1", instance="v1"}'
+        values: '30x20'
+      - series: 'civ1_validator_power{job="civ1", instance="v1"}'
+        values: '40x20'
+      - series: 'civ1_consensus_round{job="civ1", instance="v1"}'
+        values: '0x20'
+      - series: 'civ1_is_validator{job="civ1", instance="v1"}'
+        values: '1x20'
+      - series: 'civ1_peers{job="civ1", instance="v1"}'
+        values: '3x20'
+      - series: 'civ1_validators{job="civ1", instance="v1"}'
+        values: '4x20'
+      - series: 'civ1_scheduled_upgrade_version{job="civ1", instance="v1"}'
+        values: '0x20'
+      - series: 'civ1_supported_protocol_version{job="civ1", instance="v1"}'
+        values: '5x20'
+      - series: 'civ1_mempool_transactions{job="civ1", instance="v1"}'
+        values: '3x20'
+      - series: 'civ1_rewards_pool{job="civ1", instance="v1"}'
+        values: '150000000x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: Civ1ChainStalled
+      - eval_time: 10m
+        alertname: Civ1NodeDown
+      - eval_time: 10m
+        alertname: Civ1ValidatorNotSigning
+      - eval_time: 10m
+        alertname: Civ1ThinQuorum
+      - eval_time: 10m
+        alertname: Civ1RoundsFailing
+      - eval_time: 10m
+        alertname: Civ1ValidatorIsolated
+      - eval_time: 10m
+        alertname: Civ1NodeBehind
+      - eval_time: 10m
+        alertname: Civ1UpgradeNotInstalled
+      - eval_time: 10m
+        alertname: Civ1MempoolBacklog
+      - eval_time: 10m
+        alertname: Civ1RewardsPoolLow
+
+  # The chain stops at t=2m: the last block time no longer moves. One validator stopped signing,
+  # the node is stuck in round 4, another node is far behind, and an upgrade this binary can't
+  # follow has been scheduled.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="civ1", instance="v1"}'
+        values: '1x20'
+      - series: 'up{job="civ1", instance="v4"}'
+        values: '1x3 0x16'
+      - series: 'civ1_last_block_time_seconds{job="civ1", instance="v1"}'
+        values: '0 30 60 90 120x16'
+      - series: 'civ1_height{job="civ1", instance="v1"}'
+        values: '500x20'
+      - series: 'civ1_height{job="civ1", instance="v2"}'
+        values: '400x20'
+      # v3 stopped at height 200: no node has seen it sign since. v1, v2 and v4 still sign.
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v1", address="a1"}'
+        values: '500x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v2", address="a2"}'
+        values: '500x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v4", address="a4"}'
+        values: '499x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v1", validator="v3", address="a3"}'
+        values: '200x20'
+      - series: 'civ1_validator_last_signed_height{job="civ1", instance="v2", validator="v3", address="a3"}'
+        values: '200x20'
+      - series: 'civ1_last_commit_power{job="civ1", instance="v1"}'
+        values: '30x20'
+      - series: 'civ1_validator_power{job="civ1", instance="v1"}'
+        values: '40x20'
+      - series: 'civ1_consensus_round{job="civ1", instance="v1"}'
+        values: '0x3 4x16'
+      - series: 'civ1_is_validator{job="civ1", instance="v1"}'
+        values: '1x20'
+      - series: 'civ1_peers{job="civ1", instance="v1"}'
+        values: '3x3 0x16'
+      - series: 'civ1_validators{job="civ1", instance="v1"}'
+        values: '4x20'
+      - series: 'civ1_scheduled_upgrade_version{job="civ1", instance="v1"}'
+        values: '6x20'
+      - series: 'civ1_supported_protocol_version{job="civ1", instance="v1"}'
+        values: '5x20'
+      - series: 'civ1_mempool_transactions{job="civ1", instance="v1"}'
+        values: '9000x20'
+      - series: 'civ1_rewards_pool{job="civ1", instance="v1"}'
+        values: '12x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: Civ1ChainStalled
+        exp_alerts:
+          - exp_labels: { severity: critical, job: civ1, instance: v1 }
+            exp_annotations:
+              summary: "v1 has seen no new block for 8m 0s"
+              description: "If every node says this, fewer than 2/3 of the voting power is online and connected. If only this node does, it has lost its peers or fallen behind. Runbook: deploy/monitoring/README.md#the-chain-has-stopped"
+      - eval_time: 10m
+        alertname: Civ1NodeDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: civ1, instance: v4 }
+            exp_annotations:
+              summary: "v4 does not answer"
+              description: "The process is down, the machine is, or the network between it and Prometheus is. Runbook: deploy/monitoring/README.md#a-node-is-down"
+      - eval_time: 10m
+        alertname: Civ1ValidatorNotSigning
+        exp_alerts:
+          - exp_labels: { severity: warning, validator: v3, address: a3 }
+            exp_annotations:
+              summary: "validator v3 has signed none of the last 300 blocks"
+              description: "Address a3. Its node is down, cut off, or halted for an upgrade it does not implement. Runbook: deploy/monitoring/README.md#a-validator-has-stopped-signing"
+      - eval_time: 12m
+        alertname: Civ1ThinQuorum
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "one more validator down and the chain stops"
+              description: "Only just more than 2/3 of the validators are signing. Bring back the ones named by Civ1ValidatorNotSigning before another one stops."
+      - eval_time: 10m
+        alertname: Civ1RoundsFailing
+        exp_alerts:
+          - exp_labels: { severity: warning, job: civ1, instance: v1 }
+            exp_annotations:
+              summary: "v1 is in consensus round 4"
+              description: "Round 0 is normal. Repeated higher rounds mean proposers that are offline, or messages arriving later than the timeouts."
+      - eval_time: 10m
+        alertname: Civ1ValidatorIsolated
+        exp_alerts:
+          - exp_labels: { severity: warning, job: civ1, instance: v1 }
+            exp_annotations:
+              summary: "v1 has 0 peers"
+              description: "A validator should be connected to every other validator. Check the mesh (WireGuard), the firewall and the `peers` list."
+      - eval_time: 10m
+        alertname: Civ1NodeBehind
+        exp_alerts:
+          - exp_labels: { severity: warning, job: civ1, instance: v2 }
+            exp_annotations:
+              summary: "v2 is 100 blocks behind"
+              description: "It is catching up, or it can't. If the gap is not shrinking, read its log."
+      - eval_time: 10m
+        alertname: Civ1UpgradeNotInstalled
+        exp_alerts:
+          - exp_labels: { severity: critical, job: civ1, instance: v1 }
+            exp_annotations:
+              summary: "v1 will halt at the scheduled upgrade"
+              description: "Protocol version 6 is scheduled and this binary does not implement it. Install the release that does before the activation height (civ1_scheduled_upgrade_height). A node that halts this way stops cleanly and does not fork."
+      - eval_time: 10m
+        alertname: Civ1MempoolBacklog
+        exp_alerts:
+          - exp_labels: { severity: warning, job: civ1, instance: v1 }
+            exp_annotations:
+              summary: "v1 has 9000 transactions waiting"
+              description: "The mempool holds at most 10,000. Either load is above what blocks carry, or someone is flooding: check the RPC rate limits and where the transactions come from."
+      - eval_time: 12m
+        alertname: Civ1RewardsPoolLow
+        exp_alerts:
+          - exp_labels: { severity: warning, job: civ1, instance: v1 }
+            exp_annotations:
+              summary: "the rewards pool holds 12 CIV1"
+              description: "Rewards are paid from this pool and nothing mints into it."

@@ -21,7 +21,7 @@ fn member(i: usize) -> Keypair {
     Keypair::from_seed([150 + i as u8; 32])
 }
 
-/// Validators, users and five committee members, each with 10 TSRQ for size-based fees.
+/// Validators, users and five committee members, each with 10 CIV1 for size-based fees.
 fn funded_genesis() -> Genesis {
     let mut g = genesis(4);
     let funded: Vec<_> = (0..4).map(|i| validator_key(i).address()).chain((0..4).map(|i| user_key(i).address())).collect();
@@ -260,7 +260,7 @@ fn one_member_can_pause_and_only_validators_can_resume() {
 
     reject(&mut s, &member(0), confirm(1, &alice, 5), T, "paused");
     reject(&mut s, &alice, TxPayload::Withdraw { asset: usdc(), amount: 5, eth_recipient: EthAddress([7; 20]) }, T, "paused");
-    // Balances on Tessarq stay usable: nobody's funds are frozen by a pause.
+    // Balances on Civ1 stay usable: nobody's funds are frozen by a pause.
     ok(&mut s, &alice, TxPayload::TransferAsset { asset: usdc(), to: user_key(1).address(), amount: 5 });
 
     decide(&mut s, BridgeAction::Unpause { asset: usdc() }, 0);

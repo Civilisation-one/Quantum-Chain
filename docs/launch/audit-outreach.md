@@ -25,7 +25,7 @@ Availability and specialities change, so check each firm's recent public reports
 | Least Authority | Protocol and cryptography reviews for L1s |
 | Sigma Prime | Rust consensus-client engineering (Lighthouse) and audits |
 
-**Part 2: Solidity contracts (D10, wTSRQ, QuantumJobStake)**
+**Part 2: Solidity contracts (D10, wCIV1, QuantumJobStake)**
 
 | Firm | Why it fits |
 |---|---|

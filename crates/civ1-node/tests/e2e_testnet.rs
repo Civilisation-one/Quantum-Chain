@@ -1,4 +1,4 @@
-//! Real multi-process testnet: 4 `tessarq run` validator processes over TCP, driven through the CLI.
+//! Real multi-process testnet: 4 `civ1 run` validator processes over TCP, driven through the CLI.
 //! Covers finality/agreement, the DePIN lifecycle, light-client receipt verification, crash
 //! tolerance and restart (state snapshot or log re-verification, then catch-up sync).
 
@@ -11,6 +11,28 @@ use serde_json::Value;
 const BIN: &str = env!("CARGO_BIN_EXE_civ1");
 const AGENT: &str = env!("CARGO_BIN_EXE_civ1-agent");
 const FAUCET: &str = env!("CARGO_BIN_EXE_civ1-faucet");
+
+/// The first of 16 consecutive TCP ports for one test: `(p2p, rpc)` bases eight apart, with two
+/// more for a test's own service. No other test in this run uses them, and the operating system
+/// never hands them out by itself.
+///
+/// That last part matters. Every outgoing connection is given a source port from the system's
+/// ephemeral range (Linux: 32768-60999; Windows and macOS: 49152-65535), and a node that tries to
+/// listen on a port which some connection happens to hold fails with "address already in use".
+/// The validators here dial each other every second, so with listening ports in that range a
+/// validator or the faucet now and then never came up, and the test timed out waiting for it
+/// (seen on Linux CI on 2026-10-01 and 2026-11-30). All test ports are therefore below 32768.
+/// The block is chosen by process id, so that two test runs on one machine rarely meet.
+fn ports(test: u16) -> (u16, u16) {
+    const PER_TEST: u16 = 16;
+    const TESTS: u16 = 6;
+    const FIRST: u16 = 10_000;
+    const EPHEMERAL: u16 = 32_768;
+    assert!(test < TESTS);
+    let block = TESTS * PER_TEST;
+    let base = FIRST + (std::process::id() as u16 % ((EPHEMERAL - FIRST) / block)) * block + test * PER_TEST;
+    (base, base + 8)
+}
 
 struct Net {
     dir: PathBuf,
@@ -81,11 +103,26 @@ impl Net {
             }
             std::thread::sleep(Duration::from_millis(300));
         }
-        panic!("timed out waiting for: {what}");
+        // What each process last said: a node that never started says why here.
+        let mut tails = String::new();
+        if let Ok(entries) = std::fs::read_dir(&self.dir) {
+            let mut logs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "log")).collect();
+            logs.sort();
+            for log in logs {
+                let text = std::fs::read_to_string(&log).unwrap_or_default();
+                let last: Vec<&str> = text.lines().rev().take(3).collect();
+                tails += &format!("\n  {}: {}", log.file_name().unwrap().to_string_lossy(), last.into_iter().rev().collect::<Vec<_>>().join(" | "));
+            }
+        }
+        panic!("timed out waiting for: {what}{tails}");
     }
 }
 
-/// Minimal HTTP GET (the explorer returns HTML, which `tessarq get` doesn't parse).
+fn now_s() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64()
+}
+
+/// Minimal HTTP GET (the explorer returns HTML, which `civ1 get` doesn't parse).
 fn http_get(port: u16, path: &str) -> String {
     use std::io::{Read, Write};
     let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -102,7 +139,7 @@ fn cli(args: &[&str], dir: &Path) -> String {
 fn cli_env(args: &[&str], dir: &Path, env: &[(&str, &str)]) -> String {
     let out = Command::new(BIN).args(args).current_dir(dir).envs(env.iter().copied()).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    assert!(out.status.success(), "tessarq {args:?} failed: {}{}", stdout, String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "civ1 {args:?} failed: {}{}", stdout, String::from_utf8_lossy(&out.stderr));
     stdout
 }
 
@@ -130,8 +167,8 @@ fn last_start(net: &Net, i: usize) -> (u64, u64) {
 #[test]
 fn four_process_testnet_end_to_end() {
     let pid = std::process::id() as u16;
-    let (p2p_base, rpc_base) = (20000 + (pid % 2000) * 4, 30000 + (pid % 2000) * 4);
-    let dir = std::env::temp_dir().join(format!("tessarq-e2e-{pid}"));
+    let (p2p_base, rpc_base) = ports(0);
+    let dir = std::env::temp_dir().join(format!("civ1-e2e-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
@@ -168,7 +205,35 @@ fn four_process_testnet_end_to_end() {
     assert_eq!(recent.as_array().unwrap().len(), 3);
     assert!(recent[0]["height"].as_u64().unwrap() > recent[1]["height"].as_u64().unwrap(), "newest first");
     let page = http_get(rpc_base, "/explorer");
-    assert!(page.starts_with("HTTP/1.1 200") && page.contains("CIV1") && page.to_lowercase().contains("content-security-policy"), "{page:.300}");
+    assert!(page.starts_with("HTTP/1.1 200") && page.contains("CIV1 Explorer") && page.to_lowercase().contains("content-security-policy"), "{page:.300}");
+
+    // Monitoring: the Prometheus endpoint is well formed and agrees with the chain.
+    let metrics = |i: u16| -> String {
+        let scrape = http_get(rpc_base + i, "/metrics");
+        let (head, body) = scrape.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 200") && head.to_lowercase().contains("text/plain; version=0.0.4"), "{head}");
+        for line in body.lines().filter(|l| !l.starts_with('#') && !l.is_empty()) {
+            let (name, value) = line.rsplit_once(' ').unwrap();
+            assert!(name.starts_with("civ1_") && value.parse::<f64>().is_ok(), "malformed sample: {line}");
+        }
+        body.to_string()
+    };
+    let sample = |body: &str, name: &str| -> f64 {
+        body.lines().find_map(|l| l.strip_prefix(name).and_then(|rest| rest.strip_prefix(' '))).unwrap_or_else(|| panic!("no sample {name}")).parse().unwrap()
+    };
+    let m = metrics(0);
+    assert!(sample(&m, "civ1_height") >= 3.0 && sample(&m, "civ1_validators") == 4.0 && sample(&m, "civ1_is_validator") == 1.0);
+    assert!(sample(&m, "civ1_peers") >= 3.0, "connected to the other three validators");
+    assert!(sample(&m, "civ1_last_commit_power") >= 30.0 && sample(&m, "civ1_validator_power") == 40.0, "more than 2/3 of the power signed the last block");
+    // A block is final at three signatures of four, so no single certificate need hold all
+    // four: what shows a validator is alive is that it signed some recent block.
+    let signing = |m: &str| m.lines().filter(|l| l.starts_with("civ1_validator_last_signed_height{") && !l.ends_with(" 0")).count();
+    assert_eq!(m.lines().filter(|l| l.starts_with("civ1_validator_last_signed_height{")).count(), 4, "one sample per validator");
+    net.wait("every validator has signed a recent block", 30, || signing(&metrics(0)) == 4);
+    assert!(sample(&m, "civ1_protocol_version") == 1.0 && sample(&m, "civ1_scheduled_upgrade_version") == 0.0);
+    assert!(m.contains(r#"civ1_depin_nodes{status="active"} 0"#) && m.contains(r#"civ1_build_info{version=""#));
+    let age_s = now_s() - sample(&m, "civ1_last_block_time_seconds");
+    assert!((-5.0..30.0).contains(&age_s), "the last block is recent: {age_s} s old");
 
     // DePIN lifecycle through the CLI.
     let d = dir.to_str().unwrap();
@@ -206,6 +271,7 @@ fn four_process_testnet_end_to_end() {
     let status_on_all = |want: &str| (0..4).all(|i| net.get(i, &format!("node/{node_id}")).is_some_and(|n| n["status"] == want));
     heartbeat("60000");
     net.wait("node active on every validator", 30, || status_on_all("active"));
+    assert!(metrics(1).contains(r#"civ1_depin_nodes{status="active"} 1"#), "and counted as active in the metrics");
     let rec = net.get(2, &format!("node/{node_id}")).unwrap();
     assert_eq!(rec["heartbeat_sequence"], 1);
     assert!(rec["last_heartbeat_receipt"].is_string(), "{rec}");
@@ -434,10 +500,8 @@ fn four_process_testnet_end_to_end() {
 #[test]
 fn upgrade_drill_old_binary_halts_new_binary_continues() {
     let pid = std::process::id() as u16;
-    // Below 49152: Windows reserves blocks of the dynamic range (bind fails with os error 10013).
-    // Disjoint from the other e2e test's ranges so both can run in parallel.
-    let (p2p_base, rpc_base) = (38000 + (pid % 1500) * 4, 10000 + (pid % 2000) * 4);
-    let dir = std::env::temp_dir().join(format!("tessarq-upgrade-{pid}"));
+    let (p2p_base, rpc_base) = ports(1);
+    let dir = std::env::temp_dir().join(format!("civ1-upgrade-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
@@ -507,9 +571,8 @@ fn upgrade_drill_old_binary_halts_new_binary_continues() {
 #[test]
 fn only_authenticated_validators_and_trusted_peers_are_admitted() {
     let pid = std::process::id() as u16;
-    // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
-    let (p2p_base, rpc_base) = (44000 + (pid % 400) * 6, 18000 + (pid % 330) * 6);
-    let dir = std::env::temp_dir().join(format!("tessarq-peers-{pid}"));
+    let (p2p_base, rpc_base) = ports(2);
+    let dir = std::env::temp_dir().join(format!("civ1-peers-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
@@ -579,11 +642,11 @@ fn only_authenticated_validators_and_trusted_peers_are_admitted() {
 /// builds the genesis from those and the fee-recipient file; the result passes the node's checks.
 #[test]
 fn genesis_from_exported_public_keys() {
-    let dir = std::env::temp_dir().join(format!("tessarq-genesis-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("civ1-genesis-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let d = dir.to_str().unwrap();
-    let mut args: Vec<String> = vec!["genesis".into(), "--chain-id".into(), "tessarq-testnet-0".into()];
+    let mut args: Vec<String> = vec!["genesis".into(), "--chain-id".into(), "civ1-testnet-0".into()];
     for i in 0..4 {
         cli(&["keygen", "--out", &format!("{d}/v{i}.json")], &dir);
         cli(&["export-pubkey", "--key", &format!("{d}/v{i}.json"), "--out", &format!("{d}/v{i}.pub.json")], &dir);
@@ -591,36 +654,130 @@ fn genesis_from_exported_public_keys() {
         assert!(!exported.contains("seed"), "the exported file carries no secret");
         args.extend(["--validator".into(), format!("val{i}={d}/v{i}.pub.json")]);
     }
-    let recipients = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../genesis/economics.placeholder.json");
+    // Fee recipients, as a ceremony does it: each recipient exports its public key, and the
+    // coordinator collects the exported files into one.
+    let mut exported: Vec<Value> = Vec::new();
+    for i in 0..14 {
+        cli(&["keygen", "--out", &format!("{d}/r{i}.json")], &dir);
+        cli(&["export-pubkey", "--key", &format!("{d}/r{i}.json"), "--out", &format!("{d}/r{i}.pub.json")], &dir);
+        exported.push(serde_json::from_str(&std::fs::read_to_string(dir.join(format!("r{i}.pub.json"))).unwrap()).unwrap());
+    }
+    let recipients = serde_json::json!({ "platform": exported[0], "developers": &exported[1..] });
+    std::fs::write(dir.join("economics.json"), recipients.to_string()).unwrap();
+
+    // The faucet is named by its exported public key, so its address is derived, not copied.
     let faucet = cli(&["keygen", "--out", &format!("{d}/faucet.json")], &dir).trim().to_string();
-    args.extend(["--economics".into(), recipients.to_str().unwrap().into(), "--faucet".into(), faucet, "--out".into(), format!("{d}/genesis.json")]);
+    cli(&["export-pubkey", "--key", &format!("{d}/faucet.json"), "--out", &format!("{d}/faucet.pub.json")], &dir);
+    let common = args.clone();
+    args.extend([
+        "--economics".into(),
+        format!("{d}/economics.json"),
+        "--faucet".into(),
+        format!("{d}/faucet.pub.json"),
+        "--out".into(),
+        format!("{d}/genesis.json"),
+    ]);
     let argv: Vec<&str> = args.iter().map(String::as_str).collect();
     let out = cli(&argv, &dir);
-    assert!(out.contains("genesis hash") && out.contains("with 4 validators"), "{out}");
+    assert!(out.contains("genesis hash") && out.contains("with 4 validators") && out.contains(&format!("faucet {faucet}")), "{out}");
 
     let g: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("genesis.json")).unwrap()).unwrap();
     assert_eq!(g["validators"].as_array().unwrap().len(), 4);
     assert_eq!(g["params"]["min_upgrade_lead_blocks"], 3600, "production lead time by default");
-    let total: u128 = g["accounts"].as_array().unwrap().iter().map(|a| a["balance"].as_u64().unwrap() as u128).sum();
-    assert_eq!(total, 1_000_000_000u128 * 1_000_000_000, "exactly 1B TSRQ");
+    let accounts = g["accounts"].as_array().unwrap();
+    let total: u128 = accounts.iter().map(|a| a["balance"].as_u64().unwrap() as u128).sum();
+    assert_eq!(total, 1_000_000_000u128 * 1_000_000_000, "exactly 1B CIV1");
+    for r in &exported {
+        assert!(accounts.iter().any(|a| a["address"] == r["address"]), "every recipient is funded at its derived address");
+    }
 
-    // A malformed recipients file is refused.
-    std::fs::write(dir.join("bad.json"), r#"{"platform":"00","developers":[]}"#).unwrap();
-    let bad = Command::new(BIN)
-        .args([
-            "genesis",
-            "--chain-id",
-            "x",
-            "--validator",
-            &format!("v={d}/v0.pub.json"),
-            "--economics",
-            &format!("{d}/bad.json"),
-            "--out",
-            &format!("{d}/g2.json"),
-        ])
-        .output()
-        .unwrap();
+    // What a genesis must refuse. `genesis` runs it with the given recipients arguments.
+    let genesis = |name: &str, recipients_args: &[&str]| {
+        let mut a: Vec<String> = common.clone();
+        a.extend(recipients_args.iter().map(|x| x.to_string()));
+        a.extend(["--out".into(), format!("{d}/{name}.json")]);
+        Command::new(BIN).args(&a).output().unwrap()
+    };
+    let stderr = |o: &std::process::Output| String::from_utf8_lossy(&o.stderr).to_string();
+    let write = |name: &str, v: &Value| {
+        std::fs::write(dir.join(name), v.to_string()).unwrap();
+        format!("{d}/{name}")
+    };
+
+    // A malformed recipients file.
+    let bad = genesis("g-bad", &["--economics", &write("bad.json", &serde_json::json!({ "platform": "00", "developers": [] }))]);
     assert!(!bad.status.success());
+
+    // Bare addresses can't be checked against a key: refused, unless the coordinator insists.
+    let addresses: Vec<&Value> = exported.iter().map(|r| &r["address"]).collect();
+    let bare = write("bare.json", &serde_json::json!({ "platform": addresses[0], "developers": &addresses[1..] }));
+    let refused = genesis("g-bare", &["--economics", &bare]);
+    assert!(
+        !refused.status.success() && stderr(&refused).contains("bare address") && stderr(&refused).contains("--unverified-recipients"),
+        "{}",
+        stderr(&refused)
+    );
+    assert!(!dir.join("g-bare.json").exists(), "no genesis is written when the recipients are refused");
+    assert!(genesis("g-bare-ok", &["--economics", &bare, "--unverified-recipients"]).status.success());
+
+    // An address that isn't its public key's: what a file from before the address domain changed
+    // would carry. Refused whatever the flag says.
+    let mut stale = recipients.clone();
+    stale["developers"][3]["address"] = Value::String("ab".repeat(32));
+    let stale = write("stale.json", &stale);
+    for extra in [&[][..], &["--unverified-recipients"][..]] {
+        let o = genesis("g-stale", &[&["--economics", &stale][..], extra].concat());
+        assert!(!o.status.success() && stderr(&o).contains("developer 4") && stderr(&o).contains("not the address of its public key"), "{}", stderr(&o));
+    }
+
+    // A testnet genesis generates its recipients, and writes their public halves in the form
+    // `--economics` takes, so the same allocation can be rebuilt from them.
+    let generated = genesis("g-generated", &["--generate-recipients", &format!("{d}/recipients")]);
+    assert!(generated.status.success(), "{}", stderr(&generated));
+    assert!(dir.join("recipients/platform.json").exists() && dir.join("recipients/developer-13.json").exists());
+    assert!(genesis("g-rebuilt", &["--economics", &format!("{d}/recipients/economics.json")]).status.success());
+    let both = genesis("g-both", &["--economics", &bare, "--generate-recipients", &format!("{d}/recipients2")]);
+    assert!(!both.status.success(), "--economics and --generate-recipients exclude each other");
+    assert!(!genesis("g-neither", &[]).status.success(), "one of them is required");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A key file from before the rename names an address its key no longer has. Every command
+/// refuses it, with the way out; `key-upgrade` corrects the file and changes nothing else.
+#[test]
+fn a_key_file_naming_a_stale_address_is_refused_until_upgraded() {
+    let dir = std::env::temp_dir().join(format!("civ1-stale-key-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let d = dir.to_str().unwrap();
+    let key = format!("{d}/k.json");
+    let address = cli(&["keygen", "--out", &key], &dir).trim().to_string();
+    let fresh: Value = serde_json::from_str(&std::fs::read_to_string(&key).unwrap()).unwrap();
+    assert_eq!(fresh["address"], address.as_str());
+
+    let mut stale = fresh.clone();
+    let old_address = "cd".repeat(32);
+    stale["address"] = Value::String(old_address.clone());
+    std::fs::write(&key, stale.to_string()).unwrap();
+
+    let export = Command::new(BIN).args(["export-pubkey", "--key", &key, "--out", &format!("{d}/k.pub.json")]).output().unwrap();
+    let err = String::from_utf8_lossy(&export.stderr).to_string();
+    assert!(!export.status.success() && err.contains(&old_address) && err.contains(&address) && err.contains("key-upgrade"), "{err}");
+    assert!(!dir.join("k.pub.json").exists(), "nothing is exported from a stale file");
+    let transfer = Command::new(BIN).args(["transfer", "--rpc", "http://127.0.0.1:1", "--key", &key, "--to", &address, "--amount", "1"]).output().unwrap();
+    assert!(!transfer.status.success() && String::from_utf8_lossy(&transfer.stderr).contains("key-upgrade"), "refused before anything is signed or sent");
+
+    let upgraded = cli(&["key-upgrade", "--key", &key], &dir);
+    assert!(upgraded.starts_with(&address) && upgraded.contains(&old_address), "{upgraded}");
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(&key).unwrap()).unwrap();
+    assert_eq!(after, fresh, "only the address changed");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&key).unwrap().permissions().mode() & 0o777, 0o600, "still readable by its owner only");
+    }
+    assert!(cli(&["key-upgrade", "--key", &key], &dir).contains("already current"));
+    assert_eq!(cli(&["export-pubkey", "--key", &key, "--out", &format!("{d}/k.pub.json")], &dir).trim(), address);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -644,10 +801,9 @@ fn http_post(port: u16, path: &str, body: &str, forwarded_for: &str) -> (u16, Va
 #[test]
 fn faucet_sends_once_per_address_and_ip() {
     let pid = std::process::id() as u16;
-    // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
-    let (p2p_base, rpc_base) = (46300 + (pid % 250) * 5, 47600 + (pid % 250) * 5);
-    let faucet_port = rpc_base + 4;
-    let dir = std::env::temp_dir().join(format!("tessarq-faucet-{pid}"));
+    let (p2p_base, rpc_base) = ports(3);
+    let faucet_port = rpc_base + 6;
+    let dir = std::env::temp_dir().join(format!("civ1-faucet-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
@@ -659,7 +815,7 @@ fn faucet_sends_once_per_address_and_ip() {
     }
     net.wait("chain past height 2", 90, || net.height(0) >= 2);
 
-    // node0's validator account (1,000 TSRQ for fees) stands in for the faucet key.
+    // node0's validator account (1,000 CIV1 for fees) stands in for the faucet key.
     let unit = 1_000_000_000u64;
     let cfg = serde_json::json!({
         "key_file": dir.join("node0/key.json"),
@@ -732,9 +888,8 @@ fn faucet_sends_once_per_address_and_ip() {
 #[test]
 fn bridge_and_exchange_over_rpc_through_protocol_5() {
     let pid = std::process::id() as u16;
-    // Below 49152 (Windows reserves blocks of the dynamic range) and disjoint from the other tests.
-    let (p2p_base, rpc_base) = (48900 + (pid % 50) * 5, 19000 + (pid % 200) * 5);
-    let dir = std::env::temp_dir().join(format!("tessarq-bridge-{pid}"));
+    let (p2p_base, rpc_base) = ports(4);
+    let dir = std::env::temp_dir().join(format!("civ1-bridge-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     cli(
         &["testnet", "--validators", "4", "--dir", dir.to_str().unwrap(), "--base-p2p", &p2p_base.to_string(), "--base-rpc", &rpc_base.to_string()],
@@ -774,10 +929,10 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
     // takes the nonce from finalised state).
     let key = |name: &str| cli(&["keygen", "--out", &format!("{d}/{name}.json")], &dir).trim().to_string();
     let (m0, m1, m2, alice) = (key("m0"), key("m1"), key("m2"), key("alice"));
-    let tsrq = |who: &str| net.get(0, &format!("account/{who}")).and_then(|a| a["balance"].as_u64()).unwrap_or(0);
+    let civ1 = |who: &str| net.get(0, &format!("account/{who}")).and_then(|a| a["balance"].as_u64()).unwrap_or(0);
     for who in [&m0, &m1, &m2, &alice] {
         cli(&["transfer", "--rpc", &rpc, "--key", &format!("{d}/faucet.json"), "--to", who, "--amount", "1000000000"], &dir);
-        net.wait("member funded", 30, || tsrq(who) > 0);
+        net.wait("member funded", 30, || civ1(who) > 0);
     }
 
     let vote = |name: &str, proposal: Value| {
@@ -851,7 +1006,7 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
         .unwrap();
     assert!(!late.status.success() && String::from_utf8_lossy(&late.stderr).contains("already minted"), "{late:?}");
 
-    // Withdraw part of it to Ethereum: burned on Tessarq, queued for the committee.
+    // Withdraw part of it to Ethereum: burned on Civ1, queued for the committee.
     let eth = format!("0x{}", "77".repeat(20));
     cli(&["withdraw", "--rpc", &rpc, "--key", &format!("{d}/alice.json"), "--asset", &usdc, "--amount", "2000000", "--eth-recipient", &eth], &dir);
     net.wait("withdrawal recorded", 30, || net.get(0, &format!("withdrawals/{usdc}")).is_some_and(|w| w.as_array().is_some_and(|w| w.len() == 1)));
@@ -872,15 +1027,15 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
     net.wait("bucket funded", 30, || balance(&bucket) == 2_000_000);
     vote(
         "seed",
-        serde_json::json!({ "nonce": 0, "action": { "type": "seed_pool", "asset": usdc, "tsrq": 2_000_000_000u64, "asset_amount": 2_000_000u64, "max_asset_reserve": 1_000_000_000u64 } }),
+        serde_json::json!({ "nonce": 0, "action": { "type": "seed_pool", "asset": usdc, "civ1": 2_000_000_000u64, "asset_amount": 2_000_000u64, "max_asset_reserve": 1_000_000_000u64 } }),
     );
     net.wait("pool seeded", 30, || net.get(0, &format!("pool/{usdc}")).is_some_and(|p| p["asset_reserve"] == 2_000_000));
     let out =
-        cli(&["swap", "--rpc", &rpc, "--key", &format!("{d}/m0.json"), "--asset", &usdc, "--direction", "tsrq-for-asset", "--amount-in", "10000000"], &dir);
+        cli(&["swap", "--rpc", &rpc, "--key", &format!("{d}/m0.json"), "--asset", &usdc, "--direction", "civ1-for-asset", "--amount-in", "10000000"], &dir);
     assert!(out.contains("min_out"), "{out}");
     net.wait("swap filled", 30, || balance(&m0) > 0);
     let pool = net.get(0, &format!("pool/{usdc}")).unwrap();
-    assert_eq!(pool["tsrq_reserve"], 2_010_000_000u64);
+    assert_eq!(pool["civ1_reserve"], 2_010_000_000u64);
     assert_eq!(pool["asset_reserve"].as_u64().unwrap(), 2_000_000 - balance(&m0));
 
     // Protocol v5: FRX registers the pool and the countries; a route through the router; one
@@ -901,7 +1056,7 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
     assert_eq!(net.get(0, "civ1/dex").unwrap()["listings"].as_array().map(Vec::len), Some(0), "no country has liquidity yet");
 
     let before = balance(&m1);
-    let out = cli(&["route-swap", "--rpc", &rpc, "--key", &format!("{d}/m1.json"), "--input", "tsrq", "--output", &usdc, "--amount-in", "10000000"], &dir);
+    let out = cli(&["route-swap", "--rpc", &rpc, "--key", &format!("{d}/m1.json"), "--input", "civ1", "--output", &usdc, "--amount-in", "10000000"], &dir);
     assert!(out.contains("min_out"), "{out}");
     net.wait("route filled", 30, || balance(&m1) > before);
 
@@ -915,7 +1070,7 @@ fn bridge_and_exchange_over_rpc_through_protocol_5() {
             "--key",
             &format!("{d}/m1.json"),
             "--input",
-            "tsrq",
+            "civ1",
             "--output",
             &usdc,
             "--amount-in",
@@ -946,22 +1101,29 @@ fn run_tool(tool: &Path, args: &[&str], dir: &Path) -> String {
     stdout
 }
 
-/// The relayer against a real EVM: anvil runs the real `TessarqVault` and a mock USDC, and three
-/// committee members run `tessarq-bridge` against a four-validator testnet at protocol 3. A
-/// deposit on the EVM side is minted on Tessarq and a withdrawal is released on the EVM side with
-/// no manual step; then a release that Tessarq never recorded, forged by two signers, makes the
-/// relayers pause the vault and the asset. Skipped when Foundry isn't installed.
+/// The relayer against a real EVM: anvil runs the real `Civ1Vault` and a mock USDC, and three
+/// committee members run `civ1-bridge` against a four-validator testnet at protocol 3. A
+/// deposit on the EVM side is minted on Civ1 and a withdrawal is released on the EVM side with
+/// no manual step; then a release that Civ1 never recorded, forged by two signers, makes the
+/// relayers pause the vault and the asset. Skipped when Foundry isn't installed, unless
+/// CIV1_REQUIRE_FOUNDRY is set: then it fails instead.
 #[test]
 fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
     const BRIDGE: &str = env!("CARGO_BIN_EXE_civ1-bridge");
     let (Some(anvil), Some(forge), Some(cast)) = (foundry("anvil"), foundry("forge"), foundry("cast")) else {
+        // A skipped test reads as a passed one. Where the test is expected to run (CI on Linux
+        // sets CIV1_REQUIRE_FOUNDRY), missing tools are a failure.
+        assert!(
+            std::env::var("CIV1_REQUIRE_FOUNDRY").map_or(true, |v| v.is_empty()),
+            "CIV1_REQUIRE_FOUNDRY is set, but anvil, forge and cast were not all found"
+        );
         eprintln!("skipped: Foundry (anvil, forge, cast) not found");
         return;
     };
     let pid = std::process::id() as u16;
-    // Ranges no other test here uses, below Windows' reserved dynamic ports.
-    let (p2p_base, rpc_base, anvil_port) = (7000 + (pid % 190) * 5, 8000 + (pid % 190) * 5, 6500 + pid % 400);
-    let dir = std::env::temp_dir().join(format!("tessarq-relayer-{pid}"));
+    let (p2p_base, rpc_base) = ports(5);
+    let anvil_port = rpc_base + 6;
+    let dir = std::env::temp_dir().join(format!("civ1-relayer-{pid}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let d = dir.to_str().unwrap().to_string();
@@ -1015,9 +1177,9 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
         let out = run_tool(&forge, &a, &contracts);
         out.lines().find_map(|l| l.strip_prefix("Deployed to: ")).expect("forge create output").trim().to_string()
     };
-    let usdc = create(&["test/TessarqVault.t.sol:MockUSDC"]);
+    let usdc = create(&["test/Civ1Vault.t.sol:MockUSDC"]);
     let signer_list = format!("[{}]", signers.join(","));
-    let vault = create(&["src/TessarqVault.sol:TessarqVault", "--constructor-args", &usdc, &signer_list, "2", "1000000000000", "1000000000000"]);
+    let vault = create(&["src/Civ1Vault.sol:Civ1Vault", "--constructor-args", &usdc, &signer_list, "2", "1000000000000", "1000000000000"]);
     let cast_call = |to: &str, sig: &str, args: &[&str]| -> String {
         let mut a = vec!["call", "--rpc-url", &eth_rpc, to, sig];
         a.extend_from_slice(args);
@@ -1030,7 +1192,7 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
         run_tool(&cast, &a, &dir);
     };
 
-    // Tessarq at protocol 3, with the committee naming the vault and USDC listed.
+    // Civ1 at protocol 3, with the committee naming the vault and USDC listed.
     net.wait("chain past height 2", 90, || net.height(0) >= 2);
     for version in [2u64, 3] {
         let at = net.height(0) + 25;
@@ -1055,10 +1217,10 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
     let rpc = net.rpc(0);
     let key = |name: &str| cli(&["keygen", "--out", &format!("{d}/{name}.json")], &dir).trim().to_string();
     let (m0, m1, m2, alice) = (key("m0"), key("m1"), key("m2"), key("alice"));
-    let tsrq = |who: &str| net.get(0, &format!("account/{who}")).and_then(|a| a["balance"].as_u64()).unwrap_or(0);
+    let civ1 = |who: &str| net.get(0, &format!("account/{who}")).and_then(|a| a["balance"].as_u64()).unwrap_or(0);
     for who in [&m0, &m1, &m2, &alice] {
         cli(&["transfer", "--rpc", &rpc, "--key", &format!("{d}/faucet.json"), "--to", who, "--amount", "1000000000"], &dir);
-        net.wait("account funded", 30, || tsrq(who) > 0);
+        net.wait("account funded", 30, || civ1(who) > 0);
     }
     let vote = |name: &str, proposal: Value| {
         let file = format!("{d}/{name}.json");
@@ -1103,15 +1265,15 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
         net.procs.push(Some(child));
     }
 
-    // Deposit on the EVM side: minted on Tessarq by the relayers.
+    // Deposit on the EVM side: minted on Civ1 by the relayers.
     cast_send(DEV[0], &usdc, "mint(address,uint256)", &[&user_eth, "10000000"]);
     cast_send(DEV[0], &usdc, "approve(address,uint256)", &[&vault, "10000000"]);
     cast_send(DEV[0], &vault, "deposit(uint256,bytes32)", &["5000000", &format!("0x{alice}")]);
     let balance = |who: &str| net.get(0, &format!("asset/{asset}/balance/{who}")).and_then(|b| b["amount"].as_u64()).unwrap_or(0);
-    net.wait("deposit minted on Tessarq", 60, || balance(&alice) == 5_000_000);
+    net.wait("deposit minted on Civ1", 60, || balance(&alice) == 5_000_000);
     assert_eq!(net.get(0, &format!("deposit/{asset}/0")).unwrap()["amount"], 5_000_000);
 
-    // Withdrawal on Tessarq: released on the EVM side by the relayers.
+    // Withdrawal on Civ1: released on the EVM side by the relayers.
     let recipient = format!("0x{}", "77".repeat(20));
     cli(&["withdraw", "--rpc", &rpc, "--key", &format!("{d}/alice.json"), "--asset", &asset, "--amount", "2000000", "--eth-recipient", &recipient], &dir);
     net.wait("withdrawal released on the EVM side", 60, || cast_call(&usdc, "balanceOf(address)(uint256)", &[&recipient]) == "2000000");
@@ -1122,14 +1284,16 @@ fn bridge_relayers_move_usdc_both_ways_and_pause_on_a_forged_release() {
         assert!(!std::fs::read_to_string(dir.join(format!("relayer{i}.log"))).unwrap().contains("ALARM"));
     }
 
-    // Two signers release withdrawal 5, which Tessarq never recorded: the relayers pause both sides.
+    // Two signers release withdrawal 5, which Civ1 never recorded: the relayers pause both sides.
     let thief = format!("0x{}", "66".repeat(20));
     for s in [DEV[1], DEV[2]] {
         cast_send(s, &vault, "approveWithdrawal(uint64,address,uint256)", &["5", &thief, "1000000"]);
     }
     net.wait("vault paused by a relayer", 60, || cast_call(&vault, "paused()(bool)", &[]) == "true");
-    net.wait("asset paused on Tessarq", 60, || net.get(0, &format!("asset/{asset}")).is_some_and(|a| a["paused"] == true));
-    assert!(std::fs::read_to_string(dir.join("relayer0.log")).unwrap().contains("BRIDGE ALARM"));
+    net.wait("asset paused on Civ1", 60, || net.get(0, &format!("asset/{asset}")).is_some_and(|a| a["paused"] == true));
+    // Whichever relayer saw the forged release first logs the alarm before it pauses anything, so
+    // by now at least one log has it. The others may not have polled yet.
+    assert!((0..3).any(|i| std::fs::read_to_string(dir.join(format!("relayer{i}.log"))).unwrap().contains("BRIDGE ALARM")));
 
     drop(net);
     let _ = std::fs::remove_dir_all(&dir);

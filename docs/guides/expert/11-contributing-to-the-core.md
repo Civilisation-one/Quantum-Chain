@@ -49,6 +49,24 @@ Every validator must compute bit-identical state from the same block.
 - **Saturating or checked arithmetic** on balances. Pick one deliberately and make every replica take the same branch.
 - Derived values (like node `status`) are computed from stored facts at a deterministic time.
 
+Three things in the core save time and must never do more than that. Each is safe for the reason
+given, and a change to it has to keep that reason true:
+
+- **Signatures that verified are remembered** (`crypto::memo`). A check is a pure function of four
+  byte strings; the memory is keyed by a hash of exactly those four, holds successes only, and
+  lives outside `State`. It can't make a signature valid, only spare repeating a check that
+  already passed. `tests/sigmemo.rs` replays the same blocks and forgeries with it off, cold and
+  warm.
+- **A block's signatures are checked on all cores before it is executed** (`crypto::verify_all`).
+  The threads decide nothing: they fill the memory, and `execute` then makes every check itself,
+  in order. The list of what to check ahead is `State::signature_jobs`; if you change the bytes a
+  handler signs, change them there too, or `tests/sigmemo.rs` fails.
+- **A block validated as a proposal isn't executed again when it is certified.** `Chain` keeps the
+  state that validation produced and uses it only for the same block hash on the same parent
+  state root. Within a block, the state tree is updated once, at `finish_block`, not after each
+  transaction (`apply_tx_deferred`): the tree depends only on its entries, not on how they got
+  there.
+
 ### Rule 2: Append, never reorder
 
 Borsh encodes enum variants by **position** and struct fields by **order**. So:
@@ -126,8 +144,15 @@ cargo test -p civ1-core --test depin_lifecycle heartbeat   # a filtered subset
 cargo test -p civ1-node --test e2e_testnet                 # the multi-process test alone
 ```
 
-CI (`.github/workflows/ci.yml`) runs fmt, clippy and tests on **Ubuntu and Windows**, plus
-`forge fmt --check`, `forge build` and `forge test` for the contracts.
+CI (`.github/workflows/ci.yml`) runs fmt, clippy and tests on **Ubuntu and Windows**, the browser
+wallet and DEX against a real node in headless Chrome, and `forge fmt --check`, `forge build` and
+`forge test` for the contracts. The compiler is pinned in `rust-toolchain.toml`.
+
+Measure before and after any change meant to make the chain faster, on the same machine:
+
+```sh
+cargo run --release -p civ1-core --example bench -- 100000 500    # accounts, transfers
+```
 
 ### The `Sim` harness
 
@@ -161,7 +186,8 @@ check that rejected every valid-block re-proposal by a different validator (see 
 - **Read the logs of a failed run before rerunning it.** Here, commit rounds that climbed by one per height pointed straight at the proposer schedule.
 - **Turn the symptom into a deterministic `Sim` test that fails first**, then fix.
 - **Run the randomized sweep with many seeds after any consensus change:** `SEEDS=$(seq -s, 1 64) cargo test -p civ1-core --test consensus_sim randomized_adversarial_sweep`.
-- **Multi-process tests must use ports below 49152 on Windows.** Blocks of the dynamic range are reserved, and binding there fails with `os error 10013`.
+- **Multi-process tests must listen below port 32768.** Above it, on Linux, is the range the system hands out as source ports for outgoing connections (on Windows and macOS, above 49152, where Windows also reserves blocks and binding fails with `os error 10013`). A node that tries to listen on a port some connection happens to hold fails with "address already in use". That was the second flake found here: the e2e tests listened in that range, the validators dial each other every second, and about one CI run in ten a validator or the faucet never came up. It looked like a stalled chain; three validators were finalising the whole time. Use `ports()` in `e2e_testnet.rs`.
+- **A test that times out should say what the processes were doing.** `Net::wait` prints the last lines of every node's log, so a process that failed to start is named in the failure instead of being found an hour later.
 
 ## Commits
 

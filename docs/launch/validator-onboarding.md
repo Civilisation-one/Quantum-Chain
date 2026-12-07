@@ -29,8 +29,8 @@ built. Validators never need to expose ports to the public internet.
 ## What validators receive
 
 - **Protocol income:** validators share a growing part of transaction fees, split pro rata by power among the validators that signed each block (see `docs/TOKENOMICS.md`). Fee income is small at first because of the early fee burn.
-- **Bootstrap delegations:** the genesis allocation reserves 50M TSRQ for delegation to early independent validators. The mechanism arrives with staking.
-- **Testnet participation:** the genesis allocation reserves 50M TSRQ for early DePIN and testnet operators (1-year vesting). The distribution rules are still to be defined.
+- **Bootstrap delegations:** the genesis allocation reserves 50M CIV1 for delegation to early independent validators. The mechanism arrives with staking.
+- **Testnet participation:** the genesis allocation reserves 50M CIV1 for early DePIN and testnet operators (1-year vesting). The distribution rules are still to be defined.
 
 Commercial terms beyond the protocol (for example service agreements for the Mainnet Beta) are
 **to be agreed** individually.

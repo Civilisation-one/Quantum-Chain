@@ -9,22 +9,22 @@ import {
 } from "@openzeppelin/contracts/access/extensions/AccessControlDefaultAdminRules.sol";
 
 /**
- * @title WrappedTSRQ (wTSRQ)
- * @notice 1:1 EVM representation of native TSRQ locked on CIV1.
+ * @title WrappedCIV1 (wCIV1)
+ * @notice 1:1 EVM representation of native CIV1 locked on CIV1.
  *
  * - Minted only by the bridge role, once per CIV1 lock transaction (replay-protected).
- * - Redeemed by burning wTSRQ with a CIV1 destination address; the bridge then unlocks native TSRQ.
- * - Hard cap: 1,000,000,000 TSRQ (the native genesis supply), 9 decimals like native TSRQ.
+ * - Redeemed by burning wCIV1 with a CIV1 destination address; the bridge then unlocks native CIV1.
+ * - Hard cap: 1,000,000,000 CIV1 (the native genesis supply), 9 decimals like native CIV1.
  *
  * Bridge security is the weakest link: CIV1 validators sign with ML-DSA, which the EVM cannot
  * verify economically, so BRIDGE_ROLE must be held by a threshold committee attested by the
  * CIV1 validator set. See docs/CONTRACTS.md.
  */
-contract WrappedTSRQ is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminRules {
+contract WrappedCIV1 is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminRules {
     bytes32 public constant BRIDGE_ROLE = keccak256("BRIDGE_ROLE");
     bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
 
-    /// @notice Circuit breaker: maximum wTSRQ the bridge may mint per window.
+    /// @notice Circuit breaker: maximum wCIV1 the bridge may mint per window.
     uint256 public constant MINT_WINDOW = 1 days;
     uint256 public mintLimitPerWindow;
     uint256 public mintedInWindow;
@@ -47,7 +47,7 @@ contract WrappedTSRQ is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminR
     error MintRateLimited();
 
     constructor(address admin, uint48 adminTransferDelay, uint256 mintLimitPerWindow_)
-        ERC20("Wrapped CIV1", "wTSRQ")
+        ERC20("Wrapped CIV1", "wCIV1")
         ERC20Permit("Wrapped CIV1")
         AccessControlDefaultAdminRules(adminTransferDelay, admin)
     {
@@ -59,7 +59,7 @@ contract WrappedTSRQ is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminR
         return DECIMALS;
     }
 
-    /// @notice Mint wTSRQ against a finalised CIV1 lock transaction.
+    /// @notice Mint wCIV1 against a finalised CIV1 lock transaction.
     function bridgeMint(bytes32 nativeLockTx, address to, uint256 amount) external onlyRole(BRIDGE_ROLE) whenNotPaused {
         if (amount == 0) revert ZeroAmount();
         if (to == address(0)) revert ZeroRecipient();
@@ -90,7 +90,7 @@ contract WrappedTSRQ is ERC20, ERC20Permit, Pausable, AccessControlDefaultAdminR
         emit MintLimitChanged(limit);
     }
 
-    /// @notice Burn wTSRQ to redeem native TSRQ at `nativeRecipient` (a 32-byte CIV1 address).
+    /// @notice Burn wCIV1 to redeem native CIV1 at `nativeRecipient` (a 32-byte CIV1 address).
     function bridgeBurn(uint256 amount, bytes32 nativeRecipient) external {
         if (amount == 0) revert ZeroAmount();
         if (nativeRecipient == bytes32(0)) revert ZeroRecipient();

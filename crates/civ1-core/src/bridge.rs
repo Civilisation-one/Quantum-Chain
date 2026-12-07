@@ -1,6 +1,6 @@
 //! Bridged assets and the committee bridge (protocol version 3; docs/design/native-exchange.md).
 //!
-//! Assets other than TSRQ exist on Civ1 only as bridged representations of tokens locked in a
+//! Assets other than CIV1 exist on Civ1 only as bridged representations of tokens locked in a
 //! vault contract on Ethereum. A committee named by a validator quorum confirms each vault deposit
 //! with its own on-chain transaction; the asset is minted once `threshold` members confirm the same
 //! deposit. Burning an asset records a withdrawal that the committee releases from the vault.
@@ -199,13 +199,13 @@ pub enum BridgeAction {
     Unpause {
         asset: AssetId,
     },
-    /// Protocol v4. Move TSRQ and the asset from the liquidity bucket into the asset's pool,
+    /// Protocol v4. Move CIV1 and the asset from the liquidity bucket into the asset's pool,
     /// creating the pool if needed (the only way a pool is created). The LP shares belong to the
     /// bucket, so the protocol's liquidity can only ever go back to the bucket.
     /// `max_asset_reserve` sets the pool's size cap when it's created.
     SeedPool {
         asset: AssetId,
-        tsrq: u64,
+        civ1: u64,
         asset_amount: u64,
         max_asset_reserve: u64,
     },

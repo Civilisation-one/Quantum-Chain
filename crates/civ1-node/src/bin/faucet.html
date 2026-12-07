@@ -37,12 +37,12 @@
 <body>
 <main>
   <h1>CIV1 Faucet</h1>
-  <p>Free testnet TSRQ for trying the chain. Testnet tokens have no value, and the testnet may be reset.</p>
+  <p>Free testnet CIV1 for trying the chain. Testnet tokens have no value, and the testnet may be reset.</p>
 
   <section>
     <form id="f">
       <input id="addr" placeholder="your address (64 hex characters)" autocomplete="off" spellcheck="false" required>
-      <button id="go" type="submit">Send me TSRQ</button>
+      <button id="go" type="submit">Send me CIV1</button>
     </form>
     <div id="result" role="status"></div>
   </section>
@@ -64,7 +64,7 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const UNIT = 1e9;
-  const fmt = (base) => (base / UNIT).toLocaleString(undefined, { maximumFractionDigits: 9 }) + " TSRQ";
+  const fmt = (base) => (base / UNIT).toLocaleString(undefined, { maximumFractionDigits: 9 }) + " CIV1";
   const hours = (s) => s % 3600 === 0 ? (s / 3600) + " hours" : Math.round(s / 60) + " minutes";
 
   async function loadInfo() {
@@ -96,7 +96,7 @@
       const v = await r.json();
       if (r.ok) {
         out.className = "ok";
-        out.textContent = "Sent " + v.amount_tsrq + " TSRQ. Transaction " + v.hash + ". It is final within a few seconds.";
+        out.textContent = "Sent " + v.amount_civ1 + " CIV1. Transaction " + v.hash + ". It is final within a few seconds.";
         loadInfo();
       } else {
         out.className = "bad";

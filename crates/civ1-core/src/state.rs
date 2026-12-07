@@ -395,7 +395,7 @@ pub struct State {
     tree: Smt,
 }
 
-const SNAPSHOT_MAGIC: &[u8; 8] = b"TSRQSNAP";
+const SNAPSHOT_MAGIC: &[u8; 8] = b"CIV1SNAP";
 /// Raise whenever `State`'s snapshot body changes; nodes then fall back to replaying the log.
 pub const SNAPSHOT_FORMAT: u32 = 6;
 const SNAPSHOT_DOMAIN: &[u8] = b"civ1/snapshot/v1";
@@ -468,7 +468,7 @@ impl State {
             }
         }
         if total_supply != economics::TOTAL_SUPPLY {
-            return Err(format!("genesis allocates {total_supply} units; the supply is exactly {} (1B TSRQ)", economics::TOTAL_SUPPLY));
+            return Err(format!("genesis allocates {total_supply} units; the supply is exactly {} (1B CIV1)", economics::TOTAL_SUPPLY));
         }
         let tree = Smt::from_entries(accounts.iter().map(|(k, v)| (tree_key(TAG_ACCOUNT, k), state_leaf(TAG_ACCOUNT, &k.0, v))).collect());
         Ok(State {
@@ -861,18 +861,81 @@ impl State {
         self.accounts.get(a).cloned().unwrap_or_default()
     }
 
+    /// The signatures `apply_tx` will check for these transactions, as far as they can be known
+    /// before any of them is applied: every transaction's own signature, and the node signature
+    /// of an enrolment, a heartbeat or a contribution. `crypto::verify_all` checks them on all
+    /// cores before the block is executed. This only saves time. Each job must be built from the
+    /// same bytes as the check in the handler it mirrors; if one ever differs, or is missing
+    /// (a node enrolled earlier in the same block isn't in this state yet), the handler's own
+    /// check simply does the work, as it would have anyway.
+    pub fn signature_jobs<'a>(&'a self, txs: &'a [SignedTx]) -> Vec<crypto::SigJob<'a>> {
+        let mut jobs = Vec::with_capacity(txs.len());
+        for stx in txs {
+            let tx = &stx.tx;
+            jobs.push(crypto::SigJob { public_key: &tx.sender_public_key, context: ctx::TX, message: borsh::to_vec(tx).unwrap(), signature: &stx.signature });
+            match &tx.payload {
+                TxPayload::EnrollNode { node_public_key, resource, capability, node_class, simulated, node_signature } => {
+                    let payload = EnrollmentPayload {
+                        chain_id: self.chain_id.clone(),
+                        operator: tx.sender(),
+                        node_id: address_of(node_public_key),
+                        resource: *resource,
+                        capability: capability.clone(),
+                        node_class: *node_class,
+                        simulated: *simulated,
+                    };
+                    jobs.push(crypto::SigJob {
+                        public_key: node_public_key,
+                        context: ctx::ENROLL,
+                        message: borsh::to_vec(&payload).unwrap(),
+                        signature: node_signature,
+                    });
+                }
+                TxPayload::Heartbeat { heartbeat, node_signature } => {
+                    if let Some(node) = self.nodes.get(&heartbeat.node_id) {
+                        jobs.push(crypto::SigJob {
+                            public_key: &node.public_key,
+                            context: ctx::HEARTBEAT,
+                            message: borsh::to_vec(heartbeat).unwrap(),
+                            signature: node_signature,
+                        });
+                    }
+                }
+                TxPayload::SubmitContribution { event, node_signature } => {
+                    if let Some(node) = self.nodes.get(&event.node_id) {
+                        jobs.push(crypto::SigJob {
+                            public_key: &node.public_key,
+                            context: ctx::EVENT,
+                            message: event.sign_bytes(&self.chain_id),
+                            signature: node_signature,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        jobs
+    }
+
     /// Validate and apply one transaction atomically: on `Err` the state is unchanged.
     /// Block building and mempool admission rely on this to apply transactions in place instead of
     /// on copies, so every handler must finish all checks before its first write (tested by
     /// `tests/atomicity.rs`).
     pub fn apply_tx(&mut self, stx: &SignedTx, block_time_ms: u64, height: u64) -> Result<(), TxError> {
-        let r = self.apply_tx_unflushed(stx, block_time_ms, height);
+        let r = self.apply_tx_deferred(stx, block_time_ms, height);
         // Also on Err: a handler may have touched (not changed) an entry before rejecting.
         self.flush();
         r
     }
 
-    fn apply_tx_unflushed(&mut self, stx: &SignedTx, block_time_ms: u64, height: u64) -> Result<(), TxError> {
+    /// `apply_tx`, leaving the state tree for later: the entries written are only marked, and the
+    /// tree is brought up to date by the next `begin_block`, `finish_block` or `apply_tx`. For
+    /// applying a block's transactions one after another, where nothing reads a root or a proof
+    /// in between: an entry written by many of them is then rehashed once, not once per write.
+    /// The tree depends only on its entries, not on the order or number of updates
+    /// (`smt` tests), so the root after `finish_block` is the same either way. Atomic like
+    /// `apply_tx`: on `Err` the entries are unchanged.
+    pub fn apply_tx_deferred(&mut self, stx: &SignedTx, block_time_ms: u64, height: u64) -> Result<(), TxError> {
         let tx = &stx.tx;
         if tx.chain_id != self.chain_id {
             return Err(TxError::ChainId);
@@ -1000,10 +1063,10 @@ impl State {
             TxPayload::Swap { asset, direction, amount_in, min_out, expires_at_height } => {
                 self.swap(sender, spendable, asset, *direction, *amount_in, *min_out, *expires_at_height, height)
             }
-            TxPayload::AddLiquidity { asset, tsrq, asset_amount, min_shares } => {
-                self.add_liquidity(sender, spendable, asset, *tsrq, *asset_amount, *min_shares)
+            TxPayload::AddLiquidity { asset, civ1, asset_amount, min_shares } => {
+                self.add_liquidity(sender, spendable, asset, *civ1, *asset_amount, *min_shares)
             }
-            TxPayload::RemoveLiquidity { asset, shares, min_tsrq, min_asset } => self.remove_liquidity(sender, asset, *shares, *min_tsrq, *min_asset),
+            TxPayload::RemoveLiquidity { asset, shares, min_civ1, min_asset } => self.remove_liquidity(sender, asset, *shares, *min_civ1, *min_asset),
             TxPayload::RouteSwap { input, output, amount_in, min_out, expires_at_height } => {
                 self.route_swap(sender, spendable, *input, *output, *amount_in, *min_out, *expires_at_height, height)
             }

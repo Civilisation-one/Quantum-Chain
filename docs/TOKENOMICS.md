@@ -20,7 +20,7 @@ v0.1's mint-on-acceptance DePIN reward is removed. All rewards are paid from a *
 | Ecosystem and community treasury | 15% | 150,000,000 | Spent only by governance proposal |
 | Developers, 13 × 10,000,000 | 13% | 130,000,000 | 4-year linear vesting, 1-year cliff (matches the 1%-each fee share) |
 | Platform maintenance reserve | 10% | 100,000,000 | 25% at genesis, the rest linear over 3 years |
-| Liquidity and bridge (wTSRQ markets, bridge float) | 10% | 100,000,000 | Released as liquidity is deployed; governance-controlled |
+| Liquidity and bridge (wCIV1 markets, bridge float) | 10% | 100,000,000 | Released as liquidity is deployed; governance-controlled |
 | Validator bootstrap delegations | 5% | 50,000,000 | Delegated to early independent validators, withdrawn as organic stake grows; never transferable |
 | Early DePIN and testnet operators (including the quantum tier) | 5% | 50,000,000 | Earned during testnets; 1-year linear vesting |
 | Delegator insurance fund (seed) | 2% | 20,000,000 | Pays only on validated shortfall claims |
@@ -112,13 +112,16 @@ Supply falls only through real infrastructure usage, and rewards go only to prov
 | Staking, slashing, delegator protection | Not yet (launch track Sprint 4). |
 | Local testnets | Use the same allocation; the early-operators bucket funds the validators' fee balances and the faucet, unlocked. |
 
-**Placeholder recipients:** `genesis/economics.placeholder.json` lists a platform and 13 developer
-addresses generated for Testnet-0. **They must be replaced before any mainnet genesis.**
+**Recipients at genesis:** a testnet genesis generates keys for the platform account and the 13
+developer accounts (`civ1 genesis --generate-recipients DIR`). A genesis that matters takes each
+recipient's exported public key (`--economics FILE`) and derives the address from it, so that no
+allocation can go to an address without a key. The placeholder file used for Testnet-0 is gone:
+its addresses were derived before the rename to CIV1 and belong to no key now.
 
 ## Open
 
 1. **The 13 developer accounts and the platform account:** final addresses (placeholders exist for testnets), and whether governance can rotate a lost or compromised key.
-2. ~~**Fee market**~~ **Decided 2026-26-12: size-based.** From protocol version 2 the minimum fee is `max(min_fee, ⌈size × 0.001 TSRQ / 1024⌉)` over the signed transaction's encoding, so a ~5.3 KB transfer pays ~0.0052 CIV1 (`economics::min_fee`). Clients price it automatically. Still open: the governance-adjustable price and its bounds (needs F2).
+2. ~~**Fee market**~~ **Decided 2026-26-12: size-based.** From protocol version 2 the minimum fee is `max(min_fee, ⌈size × 0.001 CIV1 / 1024⌉)` over the signed transaction's encoding, so a ~5.3 KB transfer pays ~0.0052 CIV1 (`economics::min_fee`). Clients price it automatically. Still open: the governance-adjustable price and its bounds (needs F2).
 
 ## Implementation notes
 

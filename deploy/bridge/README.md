@@ -38,6 +38,13 @@ the node. Copy it and `deploy/bridge/` to the machine, then:
 sudo ~/civ1/deploy/bridge/install-bridge.sh ~/civ1/target/release/civ1-bridge
 ```
 
+Step 2 uses the `civ1` CLI. A validator or RPC machine already has it. On a machine that runs
+only the relayer, pass it as a second argument and the installer puts it on the `PATH`:
+
+```sh
+sudo ~/civ1/deploy/bridge/install-bridge.sh ~/civ1/target/release/civ1-bridge ~/civ1/target/release/civ1
+```
+
 ## 2. Keys (each member, before the committee is proposed)
 
 Both keys are made on the machine that will use them, as the relayer's user, encrypted with one

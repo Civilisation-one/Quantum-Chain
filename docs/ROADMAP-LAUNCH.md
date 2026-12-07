@@ -40,7 +40,7 @@ What it lacks is what makes an L1 **public and production-grade**: open validato
 signature to the finalised receipt. Today that's only achievable on a chain that controls its
 own signature scheme end to end. Every alternative either gives that up or costs months of
 rewriting to end up in roughly the same position. CIV1 keeps the good parts of B and E anyway,
-through **D10 checkpoint anchoring** and the **wTSRQ bridge**: Ethereum is used for public
+through **D10 checkpoint anchoring** and the **wCIV1 bridge**: Ethereum is used for public
 auditability and liquidity, not for security.
 
 ### Measured feasibility (release build, this machine, 2026-09-25)
@@ -58,6 +58,31 @@ auditability and liquidity, not for security.
 handles **~100 tx/s (~8.6M tx/day)**. That's far more than the planned DePIN workload (13
 builders plus an initial 300-member service), and not intended for DeFi-scale throughput. It
 matches the chain's purpose.
+
+**Update, 2026-11-30.** Measured again with `cargo run --release -p civ1-core --example bench`
+(4 cores, rustc 1.100.1), before and after three changes: signatures that verified are remembered
+instead of checked again at every step, a block validated as a proposal isn't executed a second
+time when it is certified, and the state tree is updated once per block instead of once per
+transaction. One block of 500 transfers, each from a different sender:
+
+| Step | 1k accounts | 100k accounts | 1M accounts |
+|---|---|---|---|
+| Admit one transaction | 0.44 → 0.26 ms | 0.45 → 0.26 ms | 0.62 → 0.34 ms |
+| Build the block (proposer) | 115 → 28 ms | 129 → 39 ms | 248 → 97 ms |
+| Validate the proposal | 109 → 37 ms | 126 → 44 ms | 180 → 91 ms |
+| Apply it once certified | 120 → 10 ms | 135 → 16 ms | 224 → 62 ms |
+| Apply it on a node catching up | 118 → 70 ms | 133 → 100 ms | 234 → 190 ms |
+| **A validator's work per block** (validate + apply) | 229 → 47 ms | 261 → 60 ms | 404 → 153 ms |
+| **The proposer's work per block** (build + validate + apply) | 344 → 75 ms | 390 → 99 ms | 652 → 250 ms |
+
+Before, each transaction's signature was verified four or five times on every node (twice at
+admission, then at build, validation and commit); now once. Signing (0.65 ms), verifying
+(0.18 ms) and the transfer size (5,340 bytes) are unchanged: they are properties of ML-DSA-65.
+Fat LTO and one codegen unit were tried and made no measurable difference, so the release profile
+is unchanged. What remains at large state is copying the state once per block (the maps are not
+persistent) and hashing each ~5 KB transaction several times; both have known fixes and neither
+limits the launch configuration of 100 transactions per block. **Bandwidth is still the binding
+constraint.**
 
 **Design consequence for DePIN:** an on-chain heartbeat costs ~5.4 KB. 1,000 nodes beating every
 20 s would be 50 tx/s, half of launch capacity. So heartbeats should use **minute-scale leases**
@@ -117,7 +142,7 @@ around week 26 (2027-03-29)**.
 | DePIN first slice 8.01–8.10 (Developer 8) | DePIN P1/P2 (topology, bounded jobs) |
 | Validator key custody (encrypted keystore or remote signer) | HSM integration for every validator |
 | D10 checkpoint anchoring of CIV1 headers to Ethereum | Trust-minimised (ZK) bridge |
-| External audit of `civ1-core` + contracts, with findings fixed | wTSRQ on Ethereum mainnet (after the bridge committee and audit) |
+| External audit of `civ1-core` + contracts, with findings fixed | wCIV1 on Ethereum mainnet (after the bridge committee and audit) |
 
 ### Timeline
 
@@ -138,7 +163,7 @@ Week   0    1    2    3    4    5    6    7    8    9   10   11   12  ...  26
 - [x] Root-cause the e2e crash-and-restart liveness stall; add a `Sim` regression seed. **Done 2026-09-25**: two consensus bugs (proposer schedule and valid-block re-proposal check), both fixed with regression tests; the Byzantine sweep passes 64 seeds.
 - [ ] Decide the open tokenomics items: the developer and platform account addresses, key-rotation policy, and a **size-based fee** (every transaction is ≥ 5 KB).
 - [ ] Write the genesis ceremony plan: who generates which keys where, and how the genesis hash is verified independently.
-- [x] **Decide the final name** (see [Naming](#naming)). A rename changes signing contexts and hash domains (`civ1/tx/v1` …), crate and binary names, and the Sepolia wTSRQ token name. It must land **before** any of the protocol work below, and long before genesis. **Done:** CIV1 (TSRQ), commit `9a94a70`; trademark, domain and ticker checks are still open.
+- [x] **Decide the final name** (see [Naming](#naming)). A rename changes signing contexts and hash domains (`civ1/tx/v1` …), crate and binary names, and the Sepolia wCIV1 token name. It must land **before** any of the protocol work below, and long before genesis. **Done:** CIV1 (2026-11-29); trademark, domain and ticker checks are still open.
 - [ ] Owner: start recruiting **7–10 Beta validator operators** (independent organisations on separate infrastructure). Claude: validator onboarding kit.
 - [ ] Start legal review of token issuance.
 
@@ -182,7 +207,7 @@ replay, corrupt and mismatched snapshots refused) and in `e2e_testnet` (restart 
 with a valid receipt proof afterwards; a corrupt snapshot falls back to full replay). Deferred:
 state sync from peers' snapshots and block-log pruning. **Memory fix (2026-09-25):** nodes now keep only recent blocks in memory (`blocks_in_memory`, default 1,000) and stream the log from disk at start-up, serving older blocks to RPC and syncing peers from the log. Before this, every block stayed in memory, so an idle node grew by gigabytes a day.
 
-**T2 status (2026-09-25): done, with placeholder recipients.** 1B TSRQ fixed supply (9 decimals)
+**T2 status (2026-09-25): done, with placeholder recipients.** 1B CIV1 fixed supply (9 decimals)
 and genesis allocation enforced; developer and platform vesting; keyless protocol accounts for
 pools and reserves; fees split per block (30/13/57, quadratic burn to the 850M floor, insurance
 3%); DePIN rewards from the pool. Tested by a reproduction of the TOKENOMICS.md table and
@@ -252,7 +277,7 @@ CI publishes a Linux binary. **Waiting on the owner:** 4 Linux servers to run th
 7. Legal review is complete.
 
 **The Beta runs with:** 7–10 identified validators (PoA), 100 tx/block, transfers plus the full
-DePIN lifecycle, rewards from the pool, burn live, D10 checkpoint anchoring, and wTSRQ on Sepolia
+DePIN lifecycle, rewards from the pool, burn live, D10 checkpoint anchoring, and wCIV1 on Sepolia
 only.
 
 #### Sprint 4: permissionless L1 v1.0 (weeks 12–26, target ~2027-03-29)
@@ -264,7 +289,7 @@ only.
 | 3 | Hybrid PQ encrypted P2P (B) | Replaces the WireGuard mesh as validators become open |
 | 4 | Light clients across validator-set changes | Receipts stay verifiable once the set rotates |
 | 5 | Storage proofs (C), then the quantum class (Q) | The first objectively verified DePIN rewards |
-| 6 | wTSRQ on Ethereum mainnet | Only after a bridge-committee audit |
+| 6 | wCIV1 on Ethereum mainnet | Only after a bridge-committee audit |
 
 ### Top risks
 
@@ -281,19 +306,14 @@ only.
 
 ## Naming
 
-The earlier working name "QMC / Quantum-Chain" and the proposed "Quantumina" both lean on
-*quantum*. That word is crowded in crypto (QuantumCoin, Quantum/QUA, QANplatform, Qtum and
-others). It also suggests the chain runs on quantum hardware, which is exactly the over-claim
-this project avoids. Candidates checked by web search on 2026-09-25:
+The chain and its token are named **CIV1**, for Civilisation.One. The name avoids *quantum* on
+purpose: that word is crowded in crypto, and it suggests the chain runs on quantum hardware,
+which is exactly the over-claim this project avoids.
 
-| Name | Meaning | Collision check |
-|---|---|---|
-| **CIV1** | *tessera* (a mosaic tile: every node is one tile of the mesh) + *q* | No results found |
-| **Qelvara** | *q* + *velar* ("to keep vigil"): a network that keeps watch over its nodes | No results found |
-| Quantumina | quantum + lumina | No direct collision; crowded "quantum" field |
-| ~~Veritice~~ | verity + lattice | Too close to the Veritise (VTS) token |
-| ~~Latticeum~~ | lattice cryptography | "Lattica" is an existing post-quantum cryptocurrency |
-| ~~Tessera~~ | mosaic tile | Used by existing crypto projects |
+A name is part of the protocol here. Signing contexts and hash domains begin with it
+(`civ1/tx/v1`, `civ1/address/v1`, …), so changing it changes every address, signature and block
+hash: it starts a new chain. It was settled on 2026-11-29, before any genesis that matters, and
+must not change again.
 
-Before committing to a name: check trademarks in the target markets, domain availability and
-ticker availability on major listing sites.
+Still open: trademark checks in the target markets, domain availability, and ticker availability
+on the major listing sites.

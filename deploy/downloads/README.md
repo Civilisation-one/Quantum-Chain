@@ -12,6 +12,9 @@ else still goes to the node:
 ```
 rpc.34-27-178-146.sslip.io {
     encode gzip
+    handle /metrics {
+        respond 404
+    }
     handle /downloads/* {
         root * /var/www
         file_server

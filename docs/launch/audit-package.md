@@ -38,7 +38,7 @@ About **4,600 lines** in total (counted 2026-09-25). Tests (about 1,800 lines) a
 | Contract | Lines | Notes |
 |---|---|---|
 | `CivilisationOneD10.sol` | 145 | Hash-chained commitment registry; deployed and holding an anchored audit commitment |
-| `WrappedTSRQ.sol` | 80 | Bridged ERC-20, mint cap and rate limit, pause |
+| `WrappedCIV1.sol` | 80 | Bridged ERC-20, mint cap and rate limit, pause |
 | `QuantumJobStake.sol` | 168 | Stake with 7% maximum slash dripped over 23 epochs |
 
 Prior internal review: `docs/audits/2026-09-24-c1-contracts.md`.
@@ -49,7 +49,7 @@ Prior internal review: `docs/audits/2026-09-24-c1-contracts.md`.
 2. Blocks keep being finalised when more than 2/3 of voting power is honest, connected and time-synchronised (including with a crashed or Byzantine proposer).
 3. A rejected transaction leaves state bit-identical (block building and admission apply transactions in place).
 4. Every replica computes the same state root. The incrementally maintained tree always equals a from-scratch rebuild.
-5. Supply never increases, never falls below 850M TSRQ, and `Σ balances + collected fees = total supply`.
+5. Supply never increases, never falls below 850M CIV1, and `Σ balances + collected fees = total supply`.
 6. Signatures can't be replayed across message types, chains, or (for node messages) sequence numbers.
 7. A receipt proof verifies only for a record included in a state root finalised by >2/3 of the genesis validator power.
 8. A node whose binary can't execute a scheduled protocol version halts instead of forking.

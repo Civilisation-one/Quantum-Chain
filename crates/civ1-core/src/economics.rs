@@ -1,7 +1,7 @@
-//! TSRQ token economics (docs/TOKENOMICS.md): fixed supply, genesis allocation with vesting,
+//! CIV1 token economics (docs/TOKENOMICS.md): fixed supply, genesis allocation with vesting,
 //! keyless protocol accounts, and the per-block fee split with a quadratic burn to the floor.
 //!
-//! Nothing here can increase supply: every TSRQ exists from genesis, rewards are paid out of the
+//! Nothing here can increase supply: every CIV1 exists from genesis, rewards are paid out of the
 //! rewards pool, and the only supply change is burning, which stops at the floor.
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::crypto::{hash, Address};
 use crate::genesis::GenesisAccount;
 
-/// Base units per TSRQ (9 decimals).
+/// Base units per CIV1 (9 decimals).
 pub const UNIT: u64 = 1_000_000_000;
-/// Every TSRQ that will ever exist, all created at genesis.
+/// Every CIV1 that will ever exist, all created at genesis.
 pub const TOTAL_SUPPLY: u64 = 1_000_000_000 * UNIT;
 /// Burning can never take supply below this.
 pub const SUPPLY_FLOOR: u64 = 850_000_000 * UNIT;
@@ -24,7 +24,7 @@ pub const BPS: u64 = 10_000;
 /// set the earlier 30% switch at the v3 activation height (`State::begin_block`).
 pub const PLATFORM_FEE_BPS_V3: u64 = 2100;
 /// From protocol version 2, fees scale with size: base units per KiB of the signed transaction
-/// (0.001 TSRQ; a ~5.3 KB transfer pays ~0.0052 TSRQ). Post-quantum signatures make every
+/// (0.001 CIV1; a ~5.3 KB transfer pays ~0.0052 CIV1). Post-quantum signatures make every
 /// transaction at least 5 KB, so a flat dust minimum would make fee income, the burn and spam
 /// resistance all negligible.
 pub const FEE_PER_KIB_V2: u64 = UNIT / 1000;
@@ -131,7 +131,7 @@ impl Economics {
             return Err("fee shares exceed 100%".into());
         }
         if self.supply_floor < SUPPLY_FLOOR || self.supply_floor > TOTAL_SUPPLY {
-            return Err("supply floor must stay within 850M..=1B TSRQ".into());
+            return Err("supply floor must stay within 850M..=1B CIV1".into());
         }
         Ok(())
     }
@@ -167,27 +167,27 @@ pub fn split_fees(fees: u64, supply: u64, e: &Economics) -> FeeSplit {
 /// The canonical genesis allocation (TOKENOMICS.md). Sums to exactly `TOTAL_SUPPLY`.
 pub fn genesis_allocation(genesis_time_ms: u64, platform: Address, developers: &[Address]) -> Vec<GenesisAccount> {
     assert_eq!(developers.len(), DEVELOPER_COUNT);
-    let tsrq = |n: u64| n * UNIT;
+    let civ1 = |n: u64| n * UNIT;
     let plain = |address, balance| GenesisAccount { address, balance, vesting: None };
     let mut accounts = vec![
-        plain(rewards_pool(), tsrq(400_000_000)),
-        plain(ecosystem_treasury(), tsrq(150_000_000)),
+        plain(rewards_pool(), civ1(400_000_000)),
+        plain(ecosystem_treasury(), civ1(150_000_000)),
         // 25% liquid at genesis, the remaining 75M linear over 3 years.
         GenesisAccount {
             address: platform,
-            balance: tsrq(100_000_000),
-            vesting: Some(Vesting { locked: tsrq(75_000_000), start_ms: genesis_time_ms, cliff_ms: 0, duration_ms: 3 * YEAR_MS }),
+            balance: civ1(100_000_000),
+            vesting: Some(Vesting { locked: civ1(75_000_000), start_ms: genesis_time_ms, cliff_ms: 0, duration_ms: 3 * YEAR_MS }),
         },
-        plain(liquidity_bridge(), tsrq(100_000_000)),
-        plain(validator_bootstrap(), tsrq(50_000_000)),
-        plain(early_operators(), tsrq(50_000_000)),
-        plain(insurance_fund(), tsrq(20_000_000)),
+        plain(liquidity_bridge(), civ1(100_000_000)),
+        plain(validator_bootstrap(), civ1(50_000_000)),
+        plain(early_operators(), civ1(50_000_000)),
+        plain(insurance_fund(), civ1(20_000_000)),
     ];
     // 13 × 10M, 4-year linear vesting with a 1-year cliff.
     accounts.extend(developers.iter().map(|&address| GenesisAccount {
         address,
-        balance: tsrq(10_000_000),
-        vesting: Some(Vesting { locked: tsrq(10_000_000), start_ms: genesis_time_ms, cliff_ms: YEAR_MS, duration_ms: 4 * YEAR_MS }),
+        balance: civ1(10_000_000),
+        vesting: Some(Vesting { locked: civ1(10_000_000), start_ms: genesis_time_ms, cliff_ms: YEAR_MS, duration_ms: 4 * YEAR_MS }),
     }));
     accounts
 }
@@ -212,7 +212,7 @@ mod tests {
         assert_eq!(a.iter().map(|x| x.balance).sum::<u64>(), TOTAL_SUPPLY);
     }
 
-    /// (burned so far in M TSRQ, burn %, validator % of each fee before insurance) for a platform
+    /// (burned so far in M CIV1, burn %, validator % of each fee before insurance) for a platform
     /// share, as in TOKENOMICS.md.
     fn check_table(platform_bps: u64, rows: &[(f64, f64, f64)]) {
         let e = Economics { platform_fee_bps: platform_bps, ..Economics::default() };

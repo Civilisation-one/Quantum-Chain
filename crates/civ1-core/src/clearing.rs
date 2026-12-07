@@ -28,8 +28,8 @@ pub struct Bounds {
     /// The net amount the pool absorbs may be at most this share of its reserve on that side.
     /// 247 bps of net input moves a constant-product price by about 5%.
     pub max_net_in_bps: u64,
-    /// How much more TSRQ, and asset, the pool may still pay out this hour.
-    pub tsrq_out_allowance: u64,
+    /// How much more CIV1, and asset, the pool may still pay out this hour.
+    pub civ1_out_allowance: u64,
     pub asset_out_allowance: u64,
 }
 
@@ -39,7 +39,7 @@ pub struct Clearing {
     pub outcomes: Vec<Option<u64>>,
     pub new_reserves: PoolReserves,
     /// Net amounts the pool paid out of its reserves (for the hourly outflow allowance).
-    pub tsrq_paid_out: u64,
+    pub civ1_paid_out: u64,
     pub asset_paid_out: u64,
 }
 
@@ -63,7 +63,7 @@ struct Round {
     /// Per active order: amount out.
     outs: Vec<u64>,
     new_reserves: PoolReserves,
-    tsrq_paid_out: u64,
+    civ1_paid_out: u64,
     asset_paid_out: u64,
     /// Net amount the pool absorbed, and on which side.
     net_in: u64,
@@ -72,16 +72,16 @@ struct Round {
 
 fn round(reserves: PoolReserves, orders: &[&Order]) -> Round {
     let sum = |d: SwapDirection| orders.iter().filter(|o| o.direction == d).map(|o| o.amount_in as u128).sum::<u128>();
-    let (a, b) = (sum(SwapDirection::TsrqForAsset), sum(SwapDirection::AssetForTsrq));
+    let (a, b) = (sum(SwapDirection::Civ1ForAsset), sum(SwapDirection::AssetForCiv1));
     // The dominant side is the one worth more at the pool price after the fee:
-    // TSRQ dominates iff a · y · (1 − fee) > b · x.
-    let tsrq_side = mul_wide(a * (BPS - crate::amm::SWAP_FEE_BPS) as u128, reserves.asset as u128) > mul_wide(b * BPS as u128, reserves.tsrq as u128);
-    let (dir, x_total, y_total) = if tsrq_side { (SwapDirection::TsrqForAsset, a, b) } else { (SwapDirection::AssetForTsrq, b, a) };
+    // CIV1 dominates iff a · y · (1 − fee) > b · x.
+    let civ1_side = mul_wide(a * (BPS - crate::amm::SWAP_FEE_BPS) as u128, reserves.asset as u128) > mul_wide(b * BPS as u128, reserves.civ1 as u128);
+    let (dir, x_total, y_total) = if civ1_side { (SwapDirection::Civ1ForAsset, a, b) } else { (SwapDirection::AssetForCiv1, b, a) };
     // Each side sums amounts already debited from balances, so it's bounded by a u64 supply.
     let (x_total, y_total) = (u64::try_from(x_total).expect("bounded by supply"), u64::try_from(y_total).expect("bounded by supply"));
     let (x, y) = match dir {
-        SwapDirection::TsrqForAsset => (reserves.tsrq as u128, reserves.asset as u128),
-        SwapDirection::AssetForTsrq => (reserves.asset as u128, reserves.tsrq as u128),
+        SwapDirection::Civ1ForAsset => (reserves.civ1 as u128, reserves.asset as u128),
+        SwapDirection::AssetForCiv1 => (reserves.asset as u128, reserves.civ1 as u128),
     };
 
     // Net input d: all of the dominant side if nothing opposes it. Otherwise the largest d at which
@@ -90,7 +90,7 @@ fn round(reserves: PoolReserves, orders: &[&Order]) -> Round {
     // which simplifies to (BPS − fee) · y · (X − d) ≥ Y · (x · BPS + (BPS − fee) · d). Written this
     // way (without the floor inside `swap_exact_in`) it's strictly decreasing in d, so binary search
     // is exact at every size, including assets whose base units differ in value by orders of
-    // magnitude (TSRQ has 9 decimals, USDC 6).
+    // magnitude (CIV1 has 9 decimals, USDC 6).
     let phi = (BPS - crate::amm::SWAP_FEE_BPS) as u128;
     let net_in = if y_total == 0 {
         x_total
@@ -131,14 +131,14 @@ fn round(reserves: PoolReserves, orders: &[&Order]) -> Round {
 
     // Reserves: the pool keeps every input and pays every output; rounding dust stays in it.
     let paid = |d: SwapDirection| orders.iter().zip(&outs).filter(|(o, _)| o.direction != d).map(|(_, out)| *out as u128).sum::<u128>();
-    let tsrq_paid = paid(SwapDirection::TsrqForAsset); // TSRQ paid to asset sellers
-    let asset_paid = paid(SwapDirection::AssetForTsrq); // asset paid to TSRQ sellers
-    let new_tsrq = reserves.tsrq as u128 + a - tsrq_paid;
+    let civ1_paid = paid(SwapDirection::Civ1ForAsset); // CIV1 paid to asset sellers
+    let asset_paid = paid(SwapDirection::AssetForCiv1); // asset paid to CIV1 sellers
+    let new_civ1 = reserves.civ1 as u128 + a - civ1_paid;
     let new_asset = reserves.asset as u128 + b - asset_paid;
     Round {
         outs,
-        new_reserves: PoolReserves { tsrq: new_tsrq as u64, asset: new_asset as u64 },
-        tsrq_paid_out: tsrq_paid.saturating_sub(a) as u64,
+        new_reserves: PoolReserves { civ1: new_civ1 as u64, asset: new_asset as u64 },
+        civ1_paid_out: civ1_paid.saturating_sub(a) as u64,
         asset_paid_out: asset_paid.saturating_sub(b) as u64,
         net_in,
         net_direction: dir,
@@ -151,7 +151,7 @@ pub fn clear(reserves: PoolReserves, orders: &[Order], bounds: Bounds) -> Cleari
     loop {
         let idx: Vec<usize> = (0..orders.len()).filter(|&i| active[i]).collect();
         if idx.is_empty() {
-            return Clearing { outcomes: vec![None; orders.len()], new_reserves: reserves, tsrq_paid_out: 0, asset_paid_out: 0 };
+            return Clearing { outcomes: vec![None; orders.len()], new_reserves: reserves, civ1_paid_out: 0, asset_paid_out: 0 };
         }
         let refs: Vec<&Order> = idx.iter().map(|&i| &orders[i]).collect();
         let r = round(reserves, &refs);
@@ -164,11 +164,11 @@ pub fn clear(reserves: PoolReserves, orders: &[Order], bounds: Bounds) -> Cleari
         }
         // 2. Price impact and hourly outflow: refund the largest order on the dominant side.
         let reserve_in = match r.net_direction {
-            SwapDirection::TsrqForAsset => reserves.tsrq,
-            SwapDirection::AssetForTsrq => reserves.asset,
+            SwapDirection::Civ1ForAsset => reserves.civ1,
+            SwapDirection::AssetForCiv1 => reserves.asset,
         };
         let too_big = r.net_in as u128 * BPS as u128 > reserve_in as u128 * bounds.max_net_in_bps as u128
-            || r.tsrq_paid_out > bounds.tsrq_out_allowance
+            || r.civ1_paid_out > bounds.civ1_out_allowance
             || r.asset_paid_out > bounds.asset_out_allowance;
         if too_big {
             let largest = idx.iter().copied().filter(|&i| orders[i].direction == r.net_direction).max_by_key(|&i| (orders[i].amount_in, i));
@@ -180,14 +180,14 @@ pub fn clear(reserves: PoolReserves, orders: &[Order], bounds: Bounds) -> Cleari
         }
         // 3. Defence in depth: the pool's x · y never decreases.
         assert!(
-            mul_wide(r.new_reserves.tsrq as u128, r.new_reserves.asset as u128) >= mul_wide(reserves.tsrq as u128, reserves.asset as u128),
+            mul_wide(r.new_reserves.civ1 as u128, r.new_reserves.asset as u128) >= mul_wide(reserves.civ1 as u128, reserves.asset as u128),
             "clearing would decrease the constant product"
         );
         let mut outcomes = vec![None; orders.len()];
         for (&i, &out) in idx.iter().zip(&r.outs) {
             outcomes[i] = Some(out);
         }
-        return Clearing { outcomes, new_reserves: r.new_reserves, tsrq_paid_out: r.tsrq_paid_out, asset_paid_out: r.asset_paid_out };
+        return Clearing { outcomes, new_reserves: r.new_reserves, civ1_paid_out: r.civ1_paid_out, asset_paid_out: r.asset_paid_out };
     }
 }
 
@@ -197,7 +197,7 @@ mod tests {
     use crate::crypto::Hash32;
     use SwapDirection::*;
 
-    const OPEN: Bounds = Bounds { max_net_in_bps: BPS, tsrq_out_allowance: u64::MAX, asset_out_allowance: u64::MAX };
+    const OPEN: Bounds = Bounds { max_net_in_bps: BPS, civ1_out_allowance: u64::MAX, asset_out_allowance: u64::MAX };
 
     fn order(direction: SwapDirection, amount_in: u64, min_out: u64) -> Order {
         Order { owner: Hash32([amount_in as u8; 32]), direction, amount_in, min_out }
@@ -215,33 +215,33 @@ mod tests {
 
     #[test]
     fn a_lone_order_is_an_ordinary_swap() {
-        let pool = PoolReserves { tsrq: 1_000_000_000, asset: 2_000_000_000 };
-        let c = clear(pool, &[order(TsrqForAsset, 1_000_000, 0)], OPEN);
-        let q = swap_exact_in(pool, TsrqForAsset, 1_000_000, 0).unwrap();
+        let pool = PoolReserves { civ1: 1_000_000_000, asset: 2_000_000_000 };
+        let c = clear(pool, &[order(Civ1ForAsset, 1_000_000, 0)], OPEN);
+        let q = swap_exact_in(pool, Civ1ForAsset, 1_000_000, 0).unwrap();
         assert_eq!(c.outcomes, vec![Some(q.amount_out)]);
         assert_eq!(c.new_reserves, q.new_reserves);
     }
 
     #[test]
     fn opposite_orders_match_at_one_price_and_only_the_net_touches_the_pool() {
-        let pool = PoolReserves { tsrq: 1_000_000_000, asset: 1_000_000_000 };
-        // 100 TSRQ-units in, 60 asset-units in, at a 1:1 pool.
-        let c = clear(pool, &[order(TsrqForAsset, 100_000, 0), order(AssetForTsrq, 60_000, 0)], OPEN);
+        let pool = PoolReserves { civ1: 1_000_000_000, asset: 1_000_000_000 };
+        // 100 CIV1-units in, 60 asset-units in, at a 1:1 pool.
+        let c = clear(pool, &[order(Civ1ForAsset, 100_000, 0), order(AssetForCiv1, 60_000, 0)], OPEN);
         let (buy, sell) = (c.outcomes[0].unwrap(), c.outcomes[1].unwrap());
-        // Same price both ways: the buyer's asset per TSRQ equals the seller's asset per TSRQ.
+        // Same price both ways: the buyer's asset per CIV1 equals the seller's asset per CIV1.
         let buyer_rate = buy as f64 / 100_000.0;
         let seller_rate = 60_000.0 / sell as f64;
         assert!((buyer_rate - seller_rate).abs() < 1e-4, "{buyer_rate} vs {seller_rate}");
         // Only ~40k net went through the curve, so the price is far better than two separate swaps.
         assert!(buy > 99_000 && sell > 59_000, "buy {buy}, sell {sell}");
-        assert!(c.new_reserves.tsrq as u128 * c.new_reserves.asset as u128 >= pool.product());
+        assert!(c.new_reserves.civ1 as u128 * c.new_reserves.asset as u128 >= pool.product());
     }
 
     #[test]
     fn order_within_a_block_doesnt_matter() {
-        let pool = PoolReserves { tsrq: 5_000_000_000, asset: 3_000_000_000 };
+        let pool = PoolReserves { civ1: 5_000_000_000, asset: 3_000_000_000 };
         let orders =
-            [order(TsrqForAsset, 7_000_000, 0), order(AssetForTsrq, 2_000_000, 0), order(TsrqForAsset, 1_000_000, 0), order(AssetForTsrq, 9_000_000, 0)];
+            [order(Civ1ForAsset, 7_000_000, 0), order(AssetForCiv1, 2_000_000, 0), order(Civ1ForAsset, 1_000_000, 0), order(AssetForCiv1, 9_000_000, 0)];
         let c = clear(pool, &orders, OPEN);
         let mut rev = orders;
         rev.reverse();
@@ -254,28 +254,28 @@ mod tests {
 
     #[test]
     fn min_out_is_a_hard_limit_and_refunds_in_full() {
-        let pool = PoolReserves { tsrq: 1_000_000_000, asset: 1_000_000_000 };
-        let fair = swap_exact_in(pool, TsrqForAsset, 1_000_000, 0).unwrap().amount_out;
-        let c = clear(pool, &[order(TsrqForAsset, 1_000_000, fair + 1), order(TsrqForAsset, 1_000_000, 0)], OPEN);
+        let pool = PoolReserves { civ1: 1_000_000_000, asset: 1_000_000_000 };
+        let fair = swap_exact_in(pool, Civ1ForAsset, 1_000_000, 0).unwrap().amount_out;
+        let c = clear(pool, &[order(Civ1ForAsset, 1_000_000, fair + 1), order(Civ1ForAsset, 1_000_000, 0)], OPEN);
         assert_eq!(c.outcomes[0], None, "refunded, not filled at a worse price");
         assert_eq!(c.outcomes[1], Some(fair));
     }
 
     #[test]
     fn price_impact_cap_refunds_the_largest_order() {
-        let pool = PoolReserves { tsrq: 1_000_000_000, asset: 1_000_000_000 };
+        let pool = PoolReserves { civ1: 1_000_000_000, asset: 1_000_000_000 };
         let bounds = Bounds { max_net_in_bps: 247, ..OPEN };
-        // 2.47% of the TSRQ reserve is the most the pool may absorb in one block.
-        let c = clear(pool, &[order(TsrqForAsset, 30_000_000, 0), order(TsrqForAsset, 10_000_000, 0)], bounds);
+        // 2.47% of the CIV1 reserve is the most the pool may absorb in one block.
+        let c = clear(pool, &[order(Civ1ForAsset, 30_000_000, 0), order(Civ1ForAsset, 10_000_000, 0)], bounds);
         assert_eq!(c.outcomes[0], None);
         assert!(c.outcomes[1].is_some());
     }
 
     #[test]
     fn hourly_outflow_allowance_is_respected() {
-        let pool = PoolReserves { tsrq: 1_000_000_000, asset: 1_000_000_000 };
+        let pool = PoolReserves { civ1: 1_000_000_000, asset: 1_000_000_000 };
         let bounds = Bounds { asset_out_allowance: 5_000_000, ..OPEN };
-        let c = clear(pool, &[order(TsrqForAsset, 4_000_000, 0), order(TsrqForAsset, 3_000_000, 0)], bounds);
+        let c = clear(pool, &[order(Civ1ForAsset, 4_000_000, 0), order(Civ1ForAsset, 3_000_000, 0)], bounds);
         assert_eq!(c.outcomes[0], None, "the pair would pay out ~7M; the larger order is refunded");
         assert!(c.asset_paid_out <= 5_000_000 && c.outcomes[1].is_some());
     }
@@ -292,32 +292,32 @@ mod tests {
             seed % n
         };
         for _ in 0..3_000 {
-            let pool = PoolReserves { tsrq: 1_000 + next(1 << 50), asset: 1_000 + next(1 << 50) };
+            let pool = PoolReserves { civ1: 1_000 + next(1 << 50), asset: 1_000 + next(1 << 50) };
             let n = 1 + next(8) as usize;
             let orders: Vec<Order> = (0..n)
                 .map(|_| {
-                    let dir = if next(2) == 0 { TsrqForAsset } else { AssetForTsrq };
-                    let side = if dir == TsrqForAsset { pool.tsrq } else { pool.asset };
+                    let dir = if next(2) == 0 { Civ1ForAsset } else { AssetForCiv1 };
+                    let side = if dir == Civ1ForAsset { pool.civ1 } else { pool.asset };
                     order(dir, 1 + next(side / 20 + 1), next(4) * next(side / 40 + 1))
                 })
                 .collect();
-            let bounds = Bounds { max_net_in_bps: [247, BPS][next(2) as usize], tsrq_out_allowance: next(pool.tsrq), asset_out_allowance: next(pool.asset) };
+            let bounds = Bounds { max_net_in_bps: [247, BPS][next(2) as usize], civ1_out_allowance: next(pool.civ1), asset_out_allowance: next(pool.asset) };
             let c = clear(pool, &orders, bounds);
 
-            let (mut tsrq_in, mut asset_in, mut tsrq_out, mut asset_out) = (0u128, 0u128, 0u128, 0u128);
+            let (mut civ1_in, mut asset_in, mut civ1_out, mut asset_out) = (0u128, 0u128, 0u128, 0u128);
             for (o, out) in orders.iter().zip(&c.outcomes) {
                 if let Some(out) = out {
                     assert!(*out > 0 && *out >= o.min_out);
                     match o.direction {
-                        TsrqForAsset => (tsrq_in += o.amount_in as u128, asset_out += *out as u128),
-                        AssetForTsrq => (asset_in += o.amount_in as u128, tsrq_out += *out as u128),
+                        Civ1ForAsset => (civ1_in += o.amount_in as u128, asset_out += *out as u128),
+                        AssetForCiv1 => (asset_in += o.amount_in as u128, civ1_out += *out as u128),
                     };
                 }
             }
-            assert_eq!(c.new_reserves.tsrq as u128, pool.tsrq as u128 + tsrq_in - tsrq_out, "TSRQ conserved");
+            assert_eq!(c.new_reserves.civ1 as u128, pool.civ1 as u128 + civ1_in - civ1_out, "CIV1 conserved");
             assert_eq!(c.new_reserves.asset as u128, pool.asset as u128 + asset_in - asset_out, "asset conserved");
-            assert!(mul_wide(c.new_reserves.tsrq as u128, c.new_reserves.asset as u128) >= mul_wide(pool.tsrq as u128, pool.asset as u128));
-            assert!(c.tsrq_paid_out <= bounds.tsrq_out_allowance && c.asset_paid_out <= bounds.asset_out_allowance);
+            assert!(mul_wide(c.new_reserves.civ1 as u128, c.new_reserves.asset as u128) >= mul_wide(pool.civ1 as u128, pool.asset as u128));
+            assert!(c.civ1_paid_out <= bounds.civ1_out_allowance && c.asset_paid_out <= bounds.asset_out_allowance);
         }
     }
 }

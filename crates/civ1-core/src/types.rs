@@ -115,7 +115,7 @@ impl ContributionEvent {
         hash_borsh(b"civ1/depin/event-id/v1", &(chain_id, self))
     }
 
-    fn sign_bytes(&self, chain_id: &str) -> Vec<u8> {
+    pub(crate) fn sign_bytes(&self, chain_id: &str) -> Vec<u8> {
         borsh::to_vec(&(chain_id, self)).unwrap()
     }
 
@@ -234,7 +234,7 @@ pub enum TxPayload {
     /// Protocol v4. Deposit both sides at the pool's ratio; unused amounts stay with the sender.
     AddLiquidity {
         asset: AssetId,
-        tsrq: u64,
+        civ1: u64,
         asset_amount: u64,
         min_shares: u64,
     },
@@ -242,12 +242,12 @@ pub enum TxPayload {
     RemoveLiquidity {
         asset: AssetId,
         shares: u64,
-        min_tsrq: u64,
+        min_civ1: u64,
         min_asset: u64,
     },
-    /// Protocol v5, the FRX router: trade `input` for `output`. TSRQ to an asset (or back) is one
-    /// `Swap`; asset to asset goes through TSRQ, the second leg filling in the next block. If the
-    /// second leg can't fill (below `min_out`, a bound, or a pause), the TSRQ goes to the sender.
+    /// Protocol v5, the FRX router: trade `input` for `output`. CIV1 to an asset (or back) is one
+    /// `Swap`; asset to asset goes through CIV1, the second leg filling in the next block. If the
+    /// second leg can't fill (below `min_out`, a bound, or a pause), the CIV1 goes to the sender.
     RouteSwap {
         input: Token,
         output: Token,

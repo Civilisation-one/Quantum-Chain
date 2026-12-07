@@ -232,7 +232,7 @@ Attestation rules: only validators may attest, once each per contribution, withi
 submission. An `accept` needs a label of `preliminary` strength or better, and a `reject` must use
 the `rejected` label.
 
-> The reward is paid **out of the genesis rewards pool** (400M TSRQ), not minted, so total supply
+> The reward is paid **out of the genesis rewards pool** (400M CIV1), not minted, so total supply
 > never rises. If the pool runs dry, it pays what's left. See [guide 6](06-token-economics.md).
 
 ## 5. Verify the receipt, trusting nobody
