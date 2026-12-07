@@ -3,3 +3,6 @@ target/
 /testnet/
 civ1-src.tar.gz
 web/dex/pkg/
+/phase1-sn2/
+__pycache__/
+*.pyc

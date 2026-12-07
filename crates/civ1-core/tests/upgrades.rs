@@ -234,7 +234,7 @@ fn headers_carry_the_required_version_and_old_binaries_halt() {
 fn network_upgrades_without_forking_and_stragglers_halt() {
     let g = genesis_with_lead(4, 3);
     let mut sim = Sim::with_genesis(g, 41);
-    for node in &mut sim.nodes[..3] {
+    for node in sim.nodes.iter_mut().take(3) {
         node.chain.max_protocol_version = 2;
     }
     sim.nodes[3].chain.max_protocol_version = 1; // the previous release
@@ -249,7 +249,7 @@ fn network_upgrades_without_forking_and_stragglers_halt() {
     // Three upgraded validators (>2/3 of power) carry the chain across the boundary...
     assert!(sim.run_until(120_000, |s| (0..3).all(|i| s.nodes[i].chain.height() >= activation + 5)));
     sim.assert_no_fork();
-    for node in &sim.nodes[..3] {
+    for node in sim.nodes.iter().take(3) {
         let c = &node.chain;
         assert_eq!(c.state.protocol_version, 2);
         assert_eq!(c.block(activation).unwrap().block.header.protocol_version, 2);

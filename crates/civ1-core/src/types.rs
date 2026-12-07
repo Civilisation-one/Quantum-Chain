@@ -9,6 +9,7 @@ use crate::consensus::CommitCertificate;
 use crate::crypto::{self, address_of, ctx, hash_borsh, Address, Hash32, Keypair, PublicKey, Signature};
 use crate::frx::{FrxProposal, Token};
 use crate::merkle;
+use crate::nexus::{BigiTelemetry, ConsentGateReceipt, EntityKind, LigiTelemetry};
 use crate::recogniser::FieldObservation;
 use crate::thinline::{EvidenceLabel, ExperimentRecord};
 
@@ -264,6 +265,49 @@ pub enum TxPayload {
     /// >2/3 of power and takes effect after its timelock (`frx::FrxAction::delay`).
     VoteFrx {
         proposal: FrxProposal,
+    },
+    /// Nexus of Unity: register an H/A/M/S entity identity on-chain.
+    RegisterEntity {
+        kind: EntityKind,
+        metadata_hash: Hash32,
+    },
+    /// LIGI / ConsentGate: pre-approve a device sensor connection before telemetry submission.
+    ApproveSensorConnection {
+        node_id: Address,
+        device_id: String,
+        device_platform: String,
+        sensor_types: Vec<String>,
+        gate: ConsentGateReceipt,
+    },
+    /// LIGI / Reality Verification: submit signed fixed-point sensor telemetry (requires prior approval).
+    SubmitLigiTelemetry {
+        node_id: Address,
+        telemetry: LigiTelemetry,
+        gate_receipt_id: Hash32,
+        node_signature: Signature,
+    },
+    /// Global Knowledge Ledger: anchor an immutable, verifiable knowledge record.
+    RecordKnowledge {
+        record_id: Hash32,
+        content_hash: Hash32,
+        domain: String,
+        title: String,
+        label: EvidenceLabel,
+        gate_receipt_id: Option<Hash32>,
+    },
+    /// AegisNet ImmuneOS: restore an isolated node after remediation (validator or operator + ConsentGate).
+    UnisolateNode {
+        node_id: Address,
+        reason: String,
+        gate: Option<ConsentGateReceipt>,
+    },
+    /// BiGi v8.0.3 + M13 Hybridization: submit post-quantum signed BiGi telemetry (optionally hybridized with a LIGI record).
+    SubmitBigiTelemetry {
+        node_id: Address,
+        telemetry: BigiTelemetry,
+        ligi_record_id: Option<Hash32>,
+        gate_receipt_id: Hash32,
+        node_signature: Signature,
     },
 }
 

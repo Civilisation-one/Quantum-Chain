@@ -9,6 +9,8 @@ use civ1_core::crypto::{address_of, ctx, Address, Hash32, Keypair, PublicKey, Si
 use civ1_core::economics::{self, Economics, UNIT};
 use civ1_core::frx::{FrxProposal, Token};
 use civ1_core::genesis::{Genesis, GenesisValidator};
+use civ1_core::nexus::{BigiTelemetry, ConsentGateReceipt, EntityKind, InterfaceDirection, LigiTelemetry};
+use civ1_core::pq_vault::{self, PqKemKeyFile, PqKemKeypair, PqSealedEnvelope};
 use civ1_core::recogniser::FieldObservation;
 use civ1_core::state::{Account, ChainParams, NodeView};
 use civ1_core::thinline::{EvidenceLabel, ExperimentRecord};
@@ -421,6 +423,122 @@ enum Cmd {
         genesis: PathBuf,
         #[arg(long)]
         node: String,
+    },
+    /// Nexus of Unity: register an H/A/M/S entity identity on-chain.
+    RegisterEntity {
+        #[command(flatten)]
+        tx: TxArgs,
+        /// `human`, `agent`, `machine`, or `system`.
+        #[arg(long)]
+        kind: EntityKind,
+        #[arg(long)]
+        metadata_hash: Option<String>,
+    },
+    /// LIGI / ConsentGate: pre-approve a device sensor connection on-chain.
+    ApproveSensor {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        node_id: String,
+        #[arg(long)]
+        device_id: String,
+        #[arg(long, default_value = "linux")]
+        device_platform: String,
+        /// Comma-separated sensor types (e.g. `Light,Accelerometer,Gyroscope`).
+        #[arg(long, default_value = "Light,Accelerometer,Gyroscope")]
+        sensors: String,
+        #[arg(long, default_value = "H2M")]
+        interface: InterfaceDirection,
+        #[arg(long, default_value = "sensor:connect")]
+        scope: String,
+        #[arg(long)]
+        root_grant: Option<String>,
+    },
+    /// LIGI / Reality Verification: submit signed fixed-point telemetry from a JSON file.
+    SubmitLigi {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        node_key: PathBuf,
+        #[arg(long)]
+        telemetry_file: PathBuf,
+        #[arg(long)]
+        gate_receipt: String,
+    },
+    /// Global Knowledge Ledger: anchor an immutable knowledge record on-chain.
+    RecordKnowledge {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        domain: String,
+        #[arg(long)]
+        title: String,
+        #[arg(long)]
+        content_file: PathBuf,
+        #[arg(long, default_value = "preliminary")]
+        label: String,
+        #[arg(long)]
+        gate_receipt: Option<String>,
+    },
+    /// Verify `aegisnet-hsm` (PKCS#11 + ML-DSA-65 + SignedTimeline) in software or hardware HSM mode.
+    HsmTest {
+        #[arg(long)]
+        pkcs11_lib: Option<PathBuf>,
+        #[arg(long)]
+        pin: Option<String>,
+        #[arg(long)]
+        key_label: Option<String>,
+    },
+    /// AegisNet ImmuneOS: restore an isolated node (validator, or operator with ConsentGate).
+    UnisolateNode {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        node_id: String,
+        #[arg(long)]
+        reason: String,
+    },
+    /// BiGi v8.0.3 + M13: submit post-quantum signed BiGi telemetry (optionally hybridized with a LIGI record).
+    SubmitBigi {
+        #[command(flatten)]
+        tx: TxArgs,
+        #[arg(long)]
+        node_key: PathBuf,
+        #[arg(long)]
+        telemetry_file: PathBuf,
+        #[arg(long)]
+        gate_receipt: String,
+        #[arg(long)]
+        ligi_record: Option<String>,
+    },
+    /// Post-Quantum Vault (FIPS 203 ML-KEM-768): generate an encapsulation/decapsulation key file.
+    KemKeygen {
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Post-Quantum Vault (ML-KEM-768 + ChaCha20-Poly1305): seal confidential BiGi/LIGI/Knowledge evidence.
+    SealEvidence {
+        /// Recipient ML-KEM-768 key file or 2368-char hex encapsulation key.
+        #[arg(long)]
+        recipient: String,
+        /// Associated Data context string (e.g. `civ1/bigi/node-0`).
+        #[arg(long, default_value = "civ1/pq-vault/v1")]
+        aad: String,
+        #[arg(long = "in")]
+        input: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Post-Quantum Vault (ML-KEM-768 + ChaCha20-Poly1305): open and verify a sealed evidence envelope.
+    OpenEvidence {
+        #[arg(long)]
+        kem_key: PathBuf,
+        #[arg(long, default_value = "civ1/pq-vault/v1")]
+        aad: String,
+        #[arg(long = "in")]
+        input: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
     },
 }
 
@@ -963,6 +1081,104 @@ async fn real_main() -> Result<(), String> {
                 r.last_heartbeat_receipt.map_or("none".into(), |h| h.to_string()),
                 r.enrolled_height
             );
+        }
+        Cmd::RegisterEntity { tx, kind, metadata_hash } => {
+            let mh = match metadata_hash {
+                Some(h) => Hash32::from_hex(&h)?,
+                None => Hash32::ZERO,
+            };
+            println!("{}", send(&tx, TxPayload::RegisterEntity { kind, metadata_hash: mh }).await?);
+        }
+        Cmd::ApproveSensor { tx, node_id, device_id, device_platform, sensors, interface, scope, root_grant } => {
+            let operator = KeyFile::load(&tx.key)?;
+            let node_addr = Hash32::from_hex(&node_id)?;
+            let root_grant_hash = match root_grant {
+                Some(h) => Some(Hash32::from_hex(&h)?),
+                None => None,
+            };
+            let gate = ConsentGateReceipt::issue(&operator, interface, node_addr, scope, 0, root_grant_hash);
+            let receipt_id = gate.receipt_hash;
+            let sensor_types: Vec<String> = sensors.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+            println!("{}", send(&tx, TxPayload::ApproveSensorConnection { node_id: node_addr, device_id, device_platform, sensor_types, gate },).await?);
+            println!("gate_receipt_id {receipt_id}");
+        }
+        Cmd::SubmitLigi { tx, node_key, telemetry_file, gate_receipt } => {
+            let node = KeyFile::load(&node_key)?;
+            let mut telemetry: LigiTelemetry =
+                serde_json::from_str(&std::fs::read_to_string(&telemetry_file).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            telemetry.state_hash = telemetry.compute_state_hash();
+            let node_signature = telemetry.sign(&node);
+            let gate_receipt_id = Hash32::from_hex(&gate_receipt)?;
+            println!("{}", send(&tx, TxPayload::SubmitLigiTelemetry { node_id: node.address(), telemetry, gate_receipt_id, node_signature },).await?);
+        }
+        Cmd::RecordKnowledge { tx, domain, title, content_file, label, gate_receipt } => {
+            let bytes = std::fs::read(&content_file).map_err(|e| format!("{}: {e}", content_file.display()))?;
+            let content_hash = civ1_core::crypto::hash(b"civ1/knowledge/content/v1", &bytes);
+            let record_id = civ1_core::crypto::hash_borsh(b"civ1/knowledge/id/v1", &(&domain, &title, content_hash));
+            let label: EvidenceLabel = parse_enum(&label, "label")?;
+            let gate_receipt_id = match gate_receipt {
+                Some(h) => Some(Hash32::from_hex(&h)?),
+                None => None,
+            };
+            println!("{}", send(&tx, TxPayload::RecordKnowledge { record_id, content_hash, domain, title, label, gate_receipt_id }).await?);
+            println!("record_id {record_id}");
+        }
+        Cmd::HsmTest { pkcs11_lib, pin, key_label } => {
+            let mut bridge = civ1_node::hsm::HsmAuditBridge::new(pkcs11_lib.as_deref(), pin.as_deref(), key_label.as_deref())?;
+            let ev = bridge.sign_and_record(aegisnet_hsm::Channel::A2m, b"civ1-hsm-selftest")?;
+            bridge.verify_timeline()?;
+            println!("{}", serde_json::to_string_pretty(&ev).map_err(|e| e.to_string())?);
+        }
+        Cmd::UnisolateNode { tx, node_id, reason } => {
+            let operator = KeyFile::load(&tx.key)?;
+            let node_addr = Hash32::from_hex(&node_id)?;
+            let gate = ConsentGateReceipt::issue(&operator, InterfaceDirection::H2M, node_addr, "immune:unisolate", 0, None);
+            println!("{}", send(&tx, TxPayload::UnisolateNode { node_id: node_addr, reason, gate: Some(gate) }).await?);
+        }
+        Cmd::SubmitBigi { tx, node_key, telemetry_file, gate_receipt, ligi_record } => {
+            let node = KeyFile::load(&node_key)?;
+            let mut telemetry: BigiTelemetry =
+                serde_json::from_str(&std::fs::read_to_string(&telemetry_file).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            telemetry.state_hash = telemetry.compute_state_hash();
+            let node_signature = telemetry.sign(&node);
+            let gate_receipt_id = Hash32::from_hex(&gate_receipt)?;
+            let ligi_record_id = match ligi_record {
+                Some(h) => Some(Hash32::from_hex(&h)?),
+                None => None,
+            };
+            println!(
+                "{}",
+                send(&tx, TxPayload::SubmitBigiTelemetry { node_id: node.address(), telemetry, ligi_record_id, gate_receipt_id, node_signature },).await?
+            );
+        }
+        Cmd::KemKeygen { out } => {
+            let kp = PqKemKeypair::generate()?;
+            let kf = PqKemKeyFile::from_keypair(&kp);
+            std::fs::write(&out, serde_json::to_string_pretty(&kf).map_err(|e| e.to_string())?).map_err(|e| format!("{}: {e}", out.display()))?;
+            println!("{}", kf.encapsulation_key_hex);
+        }
+        Cmd::SealEvidence { recipient, aad, input, out } => {
+            let ek_bytes = if std::path::Path::new(&recipient).exists() {
+                let kf: PqKemKeyFile = serde_json::from_str(&std::fs::read_to_string(&recipient).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                hex::decode(kf.encapsulation_key_hex.trim()).map_err(|e| format!("invalid ek hex: {e}"))?
+            } else {
+                hex::decode(recipient.trim()).map_err(|e| format!("invalid recipient ek hex: {e}"))?
+            };
+            let plaintext = std::fs::read(&input).map_err(|e| format!("{}: {e}", input.display()))?;
+            let env = pq_vault::seal_evidence(&ek_bytes, aad.as_bytes(), &plaintext)?;
+            let pc = env.plaintext_commitment;
+            let ec = env.envelope_commitment();
+            std::fs::write(&out, serde_json::to_string_pretty(&env).map_err(|e| e.to_string())?).map_err(|e| format!("{}: {e}", out.display()))?;
+            println!("plaintext_commitment {pc}");
+            println!("envelope_commitment {ec}");
+        }
+        Cmd::OpenEvidence { kem_key, aad, input, out } => {
+            let kf: PqKemKeyFile = serde_json::from_str(&std::fs::read_to_string(&kem_key).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let kp = kf.to_keypair()?;
+            let env: PqSealedEnvelope = serde_json::from_str(&std::fs::read_to_string(&input).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let plaintext = pq_vault::open_evidence(&kp, aad.as_bytes(), &env)?;
+            std::fs::write(&out, &plaintext).map_err(|e| format!("{}: {e}", out.display()))?;
+            println!("verified plaintext_commitment {}", env.plaintext_commitment);
         }
     }
     Ok(())

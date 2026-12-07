@@ -53,16 +53,16 @@
   </form>
 </header>
 <main>
-  <div class="cards" id="cards"></div>
+  <div class="cards" id="cards" role="status" aria-live="polite"></div>
   <section id="detail" hidden>
     <h2 id="detail-title"></h2>
     <div id="detail-summary"></div>
     <pre id="detail-json"></pre>
   </section>
   <section>
-    <h2>Latest blocks</h2>
-    <div class="scroll"><table>
-      <thead><tr><th>Height</th><th>Hash</th><th>Txs</th><th>Round</th><th>Proposer</th><th>Time</th></tr></thead>
+    <h2 id="blocks-caption">Latest blocks</h2>
+    <div class="scroll" tabindex="0" role="region" aria-labelledby="blocks-caption"><table>
+      <thead><tr><th scope="col">Height</th><th scope="col">Hash</th><th scope="col">Txs</th><th scope="col">Round</th><th scope="col">Proposer</th><th scope="col">Time</th></tr></thead>
       <tbody id="blocks"></tbody>
     </table></div>
   </section>
@@ -90,7 +90,7 @@ function card(k, v) {
 
 async function refresh() {
   try {
-    const s = await get("status");
+    const [s, imm] = await Promise.all([get("status"), get("immune/status").catch(() => null)]);
     $("cards").replaceChildren(
       card("Height", s.height.toLocaleString()),
       card("Chain", s.chain_id),
@@ -99,6 +99,10 @@ async function refresh() {
       card("Burned", civ1(s.burned)),
       card("Rewards pool", civ1(s.rewards_pool)),
       card("DePIN nodes", String(s.nodes)),
+      card("Approved sensors", String(s.approved_sensors ?? 0)),
+      card("LIGI / BiGi / M13", `${s.ligi_records ?? 0} / ${s.bigi_records ?? 0} / ${s.m13_hybrids ?? 0}`),
+      card("Knowledge records", String(s.knowledge_records ?? 0)),
+      card("ImmuneOS v" + (imm ? imm.version : "8.0.3"), (s.isolated_nodes ?? 0) + " isolated"),
       card("Contributions", String(s.contributions)),
       card("Peers", String(s.peers)),
     );
@@ -137,6 +141,12 @@ async function search(q) {
   if (!/^[0-9a-f]{64}$/.test(q)) return show("Search", [el("p", "Enter a block height or a 64-character hex ID.", "err")], {});
   const tries = [
     ["node", "DePIN node", (d) => [el("p", "Status: " + d.status + " (as of height " + d.status_as_of_height + ")", "status-" + d.status)]],
+    ["entity", "Nexus H/A/M/S entity", (d) => [el("p", "Kind: " + d.kind + " · registered at height " + d.registered_height)]],
+    ["sensor-approval", "Sensor approval", (d) => [el("p", "Device: " + d.device_id + " (" + d.device_platform + ") · revoked: " + d.revoked)]],
+    ["bigi", "BiGi v8.0.3 record", (d) => [el("p", "Action: " + d.assessment.tolerance_action + " · spreading: " + d.assessment.spreading_risk)]],
+    ["m13", "M13 hybrid record", (d) => [el("p", "Commitment: " + short(d.m13_commitment) + " · height " + d.height)]],
+    ["knowledge", "Knowledge record", (d) => [el("p", d.domain + " — " + d.title + " (" + d.label + ")")]],
+    ["isolated", "ImmuneOS isolation", (d) => [el("p", "Active: " + d.active + " · reason: " + d.reason)]],
     ["contribution", "Contribution", (d) => [el("p", "Status: " + d.status + (d.final_label ? " · label " + d.final_label : "") + " · reward " + d.reward + " units", "status-" + d.status)]],
     ["experiment", "Experiment record", () => []],
   ];

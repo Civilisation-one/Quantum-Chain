@@ -1,0 +1,9 @@
+# Standard cargo-audit configuration.
+# Only ignore upstream transitive advisories that currently have no semver-compatible fix.
+[advisories]
+ignore = [
+    # Transitive via k256 0.13.4 -> elliptic-curve 0.13.8 (no 0.14 stable release in lockfile yet)
+    "RUSTSEC-2026-0387",
+    # Transitive via reqwest 0.12.28 (blob: URL origin stack overflow; 2.5.9 not resolved in current constraints)
+    "RUSTSEC-2026-0592",
+]

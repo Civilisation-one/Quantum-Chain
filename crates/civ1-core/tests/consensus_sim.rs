@@ -6,7 +6,7 @@ mod common;
 use common::{genesis, user_key, validator_key, Sim, CHAIN_ID};
 
 use civ1_core::chain::Chain;
-use civ1_core::consensus::Proposal;
+use civ1_core::consensus::{Proposal, ValidatorSet};
 
 #[test]
 fn four_validators_finalize_and_agree() {
@@ -156,4 +156,17 @@ fn randomized_adversarial_sweep() {
         assert!(ok, "seed {seed}: no progress");
         sim.assert_no_fork();
     }
+}
+
+#[test]
+fn quorum_calculation_handles_maximum_total_voting_power() {
+    let first = validator_key(0);
+    let second = validator_key(1);
+    let total = u64::MAX;
+    let first_power = total / 2;
+    let second_power = total - first_power;
+    let validators = ValidatorSet::new(vec![(first.public().clone(), first_power), (second.public().clone(), second_power)]).unwrap();
+
+    assert_eq!(validators.total_power(), total);
+    assert_eq!(validators.quorum(), ((total as u128 * 2) / 3 + 1) as u64);
 }

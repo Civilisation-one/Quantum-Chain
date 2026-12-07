@@ -68,6 +68,12 @@ async fn status(State(s): S) -> Json<Value> {
         "upgrade_signals": c.state.upgrade_signals.len(),
         "nodes": c.state.nodes.len(),
         "contributions": c.state.contributions.len(),
+        "approved_sensors": c.state.sensor_approvals.len(),
+        "ligi_records": c.state.ligi_telemetry.len(),
+        "bigi_records": c.state.bigi_telemetry.len(),
+        "m13_hybrids": c.state.m13_hybrids.len(),
+        "knowledge_records": c.state.knowledge_records.len(),
+        "isolated_nodes": c.state.isolated_nodes.values().filter(|r| r.active).count(),
         "consensus": *s.consensus.lock().unwrap(),
         "propagation": {
             "compact_bytes_sent": s.propagation.compact_bytes_sent.load(Ordering::Relaxed),
@@ -129,6 +135,82 @@ async fn experiment(State(s): S, Path(id): Path<String>) -> Response {
         Ok(id) => found(s.chain.read().unwrap().state.experiments.get(&id).cloned()),
         Err(e) => e,
     }
+}
+
+async fn entity(State(s): S, Path(addr): Path<String>) -> Response {
+    match hash_arg(&addr) {
+        Ok(addr) => found(s.chain.read().unwrap().state.entities.get(&addr).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn sensor_approval(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.sensor_approvals.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn knowledge_record(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.knowledge_records.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn isolated_node(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.isolated_nodes.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn bigi_record(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.bigi_telemetry.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn ligi_record(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.ligi_telemetry.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+/// Lists LIGI record ids (newest heights last) with their physics verdict, so clients can reference
+/// a record, e.g. for M13 hybridization.
+async fn ligi_list(State(s): S) -> Json<Value> {
+    let c = s.chain.read().unwrap();
+    let mut rows: Vec<_> = c.state.ligi_telemetry.values().map(|r| (r.height, hex::encode(r.id.0), hex::encode(r.node_id.0), r.physics_valid)).collect();
+    rows.sort();
+    Json(Value::Array(rows.into_iter().map(|(height, id, node, ok)| json!({ "id": id, "node_id": node, "height": height, "physics_valid": ok })).collect()))
+}
+
+async fn m13_hybrid(State(s): S, Path(id): Path<String>) -> Response {
+    match hash_arg(&id) {
+        Ok(id) => found(s.chain.read().unwrap().state.m13_hybrids.get(&id).cloned()),
+        Err(e) => e,
+    }
+}
+
+async fn immune_status(State(s): S) -> Json<Value> {
+    let c = s.chain.read().unwrap();
+    let active_isolated = c.state.isolated_nodes.values().filter(|r| r.active).count();
+    Json(json!({
+        "version": crate::immune::IMMUNEOS_VERSION,
+        "loki_sync_token": crate::immune::LOKI_SYNC_TOKEN,
+        "vfe_target_micro": crate::immune::VFE_TARGET_MICRO,
+        "vfe_max_micro": crate::immune::VFE_MAX_MICRO,
+        "isolated_nodes": active_isolated,
+        "enrolled_nodes": c.state.nodes.len(),
+        "approved_sensors": c.state.sensor_approvals.len(),
+        "ligi_records": c.state.ligi_telemetry.len(),
+        "bigi_records": c.state.bigi_telemetry.len(),
+        "m13_hybrids": c.state.m13_hybrids.len(),
+        "knowledge_records": c.state.knowledge_records.len(),
+    }))
 }
 
 /// Bridged assets (protocol v3): every listed asset with its supply, caps and limits.
@@ -398,6 +480,21 @@ async fn genesis(State(s): S) -> Response {
     Json(s.chain.read().unwrap().genesis.clone()).into_response()
 }
 
+#[derive(serde::Deserialize)]
+struct EnvelopeSubmission {
+    envelope: civ1_core::nexus::Envelope,
+    tx: SignedTx,
+}
+
+async fn submit_envelope(State(s): S, Json(req): Json<EnvelopeSubmission>) -> Response {
+    let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let payload_hash = req.tx.hash();
+    if let Err(e) = req.envelope.verify(&payload_hash, now_ms) {
+        return err(StatusCode::FORBIDDEN, format!("ConsentGate Null-Policy reject: {e}"));
+    }
+    submit(State(s), Json(req.tx)).await
+}
+
 async fn submit(State(s): S, Json(tx): Json<SignedTx>) -> Response {
     let (reply, rx) = oneshot::channel();
     if s.events.send(Event::SubmitTx { tx, reply }).is_err() {
@@ -409,6 +506,9 @@ async fn submit(State(s): S, Json(tx): Json<SignedTx>) -> Response {
         Err(_) => err(StatusCode::SERVICE_UNAVAILABLE, "node shutting down"),
     }
 }
+
+/// Maximum number of client IP buckets retained by one limiter.
+const MAX_CLIENT_BUCKETS: usize = 10_000;
 
 /// Token bucket per client IP.
 struct Limiter {
@@ -424,11 +524,15 @@ impl Limiter {
 
     fn allow(&self, ip: IpAddr) -> bool {
         let mut b = self.buckets.lock().unwrap();
-        if b.len() > 10_000 {
-            let burst = self.burst;
-            b.retain(|_, (tokens, _)| *tokens < burst); // forget idle clients
-        }
         let now = Instant::now();
+        if !b.contains_key(&ip) && b.len() >= MAX_CLIENT_BUCKETS {
+            // Refill timestamps are updated only when a client is seen, so elapsed idle time
+            // cannot be inferred from token counts alone. Evict the least recently seen bucket
+            // to keep memory bounded even when many one-shot client IPs connect.
+            if let Some(oldest_ip) = b.iter().min_by_key(|(_, (_, last))| *last).map(|(addr, _)| *addr) {
+                b.remove(&oldest_ip);
+            }
+        }
         let (tokens, last) = b.entry(ip).or_insert((self.burst, now));
         *tokens = (*tokens + now.duration_since(*last).as_secs_f64() * self.per_sec).min(self.burst);
         *last = now;
@@ -503,6 +607,15 @@ pub async fn serve(addr: String, shared: Arc<Shared>, trust_forwarded_for: bool)
         .route("/contribution/{id}", get(contribution))
         .route("/receipt/{id}", get(receipt))
         .route("/experiment/{id}", get(experiment))
+        .route("/entity/{addr}", get(entity))
+        .route("/sensor-approval/{id}", get(sensor_approval))
+        .route("/knowledge/{id}", get(knowledge_record))
+        .route("/isolated/{id}", get(isolated_node))
+        .route("/ligi", get(ligi_list))
+        .route("/ligi/{id}", get(ligi_record))
+        .route("/bigi/{id}", get(bigi_record))
+        .route("/m13/{id}", get(m13_hybrid))
+        .route("/immune/status", get(immune_status))
         .route("/validators", get(validators))
         .route("/genesis", get(genesis))
         .route("/assets", get(assets))
@@ -526,6 +639,7 @@ pub async fn serve(addr: String, shared: Arc<Shared>, trust_forwarded_for: bool)
         .route("/civ1/country/{iso}", get(civ1_country))
         .route("/civ1/dex", get(civ1_dex))
         .route("/tx", post(submit))
+        .route("/envelope", post(submit_envelope))
         .with_state(shared)
         .layer(middleware::from_fn_with_state(limits, rate_limit))
         .layer(middleware::from_fn(cors));
@@ -576,5 +690,15 @@ mod tests {
         };
         assert!(l.allow(behind("198.51.100.1")) && !l.allow(behind("198.51.100.1")));
         assert!(l.allow(behind("198.51.100.2")), "another client behind the same proxy has its own budget");
+    }
+
+    #[test]
+    fn token_bucket_table_is_bounded_for_unique_clients() {
+        let l = Limiter::new(1.0, 1.0);
+        for n in 0..=MAX_CLIENT_BUCKETS {
+            let ip = IpAddr::V4(std::net::Ipv4Addr::from(n as u32));
+            assert!(l.allow(ip));
+        }
+        assert_eq!(l.buckets.lock().unwrap().len(), MAX_CLIENT_BUCKETS);
     }
 }

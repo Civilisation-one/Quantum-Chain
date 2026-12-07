@@ -11,6 +11,8 @@ name = "civ1_core"
 
 [dependencies]
 ml-dsa.workspace = true
+ml-kem.workspace = true
+chacha20poly1305.workspace = true
 sha3.workspace = true
 borsh.workspace = true
 serde.workspace = true

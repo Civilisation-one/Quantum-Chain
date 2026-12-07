@@ -46,7 +46,8 @@ impl ValidatorSet {
 
     /// Smallest power strictly greater than 2/3 of the total.
     pub fn quorum(&self) -> u64 {
-        self.total_power() * 2 / 3 + 1
+        let total = self.total_power() as u128;
+        u64::try_from((total * 2) / 3 + 1).expect("two-thirds quorum always fits in u64")
     }
 
     /// Smallest power strictly greater than 1/3 of the total (at least one honest validator).
